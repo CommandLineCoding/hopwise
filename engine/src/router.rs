@@ -13,7 +13,10 @@ use std::net::Ipv4Addr;
 use crate::addr::{Mac, network_address, prefix_len, same_subnet};
 use crate::device::{Ctx, Timer, TrafficLog};
 use crate::event::{SimEvent, Time, TrafficRow};
-use crate::frame::{Arp, ArpOp, Frame, Icmp, IpBody, Ipv4Packet, Payload, Unreachable};
+use crate::frame::{
+    Arp, ArpOp, Frame, Icmp, IpBody, Ipv4Packet, Payload, RIP_GROUP, Rip, RipCommand, RipEntry,
+    Unreachable,
+};
 
 const SECOND: Time = 1_000_000;
 const ARP_LIFETIME: Time = 240 * SECOND;
@@ -21,6 +24,14 @@ const ARP_RETRY_AFTER: Time = SECOND;
 const ARP_REQUESTS: u8 = 3;
 /// The TTL a router puts on packets it makes itself.
 const ROUTER_TTL: u8 = 255;
+/// RIP sends its table this often, forgets a silent route after the second time,
+/// and removes it the third time. These are the usual defaults.
+const RIP_UPDATE: Time = 30 * SECOND;
+const RIP_INVALID: Time = 180 * SECOND;
+const RIP_FLUSH: Time = 60 * SECOND;
+const RIP_INFINITY: u8 = 16;
+/// One RIP message holds at most this many routes.
+const RIP_PER_MESSAGE: usize = 25;
 
 #[derive(Clone)]
 struct Iface {
@@ -49,6 +60,50 @@ pub struct StaticRoute {
 enum RouteKind {
     Connected,
     Static,
+    Rip,
+}
+
+impl RouteKind {
+    /// Administrative distance: when two sources know the same network, the lower one wins.
+    fn distance(self) -> u8 {
+        match self {
+            RouteKind::Connected => 0,
+            RouteKind::Static => 1,
+            RouteKind::Rip => 120,
+        }
+    }
+}
+
+/// The classful network of an address: what a RIP network statement names.
+fn classful_network(ip: Ipv4Addr) -> Ipv4Addr {
+    let first = ip.octets()[0];
+    let mask = if first < 128 {
+        Ipv4Addr::new(255, 0, 0, 0)
+    } else if first < 192 {
+        Ipv4Addr::new(255, 255, 0, 0)
+    } else {
+        Ipv4Addr::new(255, 255, 255, 0)
+    };
+    network_address(ip, mask)
+}
+
+#[derive(Clone)]
+struct RipRoute {
+    next_hop: Ipv4Addr,
+    port: usize,
+    metric: u8,
+    heard_at: Time,
+    /// Set once the route has gone invalid. It is still announced, as unreachable, until then.
+    flush_at: Option<Time>,
+}
+
+#[derive(Clone, Default)]
+struct RipState {
+    enabled: bool,
+    networks: Vec<Ipv4Addr>,
+    routes: HashMap<(Ipv4Addr, Ipv4Addr), RipRoute>,
+    next_update: Time,
+    ticking: bool,
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -99,6 +154,7 @@ pub struct Router {
     arp: HashMap<Ipv4Addr, ArpEntry>,
     resolving: HashMap<Ipv4Addr, u8>,
     waiting: Vec<Waiting>,
+    rip: RipState,
     traffic: TrafficLog,
 }
 
@@ -115,7 +171,7 @@ pub struct InterfaceRow {
 
 #[derive(Serialize)]
 pub struct RoutingRow {
-    /// `C` for connected, `S` for static.
+    /// `C` for connected, `S` for static, `R` for RIP.
     #[serde(rename = "type")]
     pub kind: &'static str,
     pub network: String,
@@ -160,6 +216,7 @@ impl Router {
             arp: HashMap::new(),
             resolving: HashMap::new(),
             waiting: Vec::new(),
+            rip: RipState::default(),
             traffic: TrafficLog::default(),
         }
     }
@@ -237,10 +294,14 @@ impl Router {
         self.waiting.retain(|w| w.port != port);
     }
 
-    pub fn link_changed(&mut self, port: usize, up: bool) {
+    pub fn link_changed(&mut self, ctx: &mut Ctx, port: usize, up: bool) {
         self.ifaces[port].link_up = up;
         if !up {
             self.forget_port(port);
+            self.rip_port_down(ctx, port);
+        } else if self.rip.enabled && self.rip_ports().contains(&port) {
+            self.send_rip_request(ctx, port);
+            self.send_rip_update(ctx, port, None);
         }
     }
 
@@ -280,6 +341,24 @@ impl Router {
                 });
             }
         }
+        if self.rip.enabled {
+            let ports = self.rip_ports();
+            for ((network, mask), r) in &self.rip.routes {
+                if r.flush_at.is_none() && r.metric < RIP_INFINITY && ports.contains(&r.port) {
+                    out.push(Route {
+                        kind: RouteKind::Rip,
+                        network: *network,
+                        mask: *mask,
+                        next_hop: Some(r.next_hop),
+                        port: r.port,
+                        metric: u32::from(r.metric),
+                    });
+                }
+            }
+        }
+        // Two sources for one network: the lower distance is the one that goes in the table.
+        out.sort_by_key(|r| (u32::from(r.network), u32::from(r.mask), r.kind.distance()));
+        out.dedup_by_key(|r| (r.network, r.mask));
         out
     }
 
@@ -288,7 +367,7 @@ impl Router {
         self.routes()
             .into_iter()
             .filter(|r| same_subnet(r.network, dst, r.mask))
-            .max_by_key(|r| (r.prefix(), r.kind == RouteKind::Connected))
+            .max_by_key(|r| r.prefix())
     }
 
     /// The interface that owns the address, if any.
@@ -304,7 +383,8 @@ impl Router {
         let name = self.port_name(port).to_string();
         ctx.note(format!("Layer 1: the frame came in on {name}."));
         let mac = self.ifaces[port].mac;
-        if frame.dst != mac && !frame.dst.is_broadcast() {
+        let rip_group = frame.dst == Mac::RIP_GROUP && self.rip.enabled;
+        if frame.dst != mac && !frame.dst.is_broadcast() && !rip_group {
             ctx.note(format!(
                 "Layer 2: the destination {} is not the address of {name} ({}), so the frame is dropped.",
                 frame.dst.cisco(),
@@ -315,6 +395,10 @@ impl Router {
         if frame.dst.is_broadcast() {
             ctx.note(
                 "Layer 2: the destination is the broadcast address, so the frame is accepted.",
+            );
+        } else if rip_group {
+            ctx.note(
+                "Layer 2: the destination is the group address RIP uses, and RIP is on, so the frame is accepted.",
             );
         } else {
             ctx.note(format!(
@@ -330,7 +414,7 @@ impl Router {
         });
         match frame.payload {
             Payload::Arp(a) => self.on_arp(ctx, port, a),
-            Payload::Ipv4(p) => self.on_ipv4(ctx, port, p),
+            Payload::Ipv4(p) => self.on_ipv4(ctx, port, frame.src, p),
         }
     }
 
@@ -423,8 +507,20 @@ impl Router {
         }
     }
 
-    fn on_ipv4(&mut self, ctx: &mut Ctx, in_port: usize, packet: Ipv4Packet) {
+    fn on_ipv4(&mut self, ctx: &mut Ctx, in_port: usize, src_mac: Mac, packet: Ipv4Packet) {
         let ingress = self.ifaces[in_port].addr.map(|a| a.0);
+        if packet.dst.is_multicast() {
+            // A router never forwards a group address. RIP is the only group it listens to.
+            match packet.body {
+                IpBody::Rip(rip) if packet.dst == RIP_GROUP => {
+                    self.on_rip(ctx, in_port, src_mac, packet.src, rip)
+                }
+                _ => ctx.note(
+                    "Layer 3: a router does not forward a group address, so the packet is dropped.",
+                ),
+            }
+            return;
+        }
         if self.owns(packet.dst) {
             ctx.note(format!(
                 "Layer 3: the destination {} is an address of this router, so the packet is for the router itself.",
@@ -446,6 +542,7 @@ impl Router {
                         },
                     );
                 }
+                IpBody::Rip(rip) => self.on_rip(ctx, in_port, src_mac, packet.src, rip),
                 _ => ctx.note("ICMP: the router has nothing to do with this message."),
             }
             return;
@@ -492,6 +589,10 @@ impl Router {
             }
             (RouteKind::Static, Some(hop)) => format!("a static route, so the next hop is {hop}"),
             (RouteKind::Static, None) => "a static route".to_string(),
+            (RouteKind::Rip, Some(hop)) => {
+                format!("a route learned from RIP, so the next hop is {hop}")
+            }
+            (RouteKind::Rip, None) => "a route learned from RIP".to_string(),
         };
         ctx.note(format!(
             "Layer 3: the best match is {}/{}, {how}. The packet leaves by {}.",
@@ -606,7 +707,9 @@ impl Router {
         orig: &Ipv4Packet,
         why: Fail,
     ) {
-        let IpBody::Icmp(icmp) = &orig.body;
+        let IpBody::Icmp(icmp) = &orig.body else {
+            return;
+        };
         let (id, seq) = match *icmp {
             Icmp::EchoRequest { id, seq } | Icmp::EchoReply { id, seq } => (id, seq),
             _ => {
@@ -642,6 +745,10 @@ impl Router {
     // Timers
 
     pub fn timer(&mut self, ctx: &mut Ctx, timer: Timer) {
+        if matches!(timer, Timer::RipTick) {
+            self.rip_tick(ctx);
+            return;
+        }
         let Timer::ArpRetry(target) = timer else {
             return;
         };
@@ -693,13 +800,14 @@ impl Router {
 
     pub fn routing_rows(&self) -> Vec<RoutingRow> {
         let mut routes = self.routes();
-        routes.sort_by_key(|r| (r.kind == RouteKind::Static, u32::from(r.network)));
+        routes.sort_by_key(|r| (r.kind.distance(), u32::from(r.network)));
         routes
             .into_iter()
             .map(|r| RoutingRow {
                 kind: match r.kind {
                     RouteKind::Connected => "C",
                     RouteKind::Static => "S",
+                    RouteKind::Rip => "R",
                 },
                 network: format!("{}/{}", r.network, r.prefix()),
                 next_hop: r
@@ -758,5 +866,362 @@ impl Router {
 
     pub fn clear_traffic(&mut self) {
         self.traffic.clear();
+    }
+}
+
+// RIP
+
+/// What the Config tab shows about RIP.
+#[derive(Serialize)]
+pub struct RipRow {
+    pub enabled: bool,
+    pub networks: Vec<String>,
+}
+
+impl Router {
+    pub fn rip_row(&self) -> RipRow {
+        RipRow {
+            enabled: self.rip.enabled,
+            networks: self.rip.networks.iter().map(|n| n.to_string()).collect(),
+        }
+    }
+
+    /// The ports that speak RIP: up, with an address inside one of the network statements.
+    fn rip_ports(&self) -> Vec<usize> {
+        if !self.rip.enabled {
+            return Vec::new();
+        }
+        self.ifaces
+            .iter()
+            .enumerate()
+            .filter(|(_, i)| {
+                i.up()
+                    && i.addr
+                        .is_some_and(|(ip, _)| self.rip.networks.contains(&classful_network(ip)))
+            })
+            .map(|(p, _)| p)
+            .collect()
+    }
+
+    /// Turns RIP on or off and sets the networks it covers. Network statements are classful,
+    /// so an address is cut down to its class A, B or C network.
+    pub fn set_rip(&mut self, ctx: &mut Ctx, enabled: bool, networks: Vec<Ipv4Addr>) {
+        let mut nets: Vec<Ipv4Addr> = networks.into_iter().map(classful_network).collect();
+        nets.sort();
+        nets.dedup();
+        let changed = self.rip.enabled != enabled || self.rip.networks != nets;
+        self.rip.enabled = enabled;
+        self.rip.networks = nets;
+        if !enabled {
+            self.rip.routes.clear();
+            return;
+        }
+        if changed {
+            self.rip_refresh(ctx);
+        }
+    }
+
+    /// Called when the ports or the networks changed: forget routes from ports that no longer
+    /// take part, start the timer if it is not running, and tell the neighbours.
+    pub fn rip_refresh(&mut self, ctx: &mut Ctx) {
+        if !self.rip.enabled {
+            return;
+        }
+        let ports = self.rip_ports();
+        self.rip.routes.retain(|_, r| ports.contains(&r.port));
+        if !self.rip.ticking {
+            self.rip.ticking = true;
+            self.rip.next_update = ctx.now + RIP_UPDATE;
+            ctx.timer(SECOND, Timer::RipTick);
+        }
+        for p in ports {
+            self.send_rip_request(ctx, p);
+            self.send_rip_update(ctx, p, None);
+        }
+    }
+
+    /// The routes to announce out of one port. A route is not announced back out of the port it
+    /// was learned on (split horizon). A route that has gone invalid is announced as unreachable.
+    fn rip_entries_for(&self, port: usize) -> Vec<RipEntry> {
+        let mut out = Vec::new();
+        for p in self.rip_ports() {
+            if p == port {
+                continue;
+            }
+            if let Some((ip, mask)) = self.ifaces[p].addr {
+                out.push(RipEntry {
+                    network: network_address(ip, mask),
+                    mask,
+                    metric: 1,
+                });
+            }
+        }
+        let mut learned: Vec<(&(Ipv4Addr, Ipv4Addr), &RipRoute)> = self.rip.routes.iter().collect();
+        learned.sort_by_key(|(k, _)| **k);
+        for ((network, mask), r) in learned {
+            if r.port == port {
+                continue;
+            }
+            let metric = if r.flush_at.is_some() {
+                RIP_INFINITY
+            } else {
+                (r.metric + 1).min(RIP_INFINITY)
+            };
+            out.push(RipEntry {
+                network: *network,
+                mask: *mask,
+                metric,
+            });
+        }
+        out
+    }
+
+    fn send_rip_update(&mut self, ctx: &mut Ctx, port: usize, to: Option<(Ipv4Addr, Mac)>) {
+        let Some((my_ip, _)) = self.ifaces[port].addr else {
+            return;
+        };
+        let entries = self.rip_entries_for(port);
+        if entries.is_empty() {
+            return;
+        }
+        let (dst_ip, dst_mac) = to.unwrap_or((RIP_GROUP, Mac::RIP_GROUP));
+        ctx.note(format!(
+            "RIP: the router sends its routing table out of {} as a response with {} route(s). Routes learned on that port are left out, so a neighbour is not told its own routes back.",
+            self.port_name(port),
+            entries.len()
+        ));
+        for chunk in entries.chunks(RIP_PER_MESSAGE) {
+            let packet = Ipv4Packet {
+                src: my_ip,
+                dst: dst_ip,
+                ttl: 1,
+                body: IpBody::Rip(Rip {
+                    command: RipCommand::Response,
+                    entries: chunk.to_vec(),
+                }),
+            };
+            self.transmit(ctx, port, dst_mac, packet);
+        }
+    }
+
+    fn send_rip_request(&mut self, ctx: &mut Ctx, port: usize) {
+        let Some((my_ip, _)) = self.ifaces[port].addr else {
+            return;
+        };
+        ctx.note(format!(
+            "RIP: the router asks the neighbours on {} for their whole routing table.",
+            self.port_name(port)
+        ));
+        let packet = Ipv4Packet {
+            src: my_ip,
+            dst: RIP_GROUP,
+            ttl: 1,
+            body: IpBody::Rip(Rip {
+                command: RipCommand::Request,
+                // One entry for network 0.0.0.0 with metric 16 means "send everything".
+                entries: vec![RipEntry {
+                    network: Ipv4Addr::UNSPECIFIED,
+                    mask: Ipv4Addr::UNSPECIFIED,
+                    metric: RIP_INFINITY,
+                }],
+            }),
+        };
+        self.transmit(ctx, port, Mac::RIP_GROUP, packet);
+    }
+
+    /// A change: tell the neighbours now instead of waiting for the next update.
+    fn rip_triggered(&mut self, ctx: &mut Ctx) {
+        for p in self.rip_ports() {
+            self.send_rip_update(ctx, p, None);
+        }
+    }
+
+    fn on_rip(&mut self, ctx: &mut Ctx, port: usize, src_mac: Mac, from: Ipv4Addr, rip: Rip) {
+        if !self.rip.enabled || !self.rip_ports().contains(&port) {
+            ctx.note(format!(
+                "RIP: RIP is not running on {}, so the message is ignored.",
+                self.port_name(port)
+            ));
+            return;
+        }
+        match rip.command {
+            RipCommand::Request => {
+                ctx.note(format!(
+                    "RIP: {from} asks for the routing table, so the answer goes straight back to it."
+                ));
+                self.send_rip_update(ctx, port, Some((from, src_mac)));
+            }
+            RipCommand::Response => self.on_rip_response(ctx, port, from, rip.entries),
+        }
+    }
+
+    fn on_rip_response(
+        &mut self,
+        ctx: &mut Ctx,
+        port: usize,
+        from: Ipv4Addr,
+        entries: Vec<RipEntry>,
+    ) {
+        ctx.note(format!(
+            "RIP: a response from {from} lists {} route(s).",
+            entries.len()
+        ));
+        let own: Vec<(Ipv4Addr, Ipv4Addr)> = self
+            .ifaces
+            .iter()
+            .filter_map(|i| i.addr.map(|(ip, m)| (network_address(ip, m), m)))
+            .collect();
+        let mut changed = false;
+        for e in entries {
+            let key = (e.network, e.mask);
+            if own.contains(&key) {
+                ctx.note(format!(
+                    "RIP: {}/{} is a network this router is on, so the connected route stays.",
+                    e.network,
+                    prefix_len(e.mask).unwrap_or(0)
+                ));
+                continue;
+            }
+            let metric = e.metric.min(RIP_INFINITY);
+            let same_source = self
+                .rip
+                .routes
+                .get(&key)
+                .is_some_and(|r| r.next_hop == from && r.port == port);
+            match self.rip.routes.get(&key) {
+                Some(r) if same_source => {
+                    let was = r.metric;
+                    let was_invalid = r.flush_at.is_some();
+                    if metric >= RIP_INFINITY {
+                        if !was_invalid {
+                            self.rip_invalidate(
+                                ctx,
+                                key,
+                                "the neighbour says it is unreachable now",
+                            );
+                            changed = true;
+                        }
+                    } else {
+                        let r = self.rip.routes.get_mut(&key).expect("route");
+                        r.heard_at = ctx.now;
+                        r.flush_at = None;
+                        if metric != was || was_invalid {
+                            r.metric = metric;
+                            ctx.note(format!(
+                                "RIP: {}/{} from {from} now costs {metric} hop(s).",
+                                e.network,
+                                prefix_len(e.mask).unwrap_or(0)
+                            ));
+                            changed = true;
+                        }
+                    }
+                }
+                Some(r) if metric < r.metric || r.flush_at.is_some() && metric < RIP_INFINITY => {
+                    self.rip_install(ctx, key, from, port, metric);
+                    changed = true;
+                }
+                Some(_) => {}
+                None if metric < RIP_INFINITY => {
+                    self.rip_install(ctx, key, from, port, metric);
+                    changed = true;
+                }
+                None => {}
+            }
+        }
+        if changed {
+            self.rip_triggered(ctx);
+        }
+    }
+
+    fn rip_install(
+        &mut self,
+        ctx: &mut Ctx,
+        key: (Ipv4Addr, Ipv4Addr),
+        from: Ipv4Addr,
+        port: usize,
+        metric: u8,
+    ) {
+        ctx.note(format!(
+            "RIP: {}/{} is new or cheaper through {from}, {metric} hop(s) away, so it goes in the routing table.",
+            key.0,
+            prefix_len(key.1).unwrap_or(0)
+        ));
+        self.rip.routes.insert(
+            key,
+            RipRoute {
+                next_hop: from,
+                port,
+                metric,
+                heard_at: ctx.now,
+                flush_at: None,
+            },
+        );
+    }
+
+    fn rip_invalidate(&mut self, ctx: &mut Ctx, key: (Ipv4Addr, Ipv4Addr), why: &str) {
+        if let Some(r) = self.rip.routes.get_mut(&key) {
+            r.metric = RIP_INFINITY;
+            r.flush_at = Some(ctx.now + RIP_FLUSH);
+            ctx.note(format!(
+                "RIP: {}/{} is marked unreachable, because {why}. It is announced as 16 hops for a while, then removed.",
+                key.0,
+                prefix_len(key.1).unwrap_or(0)
+            ));
+        }
+    }
+
+    /// A cable or interface went away: every route through that port is unreachable at once.
+    fn rip_port_down(&mut self, ctx: &mut Ctx, port: usize) {
+        if !self.rip.enabled {
+            return;
+        }
+        let keys: Vec<(Ipv4Addr, Ipv4Addr)> = self
+            .rip
+            .routes
+            .iter()
+            .filter(|(_, r)| r.port == port && r.flush_at.is_none())
+            .map(|(k, _)| *k)
+            .collect();
+        if keys.is_empty() {
+            return;
+        }
+        for k in keys {
+            self.rip_invalidate(ctx, k, "the link it was learned on went down");
+        }
+        self.rip_triggered(ctx);
+    }
+
+    /// Once a second: age the routes, send the regular update when it is due.
+    fn rip_tick(&mut self, ctx: &mut Ctx) {
+        if !self.rip.enabled {
+            self.rip.ticking = false;
+            return;
+        }
+        let now = ctx.now;
+        let silent: Vec<(Ipv4Addr, Ipv4Addr)> = self
+            .rip
+            .routes
+            .iter()
+            .filter(|(_, r)| r.flush_at.is_none() && now.saturating_sub(r.heard_at) >= RIP_INVALID)
+            .map(|(k, _)| *k)
+            .collect();
+        let changed = !silent.is_empty();
+        for k in silent {
+            self.rip_invalidate(ctx, k, "no update for 180 seconds");
+        }
+        self.rip
+            .routes
+            .retain(|_, r| r.flush_at.is_none_or(|t| t > now));
+        if changed {
+            self.rip_triggered(ctx);
+        }
+        if now >= self.rip.next_update {
+            self.rip.next_update = now + RIP_UPDATE;
+            ctx.note("RIP: 30 seconds have passed, so the regular update goes out.");
+            for p in self.rip_ports() {
+                self.send_rip_update(ctx, p, None);
+            }
+        }
+        ctx.timer(SECOND, Timer::RipTick);
     }
 }

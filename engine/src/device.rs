@@ -66,6 +66,9 @@ pub enum Timer {
     PingNext(u16),
     PingTimeout(u16, u16),
     PduTimeout(u32),
+    /// A router that runs RIP wakes once a second to age routes and send updates.
+    /// It is a background timer: the clock does not skip ahead to it.
+    RipTick,
 }
 
 pub enum Action {
@@ -232,7 +235,7 @@ impl Device {
             Device::Pc(d) => d.link_changed(up),
             Device::Switch(d) => d.link_changed(ctx, port, up),
             Device::Hub(d) => d.link_changed(port, up),
-            Device::Router(d) => d.link_changed(port, up),
+            Device::Router(d) => d.link_changed(ctx, port, up),
         }
     }
 

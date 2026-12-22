@@ -61,6 +61,12 @@ pub enum Command {
         mask: String,
         admin_up: bool,
     },
+    /// Turns RIP on or off. The networks are classful, such as 192.168.1.0 or 10.0.0.0.
+    SetRip {
+        device: DeviceId,
+        enabled: bool,
+        networks: Vec<String>,
+    },
     AddStaticRoute {
         device: DeviceId,
         network: String,
@@ -245,6 +251,20 @@ impl Network {
                     }
                 };
                 self.set_interface(device, &port, addr, admin_up)?;
+                self.apply(Command::Snapshot { device })
+            }
+            Command::SetRip {
+                device,
+                enabled,
+                networks,
+            } => {
+                let mut parsed = Vec::new();
+                for text in &networks {
+                    let ip = parse_optional("The network", text)?
+                        .ok_or("A network statement is empty".to_string())?;
+                    parsed.push(ip);
+                }
+                self.set_rip(device, enabled, parsed)?;
                 self.apply(Command::Snapshot { device })
             }
             Command::AddStaticRoute {

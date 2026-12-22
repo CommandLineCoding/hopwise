@@ -12,13 +12,15 @@ use crate::event::{
 use crate::frame::{Frame, FrameInfo, Proto};
 use crate::hub::Hub;
 use crate::pc::{ArpRow, Pc, RouteRow};
-use crate::router::{InterfaceRow, Router, RouterArpRow, RoutingRow, StaticRow};
+use crate::router::{InterfaceRow, RipRow, Router, RouterArpRow, RoutingRow, StaticRow};
 use crate::switch::{MacRow, Switch};
 
 /// Time a frame spends on a cable, in microseconds.
 pub const LINK_DELAY_US: Time = 500;
 /// More frames than this on cables at once means a loop. The simulation stops them.
 const STORM_LIMIT: usize = 5000;
+/// How many background ticks Next will run through looking for something to show.
+const BACKGROUND_STEP_LIMIT: u32 = 4000;
 
 #[derive(Clone)]
 enum Task {
@@ -40,6 +42,9 @@ struct Entry {
     at: Time,
     seq: u64,
     task: Task,
+    /// Background work, such as RIP's one-second tick. It never keeps the simulation busy,
+    /// and the clock does not skip ahead to it.
+    background: bool,
 }
 
 impl PartialEq for Entry {
@@ -95,6 +100,8 @@ pub struct Network {
     seq: u64,
     queue: BinaryHeap<Entry>,
     in_flight: usize,
+    /// Entries in the queue that are not background work.
+    foreground: usize,
     devices: BTreeMap<DeviceId, Device>,
     links: BTreeMap<LinkId, Link>,
     ports: HashMap<(DeviceId, usize), LinkId>,
@@ -156,6 +163,7 @@ pub enum Snapshot {
         interfaces: Vec<InterfaceRow>,
         routes: Vec<RoutingRow>,
         static_routes: Vec<StaticRow>,
+        rip: RipRow,
         arp: Vec<RouterArpRow>,
         traffic: Vec<TrafficRow>,
     },
@@ -403,12 +411,32 @@ impl Network {
         if matches!(task, Task::Deliver { .. }) {
             self.in_flight += 1;
         }
+        let background = matches!(
+            task,
+            Task::Timer {
+                timer: Timer::RipTick,
+                ..
+            }
+        );
+        if !background {
+            self.foreground += 1;
+        }
         self.seq += 1;
         self.queue.push(Entry {
             at,
             seq: self.seq,
             task,
+            background,
         });
+    }
+
+    /// Takes the earliest entry off the queue.
+    fn pop(&mut self) -> Option<Entry> {
+        let entry = self.queue.pop()?;
+        if !entry.background {
+            self.foreground = self.foreground.saturating_sub(1);
+        }
+        Some(entry)
     }
 
     fn transmit(&mut self, from: DeviceId, port: usize, frame: Frame) {
@@ -466,6 +494,7 @@ impl Network {
             .into_iter()
             .filter(|e| matches!(e.task, Task::Timer { .. }))
             .collect();
+        self.foreground = kept.iter().filter(|e| !e.background).count();
         self.queue = kept.into();
         self.in_flight = 0;
         self.storming = true;
@@ -619,11 +648,20 @@ impl Network {
     pub fn step_event(&mut self) -> bool {
         self.push_history();
         let before = self.event_count();
-        while let Some(entry) = self.queue.pop() {
+        // With only background work left, such as RIP ticks, give up after a long stretch
+        // of simulated time in which nothing happened.
+        let mut idle_steps = 0u32;
+        while let Some(entry) = self.pop() {
             self.now = self.now.max(entry.at);
             self.handle(entry.task);
             if self.event_count() > before {
                 return true;
+            }
+            if self.foreground == 0 {
+                idle_steps += 1;
+                if idle_steps > BACKGROUND_STEP_LIMIT {
+                    break;
+                }
             }
         }
         self.drop_history_entry();
@@ -662,13 +700,18 @@ impl Network {
         let mut budget = real_us.max(0.0);
         while let Some(next) = self.queue.peek() {
             let gap = next.at.saturating_sub(self.now);
+            // Only background work waiting: the clock runs at the speed of the real one.
+            let background_only = self.foreground == 0;
             let cost = if self.in_flight > 0 {
                 gap as f64 * slow
+            } else if background_only {
+                gap as f64
             } else {
                 0.0
             };
             if cost > budget {
-                self.now += (budget / slow) as Time;
+                let rate = if background_only { 1.0 } else { slow };
+                self.now += (budget / rate) as Time;
                 budget = 0.0;
                 break;
             }
@@ -677,7 +720,7 @@ impl Network {
             // It is taken before the task leaves the queue, or Back would lose that task.
             self.push_history();
             let before = self.event_count();
-            let entry = self.queue.pop().expect("peeked entry");
+            let entry = self.pop().expect("peeked entry");
             self.now = self.now.max(entry.at);
             self.handle(entry.task);
             if self.event_count() == before {
@@ -692,10 +735,25 @@ impl Network {
 
     /// Runs until nothing is left to happen, ignoring playback speed. Used by tests.
     pub fn run_until_idle(&mut self) -> Update {
-        while let Some(entry) = self.queue.pop() {
+        // Background work, such as RIP's tick, does not count: it never ends.
+        while self.foreground > 0 {
+            let Some(entry) = self.pop() else { break };
             self.now = self.now.max(entry.at);
             self.handle(entry.task);
         }
+        self.take_update()
+    }
+
+    /// Runs everything up to `us` microseconds from now, background work included.
+    /// Used by tests, to let RIP run for a while.
+    pub fn run_for(&mut self, us: Time) -> Update {
+        let target = self.now + us;
+        while self.queue.peek().is_some_and(|e| e.at <= target) {
+            let Some(entry) = self.pop() else { break };
+            self.now = self.now.max(entry.at);
+            self.handle(entry.task);
+        }
+        self.now = target;
         self.take_update()
     }
 
@@ -709,7 +767,7 @@ impl Network {
             } else {
                 None
             },
-            busy: !self.queue.is_empty(),
+            busy: self.foreground > 0,
         }
     }
 
@@ -872,6 +930,42 @@ impl Network {
             _ => return Err("only a router has interface settings".to_string()),
         }
         self.refresh_links_of(id);
+        // RIP has to learn that the ports it speaks on may have changed.
+        self.storming = false;
+        self.push_history();
+        let recorded = self.run(id, |d, ctx| {
+            if let Device::Router(r) = d {
+                r.rip_refresh(ctx);
+            }
+        })?;
+        if !self.log_origination(id, recorded) {
+            self.drop_history_entry();
+        }
+        Ok(())
+    }
+
+    /// Turns RIP on or off for a router and sets the networks it covers.
+    pub fn set_rip(
+        &mut self,
+        id: DeviceId,
+        enabled: bool,
+        networks: Vec<std::net::Ipv4Addr>,
+    ) -> Result<(), String> {
+        match self.devices.get(&id) {
+            Some(Device::Router(_)) => {}
+            Some(_) => return Err("only a router runs RIP".to_string()),
+            None => return Err(format!("no device {id}")),
+        }
+        self.storming = false;
+        self.push_history();
+        let recorded = self.run(id, |d, ctx| {
+            if let Device::Router(r) = d {
+                r.set_rip(ctx, enabled, networks);
+            }
+        })?;
+        if !self.log_origination(id, recorded) {
+            self.drop_history_entry();
+        }
         Ok(())
     }
 
@@ -981,6 +1075,7 @@ impl Network {
                 interfaces: r.interface_rows(),
                 routes: r.routing_rows(),
                 static_routes: r.static_rows(),
+                rip: r.rip_row(),
                 arp: r.arp_rows(self.now),
                 traffic: r.traffic(),
             },
