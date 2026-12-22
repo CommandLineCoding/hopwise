@@ -1,0 +1,17 @@
+//! Hopwise network simulation engine.
+//!
+//! The engine has no clock of its own. The caller moves time forward with
+//! [`Network::advance`], and everything that happens in between comes back in
+//! the returned [`event::Update`].
+
+pub mod addr;
+pub mod api;
+pub mod device;
+pub mod event;
+pub mod frame;
+pub mod network;
+pub mod pc;
+pub mod switch;
+
+pub use api::Command;
+pub use network::Network;

@@ -1,0 +1,652 @@
+//! The simulated network: devices, cables, and the queue of things that happen.
+
+use serde::Serialize;
+use std::cmp::Ordering;
+use std::collections::{BTreeMap, BinaryHeap, HashMap};
+
+use crate::device::{Action, Cable, Ctx, Device, Kind, Timer, right_cable};
+use crate::event::{
+    DeviceId, LinkId, PduStatus, PduView, SimEvent, TerminalOut, Time, TrafficRow, Update,
+};
+use crate::frame::Frame;
+use crate::pc::{ArpRow, Pc, RouteRow};
+use crate::switch::{MacRow, Switch};
+
+/// Time a frame spends on a cable, in microseconds.
+pub const LINK_DELAY_US: Time = 500;
+/// More frames than this on cables at once means a loop. The simulation stops them.
+const STORM_LIMIT: usize = 5000;
+
+enum Task {
+    Deliver {
+        link: LinkId,
+        device: DeviceId,
+        port: usize,
+        frame: Frame,
+    },
+    Timer {
+        device: DeviceId,
+        timer: Timer,
+    },
+}
+
+struct Entry {
+    at: Time,
+    seq: u64,
+    task: Task,
+}
+
+impl PartialEq for Entry {
+    fn eq(&self, other: &Self) -> bool {
+        self.at == other.at && self.seq == other.seq
+    }
+}
+impl Eq for Entry {}
+impl PartialOrd for Entry {
+    fn partial_cmp(&self, other: &Self) -> Option<Ordering> {
+        Some(self.cmp(other))
+    }
+}
+impl Ord for Entry {
+    /// Reversed, so the heap pops the earliest entry first.
+    fn cmp(&self, other: &Self) -> Ordering {
+        other.at.cmp(&self.at).then(other.seq.cmp(&self.seq))
+    }
+}
+
+struct Link {
+    a: (DeviceId, usize),
+    b: (DeviceId, usize),
+    cable: Cable,
+    up: bool,
+}
+
+struct Pdu {
+    id: u32,
+    status: PduStatus,
+    source: DeviceId,
+    destination: String,
+    fired_us: Time,
+}
+
+#[derive(Default)]
+pub struct Network {
+    now: Time,
+    seq: u64,
+    queue: BinaryHeap<Entry>,
+    in_flight: usize,
+    devices: BTreeMap<DeviceId, Device>,
+    links: BTreeMap<LinkId, Link>,
+    ports: HashMap<(DeviceId, usize), LinkId>,
+    events: Vec<SimEvent>,
+    terminal: Vec<TerminalOut>,
+    pdus: Vec<Pdu>,
+    next_pdu: u32,
+    pdus_changed: bool,
+    /// Set when the storm guard fired. Frames are dropped until a device acts on its own again,
+    /// otherwise the rest of the flood that tripped the guard would start the loop over.
+    storming: bool,
+    last_notice: Option<(String, Time)>,
+}
+
+#[derive(Serialize)]
+pub struct PortRow {
+    pub port: String,
+    pub connected_to: Option<String>,
+    pub up: bool,
+}
+
+#[derive(Serialize)]
+pub struct ConfigView {
+    pub ip: String,
+    pub mask: String,
+    pub prefix: Option<u8>,
+    pub gateway: String,
+    pub dns: String,
+    pub mac: String,
+}
+
+#[derive(Serialize)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+pub enum Snapshot {
+    Pc {
+        name: String,
+        link_up: bool,
+        config: ConfigView,
+        arp: Vec<ArpRow>,
+        routes: Vec<RouteRow>,
+        traffic: Vec<TrafficRow>,
+    },
+    Switch {
+        name: String,
+        mac_table: Vec<MacRow>,
+        ports: Vec<PortRow>,
+        traffic: Vec<TrafficRow>,
+    },
+}
+
+impl Network {
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    pub fn now(&self) -> Time {
+        self.now
+    }
+
+    // Building the topology
+
+    pub fn add_device(&mut self, id: DeviceId, kind: Kind, name: String) -> Result<(), String> {
+        if self.devices.contains_key(&id) {
+            return Err(format!("device {id} already exists"));
+        }
+        let device = match kind {
+            Kind::Pc => Device::Pc(Box::new(Pc::new(id, name))),
+            Kind::Switch => Device::Switch(Switch::new(name)),
+        };
+        self.devices.insert(id, device);
+        Ok(())
+    }
+
+    pub fn remove_device(&mut self, id: DeviceId) -> Result<(), String> {
+        if !self.devices.contains_key(&id) {
+            return Err(format!("no device {id}"));
+        }
+        let attached: Vec<LinkId> = self
+            .links
+            .iter()
+            .filter(|(_, l)| l.a.0 == id || l.b.0 == id)
+            .map(|(k, _)| *k)
+            .collect();
+        for link in attached {
+            self.disconnect(link)?;
+        }
+        self.devices.remove(&id);
+        self.pdus.retain(|p| p.source != id);
+        self.pdus_changed = true;
+        Ok(())
+    }
+
+    pub fn rename(&mut self, id: DeviceId, name: String) -> Result<(), String> {
+        self.devices
+            .get_mut(&id)
+            .ok_or(format!("no device {id}"))?
+            .set_name(name);
+        Ok(())
+    }
+
+    /// Joins two ports. Returns the cable that was used, with `Auto` resolved.
+    pub fn connect(
+        &mut self,
+        link: LinkId,
+        a: (DeviceId, &str),
+        b: (DeviceId, &str),
+        cable: Cable,
+    ) -> Result<Cable, String> {
+        if self.links.contains_key(&link) {
+            return Err(format!("link {link} already exists"));
+        }
+        if a.0 == b.0 {
+            return Err("a device cannot be cabled to itself".to_string());
+        }
+        let (kind_a, port_a) = self.resolve_port(a.0, a.1)?;
+        let (kind_b, port_b) = self.resolve_port(b.0, b.1)?;
+        for (dev, port, name) in [(a.0, port_a, a.1), (b.0, port_b, b.1)] {
+            if self.ports.contains_key(&(dev, port)) {
+                let owner = self.devices[&dev].name().to_string();
+                return Err(format!("{owner} {name} is already in use"));
+            }
+        }
+        let cable = if cable == Cable::Auto {
+            right_cable(kind_a, kind_b)
+        } else {
+            cable
+        };
+        let up = cable == right_cable(kind_a, kind_b);
+        self.links.insert(
+            link,
+            Link {
+                a: (a.0, port_a),
+                b: (b.0, port_b),
+                cable,
+                up,
+            },
+        );
+        self.ports.insert((a.0, port_a), link);
+        self.ports.insert((b.0, port_b), link);
+        self.events.push(SimEvent::LinkState { link, up });
+        if up {
+            self.tell_link_changed(a.0, port_a, true);
+            self.tell_link_changed(b.0, port_b, true);
+        }
+        Ok(cable)
+    }
+
+    pub fn disconnect(&mut self, link: LinkId) -> Result<(), String> {
+        let l = self.links.remove(&link).ok_or(format!("no link {link}"))?;
+        self.ports.remove(&l.a);
+        self.ports.remove(&l.b);
+        if l.up {
+            self.tell_link_changed(l.a.0, l.a.1, false);
+            self.tell_link_changed(l.b.0, l.b.1, false);
+        }
+        Ok(())
+    }
+
+    fn resolve_port(&self, device: DeviceId, port: &str) -> Result<(Kind, usize), String> {
+        let d = self
+            .devices
+            .get(&device)
+            .ok_or(format!("no device {device}"))?;
+        let idx = d
+            .port_index(port)
+            .ok_or(format!("{} has no port {port}", d.name()))?;
+        Ok((d.kind(), idx))
+    }
+
+    fn tell_link_changed(&mut self, device: DeviceId, port: usize, up: bool) {
+        let _ = self.run(device, |d, ctx| d.link_changed(ctx, port, up));
+    }
+
+    // Running devices
+
+    fn run<F: FnOnce(&mut Device, &mut Ctx)>(&mut self, id: DeviceId, f: F) -> Result<(), String> {
+        let now = self.now;
+        let device = self.devices.get_mut(&id).ok_or(format!("no device {id}"))?;
+        let mut ctx = Ctx::new(now, id);
+        f(device, &mut ctx);
+        self.dispatch(id, ctx.actions);
+        Ok(())
+    }
+
+    fn dispatch(&mut self, id: DeviceId, actions: Vec<Action>) {
+        for action in actions {
+            match action {
+                Action::Send { port, frame } => self.transmit(id, port, frame),
+                Action::Timer { after, timer } => {
+                    self.schedule(self.now + after, Task::Timer { device: id, timer });
+                }
+                Action::Event(e) => self.push_event(e),
+                Action::Terminal(text) => self.terminal.push(TerminalOut { device: id, text }),
+                Action::Pdu { id: pdu, status } => self.set_pdu_status(pdu, status),
+            }
+        }
+    }
+
+    /// Notices that repeat within a second are shown once.
+    fn push_event(&mut self, event: SimEvent) {
+        if let SimEvent::Notice { text, time_us } = &event {
+            if let Some((last, at)) = &self.last_notice {
+                if last == text && time_us.saturating_sub(*at) < 1_000_000 {
+                    return;
+                }
+            }
+            self.last_notice = Some((text.clone(), *time_us));
+        }
+        self.events.push(event);
+    }
+
+    fn schedule(&mut self, at: Time, task: Task) {
+        if matches!(task, Task::Deliver { .. }) {
+            self.in_flight += 1;
+        }
+        self.seq += 1;
+        self.queue.push(Entry {
+            at,
+            seq: self.seq,
+            task,
+        });
+    }
+
+    fn transmit(&mut self, from: DeviceId, port: usize, frame: Frame) {
+        let Some(&link_id) = self.ports.get(&(from, port)) else {
+            return;
+        };
+        let Some(link) = self.links.get(&link_id) else {
+            return;
+        };
+        if !link.up {
+            return;
+        }
+        let (to_device, to_port) = if link.a == (from, port) {
+            link.b
+        } else {
+            link.a
+        };
+        if self.storming {
+            return;
+        }
+        if self.in_flight >= STORM_LIMIT {
+            self.stop_storm();
+            return;
+        }
+        let end = self.now + LINK_DELAY_US;
+        let from_port_name = self.devices[&from].port_names().swap_remove(port);
+        let to_port_name = self.devices[&to_device].port_names().swap_remove(to_port);
+        self.events.push(SimEvent::Transit {
+            link: link_id,
+            from_device: from,
+            from_port: from_port_name,
+            to_device,
+            to_port: to_port_name,
+            start_us: self.now,
+            end_us: end,
+            proto: frame.proto(),
+            summary: frame.summary(),
+        });
+        self.schedule(
+            end,
+            Task::Deliver {
+                link: link_id,
+                device: to_device,
+                port: to_port,
+                frame,
+            },
+        );
+    }
+
+    fn stop_storm(&mut self) {
+        let kept: Vec<Entry> = std::mem::take(&mut self.queue)
+            .into_vec()
+            .into_iter()
+            .filter(|e| matches!(e.task, Task::Timer { .. }))
+            .collect();
+        self.queue = kept.into();
+        self.in_flight = 0;
+        self.storming = true;
+        self.push_event(SimEvent::Notice {
+            time_us: self.now,
+            text: "Too many frames on the cables at once. The cabling has a loop, so the frames were dropped."
+                .to_string(),
+        });
+    }
+
+    fn handle(&mut self, task: Task) {
+        match task {
+            Task::Deliver {
+                link,
+                device,
+                port,
+                frame,
+            } => {
+                self.in_flight = self.in_flight.saturating_sub(1);
+                let still_up = self.links.get(&link).is_some_and(|l| l.up);
+                if still_up {
+                    let _ = self.run(device, |d, ctx| d.receive(ctx, port, frame));
+                }
+            }
+            Task::Timer { device, timer } => {
+                self.storming = false;
+                let _ = self.run(device, |d, ctx| d.timer(ctx, timer));
+            }
+        }
+    }
+
+    /// Moves the clock forward by `real_us` of wall-clock time.
+    ///
+    /// While frames are on cables, one microsecond of simulated time takes
+    /// `slow` microseconds to play, so the movement can be followed on screen.
+    /// When nothing is on a cable, the clock jumps straight to the next timer.
+    pub fn advance(&mut self, real_us: f64, slow: f64) -> Update {
+        let slow = slow.max(1.0);
+        let mut budget = real_us.max(0.0);
+        while let Some(next) = self.queue.peek() {
+            let gap = next.at.saturating_sub(self.now);
+            let cost = if self.in_flight > 0 {
+                gap as f64 * slow
+            } else {
+                0.0
+            };
+            if cost > budget {
+                self.now += (budget / slow) as Time;
+                budget = 0.0;
+                break;
+            }
+            budget -= cost;
+            let entry = self.queue.pop().expect("peeked entry");
+            self.now = self.now.max(entry.at);
+            self.handle(entry.task);
+        }
+        if self.queue.is_empty() && budget > 0.0 {
+            self.now += budget as Time;
+        }
+        self.take_update()
+    }
+
+    /// Runs until nothing is left to happen, ignoring playback speed. Used by tests.
+    pub fn run_until_idle(&mut self) -> Update {
+        while let Some(entry) = self.queue.pop() {
+            self.now = self.now.max(entry.at);
+            self.handle(entry.task);
+        }
+        self.take_update()
+    }
+
+    pub fn take_update(&mut self) -> Update {
+        Update {
+            time_us: self.now,
+            events: std::mem::take(&mut self.events),
+            terminal: std::mem::take(&mut self.terminal),
+            pdus: if std::mem::take(&mut self.pdus_changed) {
+                Some(self.pdu_views())
+            } else {
+                None
+            },
+            busy: !self.queue.is_empty(),
+        }
+    }
+
+    // Terminals
+
+    pub fn terminal_input(&mut self, id: DeviceId, line: &str) -> Result<(), String> {
+        match self.devices.get(&id) {
+            Some(Device::Pc(_)) => {}
+            Some(_) => return Err("this device has no terminal in this version".to_string()),
+            None => return Err(format!("no device {id}")),
+        }
+        self.storming = false;
+        self.run(id, |d, ctx| {
+            if let Device::Pc(pc) = d {
+                pc.exec(ctx, line);
+            }
+        })
+    }
+
+    pub fn terminal_interrupt(&mut self, id: DeviceId) -> Result<(), String> {
+        self.run(id, |d, ctx| {
+            if let Device::Pc(pc) = d {
+                pc.interrupt(ctx);
+            }
+        })
+    }
+
+    pub fn prompt(&self, id: DeviceId) -> Result<String, String> {
+        match self.devices.get(&id) {
+            Some(Device::Pc(pc)) => Ok(pc.prompt_text()),
+            Some(_) => Err("this device has no terminal in this version".to_string()),
+            None => Err(format!("no device {id}")),
+        }
+    }
+
+    // PDUs
+
+    /// Sends one echo request from `src` to the address of `dst` and tracks it in the PDU list.
+    pub fn send_pdu(&mut self, src: DeviceId, dst: DeviceId) -> Result<u32, String> {
+        let dst_device = self.devices.get(&dst).ok_or(format!("no device {dst}"))?;
+        let dst_name = dst_device.name().to_string();
+        let dst_ip = match dst_device {
+            Device::Pc(pc) => pc.config().ip,
+            Device::Switch(_) => None,
+        };
+        match self.devices.get(&src) {
+            Some(Device::Pc(_)) => {}
+            Some(_) => return Err("only a PC can send a PDU in this version".to_string()),
+            None => return Err(format!("no device {src}")),
+        }
+        self.next_pdu += 1;
+        let id = self.next_pdu;
+        self.pdus.push(Pdu {
+            id,
+            status: PduStatus::InProgress,
+            source: src,
+            destination: dst_name,
+            fired_us: self.now,
+        });
+        self.pdus_changed = true;
+        match dst_ip {
+            Some(ip) => {
+                self.storming = false;
+                self.run(src, |d, ctx| {
+                    if let Device::Pc(pc) = d {
+                        pc.send_pdu(ctx, ip, id);
+                    }
+                })?;
+            }
+            None => self.set_pdu_status(id, PduStatus::Failed),
+        }
+        Ok(id)
+    }
+
+    fn set_pdu_status(&mut self, id: u32, status: PduStatus) {
+        if let Some(p) = self.pdus.iter_mut().find(|p| p.id == id) {
+            if p.status == PduStatus::InProgress {
+                p.status = status;
+                self.pdus_changed = true;
+            }
+        }
+    }
+
+    pub fn clear_pdus(&mut self) {
+        self.pdus.clear();
+        self.pdus_changed = true;
+    }
+
+    pub fn pdu_views(&self) -> Vec<PduView> {
+        self.pdus
+            .iter()
+            .map(|p| PduView {
+                id: p.id,
+                status: p.status,
+                source: self
+                    .devices
+                    .get(&p.source)
+                    .map(|d| d.name().to_string())
+                    .unwrap_or_default(),
+                destination: p.destination.clone(),
+                kind: "ICMP",
+                fired_us: p.fired_us,
+            })
+            .collect()
+    }
+
+    // Settings and tables
+
+    pub fn set_pc_config(&mut self, id: DeviceId, cfg: crate::pc::IpConfig) -> Result<(), String> {
+        match self.devices.get_mut(&id) {
+            Some(Device::Pc(pc)) => {
+                pc.set_config(cfg);
+                Ok(())
+            }
+            Some(_) => Err("this device has no address settings".to_string()),
+            None => Err(format!("no device {id}")),
+        }
+    }
+
+    pub fn clear_arp(&mut self, id: DeviceId) -> Result<(), String> {
+        match self.devices.get_mut(&id) {
+            Some(Device::Pc(pc)) => {
+                pc.clear_arp();
+                Ok(())
+            }
+            _ => Err("this device has no ARP cache".to_string()),
+        }
+    }
+
+    pub fn clear_mac_table(&mut self, id: DeviceId) -> Result<(), String> {
+        match self.devices.get_mut(&id) {
+            Some(Device::Switch(s)) => {
+                s.clear_mac_table();
+                Ok(())
+            }
+            _ => Err("this device has no MAC table".to_string()),
+        }
+    }
+
+    pub fn clear_traffic(&mut self, id: DeviceId) -> Result<(), String> {
+        match self.devices.get_mut(&id) {
+            Some(Device::Pc(pc)) => pc.clear_traffic(),
+            Some(Device::Switch(s)) => s.clear_traffic(),
+            None => return Err(format!("no device {id}")),
+        }
+        Ok(())
+    }
+
+    /// Name of whatever is plugged into a port, for the port tables.
+    fn peer_label(&self, device: DeviceId, port: usize) -> Option<String> {
+        let link = self.links.get(self.ports.get(&(device, port))?)?;
+        let (other, other_port) = if link.a == (device, port) {
+            link.b
+        } else {
+            link.a
+        };
+        let d = self.devices.get(&other)?;
+        let names = d.port_names();
+        if names.len() == 1 {
+            Some(d.name().to_string())
+        } else {
+            Some(format!("{} {}", d.name(), names[other_port]))
+        }
+    }
+
+    pub fn snapshot(&self, id: DeviceId) -> Result<Snapshot, String> {
+        let device = self.devices.get(&id).ok_or(format!("no device {id}"))?;
+        Ok(match device {
+            Device::Pc(pc) => {
+                let cfg = pc.config();
+                let text =
+                    |v: Option<std::net::Ipv4Addr>| v.map(|a| a.to_string()).unwrap_or_default();
+                Snapshot::Pc {
+                    name: pc.name.clone(),
+                    link_up: pc.link_up(),
+                    config: ConfigView {
+                        ip: text(cfg.ip),
+                        mask: text(cfg.mask),
+                        prefix: pc.prefix(),
+                        gateway: text(cfg.gateway),
+                        dns: text(cfg.dns),
+                        mac: pc.mac().cisco(),
+                    },
+                    arp: pc.arp_rows(self.now),
+                    routes: pc.route_rows(),
+                    traffic: pc.traffic(),
+                }
+            }
+            Device::Switch(s) => {
+                let ports = s
+                    .port_names()
+                    .into_iter()
+                    .enumerate()
+                    .map(|(i, port)| PortRow {
+                        port,
+                        connected_to: self.peer_label(id, i),
+                        up: s.port_up(i),
+                    })
+                    .collect();
+                Snapshot::Switch {
+                    name: s.name.clone(),
+                    mac_table: s.mac_rows(self.now),
+                    ports,
+                    traffic: s.traffic(),
+                }
+            }
+        })
+    }
+
+    pub fn link_is_up(&self, link: LinkId) -> Option<bool> {
+        self.links.get(&link).map(|l| l.up)
+    }
+
+    pub fn link_cable(&self, link: LinkId) -> Option<Cable> {
+        self.links.get(&link).map(|l| l.cable)
+    }
+}

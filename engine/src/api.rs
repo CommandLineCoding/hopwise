@@ -1,0 +1,219 @@
+//! The JSON interface the app talks to. Each call takes one command and
+//! returns `{"ok": true, ...}` or `{"ok": false, "error": "..."}`.
+
+use serde::{Deserialize, Serialize};
+use serde_json::{Value, json};
+use std::net::Ipv4Addr;
+
+use crate::addr::prefix_len;
+use crate::device::{Cable, Kind};
+use crate::event::{DeviceId, LinkId};
+use crate::network::Network;
+use crate::pc::{IpConfig, default_mask};
+
+#[derive(Deserialize)]
+pub struct Endpoint {
+    pub device: DeviceId,
+    pub port: String,
+}
+
+#[derive(Deserialize)]
+#[serde(tag = "cmd", rename_all = "snake_case")]
+pub enum Command {
+    Reset,
+    AddDevice {
+        id: DeviceId,
+        kind: Kind,
+        name: String,
+    },
+    RemoveDevice {
+        id: DeviceId,
+    },
+    Rename {
+        id: DeviceId,
+        name: String,
+    },
+    Connect {
+        link: LinkId,
+        a: Endpoint,
+        b: Endpoint,
+        cable: Cable,
+    },
+    Disconnect {
+        link: LinkId,
+    },
+    /// Empty strings clear a field. A missing mask gets the classful default.
+    SetIp {
+        device: DeviceId,
+        ip: String,
+        mask: String,
+        gateway: String,
+        dns: String,
+    },
+    Terminal {
+        device: DeviceId,
+        line: String,
+    },
+    Interrupt {
+        device: DeviceId,
+    },
+    Prompt {
+        device: DeviceId,
+    },
+    SendPdu {
+        src: DeviceId,
+        dst: DeviceId,
+    },
+    ClearPdus,
+    ClearArp {
+        device: DeviceId,
+    },
+    ClearMacTable {
+        device: DeviceId,
+    },
+    ClearTraffic {
+        device: DeviceId,
+    },
+    Snapshot {
+        device: DeviceId,
+    },
+}
+
+#[derive(Serialize)]
+struct Failure<'a> {
+    ok: bool,
+    error: &'a str,
+}
+
+fn parse_optional(label: &str, text: &str) -> Result<Option<Ipv4Addr>, String> {
+    let text = text.trim();
+    if text.is_empty() {
+        return Ok(None);
+    }
+    text.parse()
+        .map(Some)
+        .map_err(|_| format!("{label} is not a valid IPv4 address"))
+}
+
+impl Network {
+    /// Runs one command given as JSON and returns the reply as JSON.
+    pub fn apply_json(&mut self, input: &str) -> String {
+        let reply = match serde_json::from_str::<Command>(input) {
+            Ok(cmd) => self.apply(cmd),
+            Err(e) => Err(format!("unreadable command: {e}")),
+        };
+        match reply {
+            Ok(mut value) => {
+                if let Value::Object(map) = &mut value {
+                    map.insert("ok".to_string(), Value::Bool(true));
+                }
+                value.to_string()
+            }
+            Err(error) => serde_json::to_string(&Failure {
+                ok: false,
+                error: &error,
+            })
+            .unwrap_or_default(),
+        }
+    }
+
+    /// Moves the clock forward and returns the resulting update as JSON.
+    /// `real_ms` is wall-clock time. `slow` is how many real milliseconds one
+    /// simulated millisecond takes to play while frames are on cables.
+    pub fn advance_json(&mut self, real_ms: f64, slow: f64) -> String {
+        let update = self.advance(real_ms * 1000.0, slow);
+        serde_json::to_string(&update).unwrap_or_default()
+    }
+
+    /// Returns what has happened since the last update, without moving the clock.
+    pub fn update_json(&mut self) -> String {
+        serde_json::to_string(&self.take_update()).unwrap_or_default()
+    }
+
+    pub fn apply(&mut self, cmd: Command) -> Result<Value, String> {
+        match cmd {
+            Command::Reset => {
+                *self = Network::new();
+                Ok(json!({}))
+            }
+            Command::AddDevice { id, kind, name } => {
+                self.add_device(id, kind, name)?;
+                Ok(json!({}))
+            }
+            Command::RemoveDevice { id } => {
+                self.remove_device(id)?;
+                Ok(json!({}))
+            }
+            Command::Rename { id, name } => {
+                self.rename(id, name)?;
+                Ok(json!({}))
+            }
+            Command::Connect { link, a, b, cable } => {
+                let used = self.connect(link, (a.device, &a.port), (b.device, &b.port), cable)?;
+                let up = self.link_is_up(link).unwrap_or(false);
+                Ok(json!({ "cable": used, "up": up }))
+            }
+            Command::Disconnect { link } => {
+                self.disconnect(link)?;
+                Ok(json!({}))
+            }
+            Command::SetIp {
+                device,
+                ip,
+                mask,
+                gateway,
+                dns,
+            } => {
+                let ip = parse_optional("The address", &ip)?;
+                let mut mask = parse_optional("The subnet mask", &mask)?;
+                if let Some(m) = mask {
+                    if prefix_len(m).is_none() {
+                        return Err("The subnet mask must be a run of 1 bits followed by 0 bits"
+                            .to_string());
+                    }
+                }
+                if mask.is_none() {
+                    mask = ip.map(default_mask);
+                }
+                let cfg = IpConfig {
+                    ip,
+                    mask,
+                    gateway: parse_optional("The default gateway", &gateway)?,
+                    dns: parse_optional("The DNS server", &dns)?,
+                };
+                self.set_pc_config(device, cfg)?;
+                self.apply(Command::Snapshot { device })
+            }
+            Command::Terminal { device, line } => {
+                self.terminal_input(device, &line)?;
+                Ok(json!({}))
+            }
+            Command::Interrupt { device } => {
+                self.terminal_interrupt(device)?;
+                Ok(json!({}))
+            }
+            Command::Prompt { device } => Ok(json!({ "prompt": self.prompt(device)? })),
+            Command::SendPdu { src, dst } => Ok(json!({ "pdu": self.send_pdu(src, dst)? })),
+            Command::ClearPdus => {
+                self.clear_pdus();
+                Ok(json!({}))
+            }
+            Command::ClearArp { device } => {
+                self.clear_arp(device)?;
+                Ok(json!({}))
+            }
+            Command::ClearMacTable { device } => {
+                self.clear_mac_table(device)?;
+                Ok(json!({}))
+            }
+            Command::ClearTraffic { device } => {
+                self.clear_traffic(device)?;
+                Ok(json!({}))
+            }
+            Command::Snapshot { device } => {
+                let snapshot = self.snapshot(device)?;
+                Ok(json!({ "snapshot": snapshot }))
+            }
+        }
+    }
+}

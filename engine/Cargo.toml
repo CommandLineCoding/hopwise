@@ -1,0 +1,10 @@
+[package]
+name = "hopwise-engine"
+description = "Network simulation engine for Hopwise"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+serde.workspace = true
+serde_json.workspace = true
