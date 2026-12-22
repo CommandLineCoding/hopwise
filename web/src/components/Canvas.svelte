@@ -261,6 +261,8 @@
   }
 
   const menuDevice = $derived(menu ? ws.lab.device(menu.id) : undefined);
+  const portPrompt = $derived(ws.portPrompt);
+  const promptDevice = $derived(portPrompt ? ws.lab.device(portPrompt.device) : undefined);
 </script>
 
 <svelte:window onpointerdown={(e) => { if (e.button !== 2 && menu && !(e.target as HTMLElement).closest('.menu')) closeMenu(); }} />
@@ -308,17 +310,15 @@
   </ul>
 {/if}
 
-{#if ws.portPrompt}
-  {@const prompt = ws.portPrompt}
-  {@const device = ws.lab.device(prompt.device)}
-  <div class="ports island" style:left="{Math.min(prompt.x + 12, window.innerWidth - 220)}px" style:top="{Math.min(prompt.y, window.innerHeight - 280)}px" role="dialog" aria-label="Choose a port">
-    <h2>{device?.name} port</h2>
+{#if portPrompt}
+  <div class="ports island" style:left="{Math.min(portPrompt.x + 12, window.innerWidth - 220)}px" style:top="{Math.min(portPrompt.y, window.innerHeight - 280)}px" role="dialog" aria-label="Choose a port">
+    <h2>{promptDevice?.name} port</h2>
     <ul>
-      {#each prompt.ports as port (port.name)}
+      {#each portPrompt.ports as port (port.name)}
         <li>
-          <button class="mono" disabled={port.usedBy !== null} onclick={() => void ws.pickPort(prompt.device, port.name)}>
+          <button class="mono" disabled={port.usedBy !== null} onclick={() => void ws.pickPort(portPrompt.device, port.name)}>
             <span>{port.name}</span>
-            <span class="status" class:free={port.usedBy === null}>{port.usedBy ? `Used by ${port.usedBy}` : 'Free'}</span>
+            <span class={["status", { free: port.usedBy === null }]}>{port.usedBy ? `Used by ${port.usedBy}` : 'Free'}</span>
           </button>
         </li>
       {/each}

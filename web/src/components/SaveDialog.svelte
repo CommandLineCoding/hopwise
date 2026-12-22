@@ -41,11 +41,11 @@
 
     <fieldset>
       <legend class="label">Save as</legend>
-      <label class="choice" class:on={as === 'clc'}>
+      <label class={["choice", { on: as === 'clc' }]}>
         <input type="radio" name="as" value="clc" bind:group={as} />
         <span><strong>{stem || 'untitled'}.clc</strong><small>Opens again in Hopwise with every device, cable and setting.</small></span>
       </label>
-      <label class="choice" class:on={as === 'png'}>
+      <label class={["choice", { on: as === 'png' }]}>
         <input type="radio" name="as" value="png" bind:group={as} />
         <span><strong>Picture of the canvas (.png)</strong><small>For lab reports. It cannot be opened again as a lab.</small></span>
       </label>

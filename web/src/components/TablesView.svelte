@@ -79,7 +79,7 @@
         <tr>
           <td>{row.port}</td>
           <td>{row.connected_to ?? 'none'}</td>
-          <td class:muted={row.connected_to === null}>{row.connected_to === null ? 'Not connected' : row.up ? 'Up' : 'Down'}</td>
+          <td class={[{ muted: row.connected_to === null }]}>{row.connected_to === null ? 'Not connected' : row.up ? 'Up' : 'Down'}</td>
         </tr>
       {/each}
     </tbody>

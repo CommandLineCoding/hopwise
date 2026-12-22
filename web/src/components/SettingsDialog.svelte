@@ -21,8 +21,8 @@
 <Dialog title="Settings" onclose={() => ui.close()} width={640}>
   <div class="layout">
     <nav aria-label="Settings sections">
-      <button class:on={page === 'general'} onclick={() => (page = 'general')}>General</button>
-      <button class:on={page === 'simulation'} onclick={() => (page = 'simulation')}>Simulation</button>
+      <button class={[{ on: page === 'general' }]} onclick={() => (page = 'general')}>General</button>
+      <button class={[{ on: page === 'simulation' }]} onclick={() => (page = 'simulation')}>Simulation</button>
     </nav>
 
     <div class="page">

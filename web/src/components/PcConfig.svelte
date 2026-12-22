@@ -74,14 +74,14 @@
 
   <div class="group">
     <label class="label" for="ip">IPv4 address</label>
-    <input id="ip" class="field" class:invalid={errors.ip} bind:value={draft.ip} oninput={edit} placeholder="192.168.1.10" autocomplete="off" spellcheck="false" aria-invalid={errors.ip !== ''} />
+    <input class={["field", { invalid: errors.ip }]} id="ip" bind:value={draft.ip} oninput={edit} placeholder="192.168.1.10" autocomplete="off" spellcheck="false" aria-invalid={errors.ip !== ''} />
     {#if errors.ip}<p class="problem">{errors.ip}</p>{/if}
   </div>
 
   <div class="group">
     <label class="label" for="mask">Subnet mask</label>
     <div class="suffixed">
-      <input id="mask" class="field" class:invalid={errors.mask} bind:value={draft.mask} oninput={edit} placeholder="255.255.255.0" autocomplete="off" spellcheck="false" aria-invalid={errors.mask !== ''} />
+      <input class={["field", { invalid: errors.mask }]} id="mask" bind:value={draft.mask} oninput={edit} placeholder="255.255.255.0" autocomplete="off" spellcheck="false" aria-invalid={errors.mask !== ''} />
       {#if prefix !== null}<span class="suffix">/{prefix}</span>{/if}
     </div>
     {#if errors.mask}<p class="problem">{errors.mask}</p>{/if}
@@ -89,13 +89,13 @@
 
   <div class="group">
     <label class="label" for="gw">Default gateway</label>
-    <input id="gw" class="field" class:invalid={errors.gateway} bind:value={draft.gateway} oninput={edit} placeholder="192.168.1.1" autocomplete="off" spellcheck="false" aria-invalid={errors.gateway !== ''} />
+    <input class={["field", { invalid: errors.gateway }]} id="gw" bind:value={draft.gateway} oninput={edit} placeholder="192.168.1.1" autocomplete="off" spellcheck="false" aria-invalid={errors.gateway !== ''} />
     {#if errors.gateway}<p class="problem">{errors.gateway}</p>{/if}
   </div>
 
   <div class="group">
     <label class="label" for="dns">DNS server</label>
-    <input id="dns" class="field" class:invalid={errors.dns} bind:value={draft.dns} oninput={edit} placeholder="Not used yet" autocomplete="off" spellcheck="false" aria-invalid={errors.dns !== ''} />
+    <input class={["field", { invalid: errors.dns }]} id="dns" bind:value={draft.dns} oninput={edit} placeholder="Not used yet" autocomplete="off" spellcheck="false" aria-invalid={errors.dns !== ''} />
     {#if errors.dns}<p class="problem">{errors.dns}</p>{/if}
   </div>
 
@@ -107,7 +107,7 @@
   <p class="help">The default gateway has to be in the same subnet as the PC, or traffic to other networks has nowhere to go.</p>
 
   <div class="actions">
-    {#if message}<span class="note" role="status" class:bad={message !== 'Applied.'}>{message}</span>{/if}
+    {#if message}<span class={["note", { bad: message !== 'Applied.' }]} role="status">{message}</span>{/if}
     <button type="button" class="btn" onclick={reset} disabled={!dirty}>Reset</button>
     <button type="submit" class="btn primary" disabled={hasErrors || ws.lab.readOnly}>Apply</button>
   </div>

@@ -98,6 +98,7 @@
   }
 
   const status = $derived(ws.lab.readOnly ? 'Read only' : ws.lab.unsaved ? 'Not saved' : 'Saved');
+  const diagnosis = $derived(ws.diagnosis);
   const empty = $derived(ws.lab.devices.length === 0 && ws.lab.notes.length === 0);
 
   function openPanelConfig(device: number) {
@@ -114,12 +115,12 @@
   <div class="menu-island island" bind:this={menu}>
     <button class="burger" onclick={() => (ui.menuOpen = !ui.menuOpen)} aria-label="Main menu" aria-expanded={ui.menuOpen} aria-haspopup="menu"><Icon name="menu" /></button>
     <span class="file mono" title={ws.lab.name}>{ws.lab.name}.clc</span>
-    <span class="saved" class:unsaved={ws.lab.unsaved}>{status}</span>
+    <span class={["saved", { unsaved: ws.lab.unsaved }]}>{status}</span>
 
     {#if ui.menuOpen}
-      <ul class="dropdown island" role="menu" onclick={() => (ui.menuOpen = false)}>
-        <li role="none"><button role="menuitem" onclick={() => afterDiscardCheck(() => void startNewLab())}>New lab</button></li>
-        <li role="none"><button role="menuitem" onclick={() => afterDiscardCheck(() => void chooseAndOpenFile())}>Open file…</button></li>
+      <ul class="dropdown island" role="menu">
+        <li role="none"><button role="menuitem" onclick={() => { ui.menuOpen = false; afterDiscardCheck(() => void startNewLab()); }}>New lab</button></li>
+        <li role="none"><button role="menuitem" onclick={() => { ui.menuOpen = false; afterDiscardCheck(() => void chooseAndOpenFile()); }}>Open file…</button></li>
         <li role="none"><button role="menuitem" onclick={() => ui.open({ kind: 'save' })}><span>Save or export…</span><span class="hint">Ctrl S</span></button></li>
         <li class="rule" role="separator"></li>
         <li role="none"><button role="menuitem" onclick={() => ui.open({ kind: 'settings' })}>Settings</button></li>
@@ -142,9 +143,8 @@
 
   <div class="tools island" role="toolbar" aria-label="Tools" aria-orientation="vertical">
     {#each tools as t (t.id)}
-      <button
-        class="tool"
-        class:on={t.id === ws.tool && ws.connection === 'none' && !ws.placing}
+      <button class={["tool", { on: t.id === ws.tool && ws.connection === 'none' && !ws.placing }]}
+       
         disabled={t.disabled}
         aria-pressed={t.id === ws.tool && ws.connection === 'none' && !ws.placing}
         aria-label={t.label}
@@ -185,16 +185,15 @@
     </section>
   {/if}
 
-  {#if ws.diagnosis}
-    {@const d = ws.diagnosis}
+  {#if diagnosis}
     <section class="diagnosis" role="alert">
       <div class="text">
-        <h2>{d.title}</h2>
-        <p>{d.body}</p>
+        <h2>{diagnosis.title}</h2>
+        <p>{diagnosis.body}</p>
       </div>
       <div class="buttons">
-        {#if d.openConfigFor !== undefined}
-          <button class="btn primary" onclick={() => openPanelConfig(d.openConfigFor as number)}>Open {ws.lab.device(d.openConfigFor)?.name} config</button>
+        {#if diagnosis.openConfigFor !== undefined}
+          <button class="btn primary" onclick={() => openPanelConfig(diagnosis.openConfigFor as number)}>Open {ws.lab.device(diagnosis.openConfigFor)?.name} config</button>
         {/if}
         <button class="btn" onclick={() => (ws.diagnosis = null)}>Dismiss</button>
       </div>
@@ -210,7 +209,7 @@
 
   <div class="toasts" aria-live="polite">
     {#each ws.toasts as toast (toast.id)}
-      <div class="toast island" class:error={toast.kind === 'error'} role={toast.kind === 'error' ? 'alert' : 'status'}>
+      <div class={["toast island", { error: toast.kind === 'error' }]} role={toast.kind === 'error' ? 'alert' : 'status'}>
         <span>{toast.text}</span>
         <button onclick={() => ws.dismissToast(toast.id)} aria-label="Dismiss"><Icon name="close" size={16} /></button>
       </div>

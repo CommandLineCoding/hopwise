@@ -90,7 +90,7 @@
       {#each shown as example (example.id)}
         <li>
           <button class="example" disabled={!example.file} onclick={() => void openExample(example)} title={example.needs ? `${example.needs}, which are not in this version yet` : ''}>
-            <span class="preview" class:muted={!example.file}>
+            <span class={["preview", { muted: !example.file }]}>
               {#each example.preview as icon, i (i)}
                 {#if i > 0}<i class="wire"></i>{/if}
                 <DeviceGlyph name={icon} width={38} />

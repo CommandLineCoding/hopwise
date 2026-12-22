@@ -41,7 +41,7 @@
 
 <div class="head">
   <h3>Packets through {device?.name}</h3>
-  <span class="live" class:paused>{paused ? 'Paused' : 'Live'}</span>
+  <span class={["live", { paused: paused }]}>{paused ? 'Paused' : 'Live'}</span>
 </div>
 
 {#if shown.length === 0}

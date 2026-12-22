@@ -60,7 +60,7 @@
       <input bind:this={search} bind:value={query} placeholder="Search devices" aria-label="Search devices" />
     </label>
     {#each [['network', 'Network devices'], ['end', 'End devices'], ['connections', 'Connections']] as [id, label] (id)}
-      <button class="cat" class:on={category === id && !query} onclick={() => { query = ''; showCategory(id as CategoryId); }}>{label}</button>
+      <button class={["cat", { on: category === id && !query }]} onclick={() => { query = ''; showCategory(id as CategoryId); }}>{label}</button>
     {/each}
   </div>
 
@@ -70,7 +70,7 @@
     {#if query.trim()}
       <div class="models">
         {#each found as model (model.label + model.detail)}
-          <button class="model" class:on={model.kind && ws.placing?.kind === model.kind} class:off={!model.kind} disabled={!model.kind} title={model.kind ? '' : 'Not in this version yet'} draggable={model.kind ? 'true' : 'false'} ondragstart={(e) => onDragStart(e, model.kind)} onclick={() => pick(model)}>
+          <button class={["model", { on: model.kind && ws.placing?.kind === model.kind, off: !model.kind }]} disabled={!model.kind} title={model.kind ? '' : 'Not in this version yet'} draggable={model.kind ? 'true' : 'false'} ondragstart={(e) => onDragStart(e, model.kind)} onclick={() => pick(model)}>
             <DeviceGlyph name={model.icon} width={45} />
             <span class="text"><strong>{model.label}</strong><span>{model.detail}</span></span>
           </button>
@@ -81,7 +81,7 @@
     {:else if category === 'connections'}
       <div class="types">
         {#each connections as c (c.id)}
-          <button class="conn" class:on={ws.connection === c.id} class:off={!c.supported} disabled={!c.supported} title={c.supported ? '' : 'Not in this version yet'} onclick={() => chooseConnection(c)}>
+          <button class={["conn", { on: ws.connection === c.id, off: !c.supported }]} disabled={!c.supported} title={c.supported ? '' : 'Not in this version yet'} onclick={() => chooseConnection(c)}>
             <svg width="28" height="20" viewBox="0 0 28 20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
               {#if c.id === 'auto'}<path d="M15 2 7 11h6l-2 7 9-10h-6z" />{:else if c.id === 'straight'}<path d="M2 10h24" />{:else if c.id === 'cross'}<path d="M2 10h4M10 10h4M18 10h4M24 10h2" />{:else if c.id === 'serial'}<path d="M2 10h5l2-5 4 10 4-10 2 5h7" />{:else}<path d="M2 10h1M7 10h1M12 10h1M17 10h1M22 10h1M26 10h0" />{/if}
             </svg>
@@ -94,8 +94,7 @@
     {:else if current}
       <div class="types">
         {#each current.types as t (t.id)}
-          {@const supported = t.models.some((m) => m.kind)}
-          <button class="type" class:on={activeType?.id === t.id} class:off={!supported} onclick={() => (typeId[category] = t.id)}>
+          <button class={["type", { on: activeType?.id === t.id, off: !t.models.some((m) => m.kind) }]} onclick={() => (typeId[category] = t.id)}>
             <DeviceGlyph name={t.icon} width={40} />
             <span>{t.label}</span>
           </button>
@@ -103,7 +102,7 @@
       </div>
       <div class="models">
         {#each activeType?.models ?? [] as model (model.label + model.detail)}
-          <button class="model" class:on={model.kind && ws.placing?.kind === model.kind} class:off={!model.kind} disabled={!model.kind} title={model.kind ? '' : 'Not in this version yet'} draggable={model.kind ? 'true' : 'false'} ondragstart={(e) => onDragStart(e, model.kind)} onclick={() => pick(model)}>
+          <button class={["model", { on: model.kind && ws.placing?.kind === model.kind, off: !model.kind }]} disabled={!model.kind} title={model.kind ? '' : 'Not in this version yet'} draggable={model.kind ? 'true' : 'false'} ondragstart={(e) => onDragStart(e, model.kind)} onclick={() => pick(model)}>
             <DeviceGlyph name={model.icon} width={45} />
             <span class="text"><strong>{model.label}</strong><span>{model.detail}</span></span>
           </button>

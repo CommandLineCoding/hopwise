@@ -9,6 +9,9 @@
   import ShortcutsDialog from './ShortcutsDialog.svelte';
 
   const dialog = $derived(ui.dialog);
+  const confirm = $derived(dialog?.kind === 'confirm' ? dialog : null);
+  const shared = $derived(dialog?.kind === 'shared' ? dialog : null);
+  const restore = $derived(dialog?.kind === 'restore' ? dialog : null);
 </script>
 
 {#if dialog?.kind === 'share'}
@@ -26,8 +29,7 @@
       <button class="btn primary" onclick={() => ui.close()}>Close</button>
     {/snippet}
   </Dialog>
-{:else if dialog?.kind === 'confirm'}
-  {@const confirm = dialog}
+{:else if confirm}
   <Dialog title={confirm.title} onclose={() => ui.close()} width={460}>
     <p class="body">{confirm.body}</p>
     {#snippet actions()}
@@ -35,8 +37,7 @@
       <button class="btn primary" onclick={() => { const run = confirm.run; ui.close(); run(); }}>{confirm.confirm}</button>
     {/snippet}
   </Dialog>
-{:else if dialog?.kind === 'shared'}
-  {@const shared = dialog}
+{:else if shared}
   <Dialog
     title="Open a shared lab"
     description="This link holds a lab with {shared.lab.devices.length} {shared.lab.devices.length === 1 ? 'device' : 'devices'}{shared.readOnly ? ', set to open read-only' : ''}. It opens as your own copy and the link stays as it is."
@@ -61,8 +62,7 @@
       >Open it</button>
     {/snippet}
   </Dialog>
-{:else if dialog?.kind === 'restore'}
-  {@const restore = dialog}
+{:else if restore}
   <Dialog
     title="Restore your unsaved lab?"
     description="{restore.lab.name} has {restore.lab.devices.length} {restore.lab.devices.length === 1 ? 'device' : 'devices'} and was never saved to a file. Last change: {describeTime(restore.savedAt)}."

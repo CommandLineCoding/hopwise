@@ -729,13 +729,14 @@ export class Scene {
   async exportPng(): Promise<Blob | null> {
     const model = this.model;
     if (!model || model.devices.length === 0) return null;
-    const xs = [...model.devices.map((d) => d.x), ...model.notes.map((n) => n.x + 120)];
-    const ys = [...model.devices.map((d) => d.y), ...model.notes.map((n) => n.y + 40)];
-    const pad = 64;
-    const x = Math.min(...xs, ...model.notes.map((n) => n.x)) - ICON_W / 2 - pad;
-    const y = Math.min(...ys) - ICON_H / 2 - pad;
-    const w = Math.max(...xs) - x + ICON_W / 2 + pad;
-    const h = Math.max(...ys) - y + ICON_H + 60 + pad;
+    const pad = 40;
+    // Room under a device for its name and address, and for the width of a note.
+    const x = Math.min(...model.devices.map((d) => d.x - ICON_W / 2), ...model.notes.map((n) => n.x)) - pad;
+    const y = Math.min(...model.devices.map((d) => d.y - ICON_H / 2 - 24), ...model.notes.map((n) => n.y)) - pad;
+    const right = Math.max(...model.devices.map((d) => d.x + ICON_W / 2 + 20), ...model.notes.map((n) => n.x + 180)) + pad;
+    const bottom = Math.max(...model.devices.map((d) => d.y + ICON_H / 2 + 56), ...model.notes.map((n) => n.y + 40)) + pad;
+    const w = right - x;
+    const h = bottom - y;
     const saved = { x: this.world.x, y: this.world.y, s: this.zoom };
     this.world.scale.set(1);
     this.world.position.set(0, 0);
