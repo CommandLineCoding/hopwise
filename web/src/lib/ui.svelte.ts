@@ -1,0 +1,35 @@
+import type { LabData } from './types';
+
+export type View = 'start' | 'workspace' | 'unsupported' | 'notfound';
+
+export type DialogState =
+  | { kind: 'share' }
+  | { kind: 'save' }
+  | { kind: 'settings' }
+  | { kind: 'shortcuts' }
+  | { kind: 'message'; title: string; body: string }
+  | { kind: 'confirm'; title: string; body: string; confirm: string; run: () => void }
+  | { kind: 'shared'; lab: LabData; readOnly: boolean }
+  | { kind: 'restore'; lab: LabData; savedAt: number };
+
+/** Which page is showing, and which dialog is open on it. */
+class Ui {
+  view = $state<View>('start');
+  dialog = $state<DialogState | null>(null);
+  menuOpen = $state(false);
+  /** Shown over the start page while a file is dragged onto the window. */
+  dropping = $state(false);
+  /** Why the page cannot run, when it cannot. */
+  failure = $state('');
+
+  open(dialog: DialogState) {
+    this.menuOpen = false;
+    this.dialog = dialog;
+  }
+
+  close() {
+    this.dialog = null;
+  }
+}
+
+export const ui = new Ui();

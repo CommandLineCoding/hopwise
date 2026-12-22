@@ -1,0 +1,171 @@
+import type { DeviceKind } from './types';
+import pcSvg from '../assets/devices/pc.svg?raw';
+import switchSvg from '../assets/devices/switch.svg?raw';
+import routerSvg from '../assets/devices/router.svg?raw';
+import serverSvg from '../assets/devices/server.svg?raw';
+import hubSvg from '../assets/devices/hub.svg?raw';
+import accessPointSvg from '../assets/devices/access-point.svg?raw';
+import laptopSvg from '../assets/devices/laptop.svg?raw';
+import wirelessRouterSvg from '../assets/devices/wireless-router.svg?raw';
+import bridgeSvg from '../assets/devices/bridge.svg?raw';
+import cloudSvg from '../assets/devices/internet-cloud.svg?raw';
+
+export type IconName =
+  | 'pc'
+  | 'switch'
+  | 'router'
+  | 'server'
+  | 'hub'
+  | 'access-point'
+  | 'laptop'
+  | 'wireless-router'
+  | 'bridge'
+  | 'cloud';
+
+export const iconSvg: Record<IconName, string> = {
+  pc: pcSvg,
+  switch: switchSvg,
+  router: routerSvg,
+  server: serverSvg,
+  hub: hubSvg,
+  'access-point': accessPointSvg,
+  laptop: laptopSvg,
+  'wireless-router': wirelessRouterSvg,
+  bridge: bridgeSvg,
+  cloud: cloudSvg,
+};
+
+/** Name used for the first device of a kind, followed by a number: PC0, Switch0. */
+export const baseName: Record<DeviceKind, string> = { pc: 'PC', switch: 'Switch' };
+
+export const kindIcon: Record<DeviceKind, IconName> = { pc: 'pc', switch: 'switch' };
+
+export const kindSummary: Record<DeviceKind, string> = {
+  pc: 'PC, 1 Ethernet port',
+  switch: 'Switch, 24 ports',
+};
+
+export interface Model {
+  label: string;
+  detail: string;
+  icon: IconName;
+  /** Set when the engine can simulate it. Others are listed but cannot be placed yet. */
+  kind?: DeviceKind;
+}
+
+export interface DeviceType {
+  id: string;
+  label: string;
+  icon: IconName;
+  models: Model[];
+}
+
+export interface Category {
+  id: 'network' | 'end' | 'connections';
+  label: string;
+  types: DeviceType[];
+}
+
+export const categories: Category[] = [
+  {
+    id: 'network',
+    label: 'Network devices',
+    types: [
+      {
+        id: 'routers',
+        label: 'Routers',
+        icon: 'router',
+        models: [
+          { label: 'Router', detail: '2 Gigabit ports', icon: 'router' },
+          { label: 'Router', detail: '4 Gigabit ports', icon: 'router' },
+          { label: 'Router', detail: '2 ports + serial', icon: 'router' },
+        ],
+      },
+      {
+        id: 'switches',
+        label: 'Switches',
+        icon: 'switch',
+        models: [{ label: 'Switch', detail: '24 ports', icon: 'switch', kind: 'switch' }],
+      },
+      { id: 'hubs', label: 'Hubs', icon: 'hub', models: [{ label: 'Hub', detail: '8 ports', icon: 'hub' }] },
+      {
+        id: 'wireless',
+        label: 'Wireless',
+        icon: 'access-point',
+        models: [
+          { label: 'Access point', detail: 'Wi-Fi', icon: 'access-point' },
+          { label: 'Wireless router', detail: 'Wi-Fi and 4 ports', icon: 'wireless-router' },
+        ],
+      },
+      { id: 'bridges', label: 'Bridges', icon: 'bridge', models: [{ label: 'Bridge', detail: '2 ports', icon: 'bridge' }] },
+      { id: 'internet', label: 'Internet', icon: 'cloud', models: [{ label: 'Internet cloud', detail: 'Stands for the internet', icon: 'cloud' }] },
+    ],
+  },
+  {
+    id: 'end',
+    label: 'End devices',
+    types: [
+      { id: 'pcs', label: 'PCs', icon: 'pc', models: [{ label: 'PC', detail: '1 Ethernet port', icon: 'pc', kind: 'pc' }] },
+      {
+        id: 'laptops',
+        label: 'Laptops',
+        icon: 'laptop',
+        models: [
+          { label: 'Laptop', detail: 'Wi-Fi and 1 Ethernet port', icon: 'laptop' },
+          { label: 'Laptop', detail: 'Wi-Fi only', icon: 'laptop' },
+        ],
+      },
+      { id: 'servers', label: 'Servers', icon: 'server', models: [{ label: 'Server', detail: 'DNS, web and email', icon: 'server' }] },
+    ],
+  },
+];
+
+export type ConnectionId = 'auto' | 'straight' | 'cross' | 'serial' | 'console';
+
+export interface ConnectionType {
+  id: ConnectionId;
+  label: string;
+  title: string;
+  help: string;
+  supported: boolean;
+}
+
+export const connections: ConnectionType[] = [
+  {
+    id: 'auto',
+    label: 'Auto',
+    title: 'Automatic cable',
+    help: 'Picks straight-through or cross-over for the two devices you connect.',
+    supported: true,
+  },
+  {
+    id: 'straight',
+    label: 'Straight',
+    title: 'Copper straight-through',
+    help: 'Use it between unlike devices: PC to switch, switch to router. Use cross-over between like devices.',
+    supported: true,
+  },
+  {
+    id: 'cross',
+    label: 'Cross-over',
+    title: 'Copper cross-over',
+    help: 'Use it between like devices: PC to PC, switch to switch, router to PC.',
+    supported: true,
+  },
+  { id: 'serial', label: 'Serial', title: 'Serial', help: 'Joins two routers. Routers are not in this version yet.', supported: false },
+  { id: 'console', label: 'Console', title: 'Console', help: 'Reaches a device command line from a PC. Not in this version yet.', supported: false },
+];
+
+/** Replaces the fixed dark strokes so the icon follows the text colour. */
+export function inlineIcon(svg: string): string {
+  return svg
+    .replace(/stroke="#(?:1E1E1E|5E5E5A|087F5B)"/gi, 'stroke="currentColor"')
+    .replace(/ style="display: block;"/, '')
+    .replace(/ preserveAspectRatio="none"/, '')
+    .replace(/ overflow="visible"/, '');
+}
+
+/** For canvas textures: swaps the fixed stroke colour for the current theme's. */
+export function themedSvg(svg: string, stroke: string): string {
+  return svg.replace(/#1E1E1E/gi, stroke);
+}

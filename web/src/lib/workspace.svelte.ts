@@ -1,0 +1,374 @@
+import { EngineError } from './engine/client';
+import type { PduView } from './engine/protocol';
+import { diagnose, type Diagnosis } from './diagnose';
+import { LabStore } from './lab.svelte';
+import { fileNameFor, labNameFromFile, parse, serialize } from './labfile';
+import { sim } from './sim.svelte';
+import { clearAutosave, rememberLab, writeAutosave } from './storage';
+import type { CableKind, DeviceKind, IpSettings, LabData } from './types';
+
+export type Tool = 'select' | 'inspect' | 'delete' | 'note' | 'pdu';
+export type PanelTab = 'config' | 'terminal' | 'tables' | 'traffic';
+export type ConnectionChoice = 'none' | 'auto' | 'straight' | 'cross';
+
+export interface Toast {
+  id: number;
+  text: string;
+  kind: 'info' | 'error';
+}
+
+/** A device waiting for its port to be chosen, while a cable is being drawn. */
+export interface PortPrompt {
+  device: number;
+  /** Where on the screen to show the list. */
+  x: number;
+  y: number;
+  ports: { name: string; usedBy: string | null }[];
+}
+
+/** What the canvas offers the rest of the page. Set by the canvas component once it is running. */
+export interface CanvasApi {
+  setZoom(zoom: number): void;
+  fit(): void;
+  centre(): { x: number; y: number };
+  exportPng(): Promise<Blob | null>;
+}
+
+/** What the person is doing right now, and the lab they are doing it to. */
+export class Workspace {
+  lab = new LabStore();
+  tool = $state<Tool>('select');
+  /** What the picker will place or draw next. */
+  connection = $state<ConnectionChoice>('none');
+  placing = $state<{ kind: DeviceKind } | null>(null);
+  selected = $state<number | null>(null);
+  selectedNote = $state<number | null>(null);
+  selectedLink = $state<number | null>(null);
+  panelDevice = $state<number | null>(null);
+  panelTab = $state<PanelTab>('config');
+  zoom = $state(1);
+  /** Start of a cable: the device and port chosen first. */
+  cableFrom = $state<{ device: number; port: string } | null>(null);
+  portPrompt = $state<PortPrompt | null>(null);
+  pduFrom = $state<number | null>(null);
+  toasts = $state<Toast[]>([]);
+  diagnosis = $state<Diagnosis | null>(null);
+  /** Set when the canvas should move to show everything. */
+  fitRequest = $state(0);
+  /** A device being renamed on the canvas. */
+  renaming = $state<number | null>(null);
+  canvas: CanvasApi | null = null;
+
+  private toastId = 0;
+  private watchedPdus = new Set<number>();
+
+  constructor() {
+    sim.onConfigChanged = (device) => void this.pullConfig(device);
+    sim.onPdusChanged = (pdus) => this.checkPdus(pdus);
+  }
+
+  toast(text: string, kind: Toast['kind'] = 'info') {
+    const id = ++this.toastId;
+    this.toasts = [...this.toasts, { id, text, kind }];
+    setTimeout(() => this.dismissToast(id), kind === 'error' ? 7000 : 4000);
+  }
+
+  dismissToast(id: number) {
+    this.toasts = this.toasts.filter((t) => t.id !== id);
+  }
+
+  private async guard<T>(work: () => Promise<T>): Promise<T | undefined> {
+    try {
+      return await work();
+    } catch (error) {
+      this.toast(error instanceof EngineError ? error.message : 'Something went wrong. Try again.', 'error');
+      return undefined;
+    }
+  }
+
+  // Opening and saving
+
+  async open(data: LabData, options: { unsaved?: boolean; readOnly?: boolean } = {}) {
+    this.lab.load(data, options);
+    this.resetSelection();
+    this.panelDevice = null;
+    this.diagnosis = null;
+    this.watchedPdus.clear();
+    await this.guard(() => sim.syncLab(data));
+    this.fitRequest++;
+    if (!options.readOnly) rememberLab(data);
+  }
+
+  async openText(text: string, fileName: string): Promise<{ title: string; detail: string } | null> {
+    const result = parse(text);
+    if (!result.ok) return result;
+    result.lab.name = labNameFromFile(fileName);
+    await this.open(result.lab);
+    return null;
+  }
+
+  async newLab() {
+    await this.open({ name: 'untitled', devices: [], links: [], notes: [], nextId: 1 });
+  }
+
+  /** Text and file name for a save. */
+  saveFile(name?: string): { fileName: string; text: string } {
+    if (name) this.lab.name = labNameFromFile(name);
+    const fileName = fileNameFor(this.lab.name);
+    this.lab.unsaved = false;
+    rememberLab(this.lab.data());
+    clearAutosave();
+    return { fileName, text: serialize(this.lab.data()) };
+  }
+
+  /** Keeps a copy in this browser so a closed tab does not lose work. */
+  autosave() {
+    if (this.lab.devices.length === 0 && !this.lab.unsaved) return;
+    writeAutosave(this.lab.data(), this.lab.unsaved);
+  }
+
+  // Selection
+
+  resetSelection() {
+    this.selected = null;
+    this.selectedNote = null;
+    this.selectedLink = null;
+    this.cableFrom = null;
+    this.portPrompt = null;
+    this.pduFrom = null;
+  }
+
+  setTool(tool: Tool) {
+    this.tool = tool;
+    this.connection = 'none';
+    this.placing = null;
+    this.cableFrom = null;
+    this.portPrompt = null;
+    this.pduFrom = null;
+  }
+
+  chooseConnection(choice: ConnectionChoice) {
+    this.tool = 'select';
+    this.placing = null;
+    this.connection = choice;
+    this.cableFrom = null;
+    this.portPrompt = null;
+  }
+
+  choosePlacing(kind: DeviceKind | null) {
+    this.tool = 'select';
+    this.connection = 'none';
+    this.cableFrom = null;
+    this.placing = kind ? { kind } : null;
+  }
+
+  openPanel(device: number, tab?: PanelTab) {
+    const kind = this.lab.device(device)?.kind;
+    if (!kind) return;
+    const allowed: PanelTab[] = kind === 'pc' ? ['config', 'terminal', 'tables', 'traffic'] : ['config', 'tables', 'traffic'];
+    this.panelDevice = device;
+    if (tab && allowed.includes(tab)) this.panelTab = tab;
+    else if (!allowed.includes(this.panelTab)) this.panelTab = kind === 'pc' ? 'config' : 'tables';
+    this.selected = device;
+  }
+
+  closePanel() {
+    this.panelDevice = null;
+  }
+
+  // Editing
+
+  async placeDevice(kind: DeviceKind, x: number, y: number) {
+    if (this.lab.readOnly) return;
+    this.lab.checkpoint();
+    const d = this.lab.addDevice(kind, x, y);
+    await this.guard(() => sim.addDevice(d.id, d.kind, d.name));
+    this.selected = d.id;
+    this.selectedLink = null;
+    this.selectedNote = null;
+  }
+
+  async deleteDevice(id: number) {
+    if (this.lab.readOnly) return;
+    this.lab.checkpoint();
+    this.lab.removeDevice(id);
+    await this.guard(() => sim.removeDevice(id));
+    if (this.panelDevice === id) this.panelDevice = null;
+    if (this.selected === id) this.selected = null;
+  }
+
+  async deleteLink(id: number) {
+    if (this.lab.readOnly) return;
+    this.lab.checkpoint();
+    this.lab.removeLink(id);
+    await this.guard(() => sim.disconnect(id));
+    if (this.selectedLink === id) this.selectedLink = null;
+  }
+
+  deleteSelection() {
+    if (this.selected !== null) void this.deleteDevice(this.selected);
+    else if (this.selectedLink !== null) void this.deleteLink(this.selectedLink);
+    else if (this.selectedNote !== null) {
+      this.lab.checkpoint();
+      this.lab.removeNote(this.selectedNote);
+      this.selectedNote = null;
+    }
+  }
+
+  /** Returns an error message when the name cannot be used. */
+  async renameDevice(id: number, name: string): Promise<string | null> {
+    const trimmed = name.trim();
+    if (!trimmed) return 'A device needs a name.';
+    if (trimmed.length > 24) return 'Names can be up to 24 characters.';
+    if (this.lab.nameTaken(trimmed, id)) return `Another device is already called ${trimmed}.`;
+    if (trimmed === this.lab.device(id)?.name) return null;
+    this.lab.checkpoint();
+    this.lab.rename(id, trimmed);
+    await this.guard(() => sim.rename(id, trimmed));
+    return null;
+  }
+
+  async applyConfig(id: number, config: IpSettings): Promise<string | null> {
+    try {
+      this.lab.checkpoint();
+      await sim.setIp(id, config);
+      this.lab.setConfig(id, config);
+      return null;
+    } catch (error) {
+      this.lab.undo();
+      return error instanceof EngineError ? error.message : 'The settings could not be applied.';
+    }
+  }
+
+  /** The engine changed a device's address, for example from `ip addr add`. */
+  private async pullConfig(device: number) {
+    const snapshot = await sim.refresh(device);
+    if (snapshot?.kind !== 'pc') return;
+    const { ip, mask, gateway, dns } = snapshot.config;
+    this.lab.setConfig(device, { ip, mask, gateway, dns });
+    this.lab.unsaved = true;
+  }
+
+  // Cables
+
+  /** Names the device a port belongs to, for the port list. */
+  private portPromptFor(device: number, x: number, y: number): PortPrompt | null {
+    const d = this.lab.device(device);
+    if (!d) return null;
+    const all = this.lab.freePorts(d);
+    const ports = (d.kind === 'pc' ? ['eth0'] : [...all, ...this.lab.linksOf(device).flatMap((l) => [l.a, l.b]).filter((e) => e.device === device).map((e) => e.port)])
+      .filter((name, i, list) => list.indexOf(name) === i)
+      .map((name) => {
+        const link = this.lab.linkAt(device, name);
+        let usedBy: string | null = null;
+        if (link) {
+          const other = link.a.device === device && link.a.port === name ? link.b : link.a;
+          usedBy = this.lab.device(other.device)?.name ?? 'another device';
+        }
+        return { name, usedBy };
+      });
+    return { device, x, y, ports };
+  }
+
+  /** The person clicked a device while drawing a cable. */
+  async clickForCable(device: number, screenX: number, screenY: number) {
+    if (this.lab.readOnly) return;
+    const d = this.lab.device(device);
+    if (!d) return;
+    if (this.cableFrom && this.cableFrom.device === device) {
+      this.toast('Pick a different device for the other end of the cable.');
+      return;
+    }
+    const free = this.lab.freePorts(d);
+    if (free.length === 0) {
+      this.toast(`${d.name} has no free ports.`, 'error');
+      return;
+    }
+    if (free.length === 1 && d.kind === 'pc') {
+      await this.pickPort(device, free[0]);
+      return;
+    }
+    this.portPrompt = this.portPromptFor(device, screenX, screenY);
+  }
+
+  async pickPort(device: number, port: string) {
+    this.portPrompt = null;
+    if (!this.cableFrom) {
+      this.cableFrom = { device, port };
+      return;
+    }
+    const from = this.cableFrom;
+    this.cableFrom = null;
+    const choice: CableKind | 'auto' = this.connection === 'none' ? 'auto' : this.connection;
+    this.lab.checkpoint();
+    const made = this.lab.addLink({ a: from, b: { device, port }, cable: choice === 'auto' ? 'straight' : choice });
+    const reply = await this.guard(() => sim.connect(made.id, from, { device, port }, choice));
+    if (!reply) {
+      this.lab.undo();
+      return;
+    }
+    const link = this.lab.link(made.id);
+    if (link) link.cable = reply.cable;
+    if (!reply.up) {
+      this.toast(
+        `That cable does not work between these devices, so the link stays down. Use a ${reply.cable === 'straight' ? 'cross-over' : 'straight-through'} cable instead.`,
+        'error',
+      );
+    }
+  }
+
+  cancelCable() {
+    this.cableFrom = null;
+    this.portPrompt = null;
+  }
+
+  // Undo and redo
+
+  async undo() {
+    if (this.lab.undo()) await this.afterHistory();
+  }
+
+  async redo() {
+    if (this.lab.redo()) await this.afterHistory();
+  }
+
+  private async afterHistory() {
+    this.resetSelection();
+    if (this.panelDevice !== null && !this.lab.device(this.panelDevice)) this.panelDevice = null;
+    await this.guard(() => sim.syncLab(this.lab.data()));
+  }
+
+  // PDUs
+
+  async clickForPdu(device: number) {
+    const d = this.lab.device(device);
+    if (!d) return;
+    if (this.pduFrom === null) {
+      if (d.kind !== 'pc') {
+        this.toast('Start a PDU from a PC. Switches do not send packets in this version.');
+        return;
+      }
+      this.pduFrom = device;
+      return;
+    }
+    if (this.pduFrom === device) return;
+    const from = this.pduFrom;
+    this.pduFrom = null;
+    await this.guard(() => sim.sendPdu(from, device));
+  }
+
+  private checkPdus(pdus: PduView[]) {
+    for (const p of pdus) {
+      if (p.status === 'failed' && !this.watchedPdus.has(p.id)) {
+        this.watchedPdus.add(p.id);
+        const found = diagnose(this.lab, p, sim.linkUp);
+        if (found) this.diagnosis = found;
+      }
+      if (p.status === 'successful') this.watchedPdus.add(p.id);
+    }
+  }
+
+  fit() {
+    this.fitRequest++;
+  }
+}

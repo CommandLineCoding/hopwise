@@ -1,0 +1,65 @@
+import type { PduView } from './engine/protocol';
+import type { LabStore } from './lab.svelte';
+import type { LabDevice } from './types';
+
+export interface Diagnosis {
+  title: string;
+  body: string;
+  /** Device whose Config tab the button opens. */
+  openConfigFor?: number;
+}
+
+const parts = (ip: string) => ip.split('.').map(Number);
+const toInt = (ip: string) => parts(ip).reduce((acc, n) => acc * 256 + n, 0);
+
+function sameSubnet(a: string, b: string, mask: string): boolean {
+  const m = toInt(mask);
+  return ((toInt(a) & m) >>> 0) === ((toInt(b) & m) >>> 0);
+}
+
+const valid = (ip: string) => /^\d{1,3}(\.\d{1,3}){3}$/.test(ip);
+
+/** Explains in plain words why a PDU failed, by checking the usual mistakes in order. */
+export function diagnose(lab: LabStore, pdu: PduView, linkUp: Record<number, boolean>): Diagnosis | null {
+  const source = lab.devices.find((d) => d.name === pdu.source);
+  const target = lab.devices.find((d) => d.name === pdu.destination);
+  if (!source || !target) return null;
+  const head = `Ping from ${source.name} to ${target.name} failed`;
+
+  const cable = (d: LabDevice) => lab.linksOf(d.id)[0];
+  const srcCable = cable(source);
+  if (!srcCable) {
+    return { title: head, body: `${source.name} has no cable plugged in. Choose Connections and join it to a switch.` };
+  }
+  if (linkUp[srcCable.id] === false) {
+    return {
+      title: head,
+      body: `The cable from ${source.name} is the wrong type for the device at the other end, so the link is down. Replace it with a ${srcCable.cable === 'straight' ? 'cross-over' : 'straight-through'} cable.`,
+    };
+  }
+
+  const s = source.config;
+  const t = target.config;
+  if (!s || !valid(s.ip) || !valid(s.mask)) {
+    return { title: head, body: `${source.name} has no address yet. Set an IPv4 address and mask in its Config tab.`, openConfigFor: source.id };
+  }
+  if (target.kind !== 'pc' || !t || !valid(t.ip)) {
+    return { title: head, body: `${target.name} has no address to send to. Give it one in its Config tab.`, openConfigFor: target.id };
+  }
+  const tgtCable = cable(target);
+  if (!tgtCable) return { title: head, body: `${target.name} has no cable plugged in.` };
+  if (linkUp[tgtCable.id] === false) {
+    return { title: head, body: `The cable from ${target.name} is the wrong type, so its link is down. Replace it with a ${tgtCable.cable === 'straight' ? 'cross-over' : 'straight-through'} cable.` };
+  }
+  if (!sameSubnet(s.ip, t.ip, s.mask)) {
+    return {
+      title: head,
+      body: `${source.name} is on a different network from ${target.name}, and there is no router in this lab to carry traffic between them. Put both in the same subnet.`,
+      openConfigFor: source.id,
+    };
+  }
+  return {
+    title: head,
+    body: `${source.name} sent an ARP request for ${t.ip} and nobody answered. Check that the cables lead to the same switch and that ${target.name} has the address ${t.ip}.`,
+  };
+}
