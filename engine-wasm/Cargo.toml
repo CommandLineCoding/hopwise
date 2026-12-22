@@ -1,0 +1,15 @@
+[package]
+name = "hopwise-wasm"
+description = "WebAssembly bindings for the Hopwise engine"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+hopwise-engine = { path = "../engine" }
+# The wasm-bindgen CLI must be the same version as this crate. The Nix dev
+# shell and the CI workflow both install 0.2.120.
+wasm-bindgen = "=0.2.120"
