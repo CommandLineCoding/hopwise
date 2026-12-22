@@ -1,6 +1,7 @@
 //! Stepping through events, the explanation each device gives, and going back.
 
 use hopwise_engine::Network;
+use hopwise_engine::event::PduStatus;
 use serde_json::{Value, json};
 
 fn cmd(net: &mut Network, value: Value) -> Value {
@@ -422,4 +423,30 @@ fn the_log_keeps_to_its_limit() {
         serde_json::from_str(&net.apply_json(r#"{"cmd":"event_detail","index":0}"#)).unwrap();
     assert_eq!(reply["ok"], json!(false));
     assert!(detail(&mut net, total - 1)["index"].as_u64().is_some());
+}
+
+#[test]
+fn back_works_one_event_at_a_time_after_playing() {
+    let mut net = lab();
+    cmd(&mut net, json!({"cmd": "record", "on": true}));
+    cmd(&mut net, json!({"cmd": "send_pdu", "src": 1, "dst": 2}));
+    // Play everything at once, as the Play button does with a long wait.
+    net.advance(60_000_000.0, 1000.0);
+    let total = count(&mut net);
+    assert!(total > 3, "expected several events, got {total}");
+
+    let mut expected = total;
+    while expected > 1 {
+        let back = cmd(&mut net, json!({"cmd": "back"}));
+        assert_eq!(back["rewound"], true);
+        expected -= 1;
+        assert_eq!(back["events"].as_u64().unwrap() as usize, expected);
+    }
+    // The rest of the run is still queued, so it plays out the same way again.
+    let update = net.run_until_idle();
+    assert_eq!(count(&mut net), total);
+    let pdus = update
+        .pdus
+        .expect("the PDU list changed when the reply arrived");
+    assert!(pdus.iter().all(|p| p.status == PduStatus::Successful));
 }
