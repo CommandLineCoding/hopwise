@@ -1,6 +1,6 @@
 import type { PduView } from './engine/protocol';
 import type { LabStore } from './lab.svelte';
-import type { LabDevice } from './types';
+import { isHost, type LabDevice } from './types';
 
 export interface Diagnosis {
   title: string;
@@ -43,8 +43,9 @@ export function diagnose(lab: LabStore, pdu: PduView, linkUp: Record<number, boo
   if (!s || !valid(s.ip) || !valid(s.mask)) {
     return { title: head, body: `${source.name} has no address yet. Set an IPv4 address and mask in its Config tab.`, openConfigFor: source.id };
   }
-  if (target.kind !== 'pc') {
-    return { title: head, body: `${target.name} is a switch and has no address, so nothing can be sent to it. Pick a PC as the destination.` };
+  if (!isHost(target.kind)) {
+    const what = target.kind === 'switch' ? 'a switch' : target.kind === 'bridge' ? 'a bridge' : 'a hub';
+    return { title: head, body: `${target.name} is ${what} and has no address, so nothing can be sent to it. Pick a PC, laptop or server as the destination.` };
   }
   if (!t || !valid(t.ip)) {
     return { title: head, body: `${target.name} has no address to send to. Give it one in its Config tab.`, openConfigFor: target.id };

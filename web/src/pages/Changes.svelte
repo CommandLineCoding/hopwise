@@ -13,7 +13,7 @@
     <table>
       <thead><tr><th>Area</th><th>Included</th></tr></thead>
       <tbody>
-        <tr><td>Devices</td><td>PCs, and a switch with 24 Fast Ethernet and 2 Gigabit ports. Straight-through and cross-over cables.</td></tr>
+        <tr><td>Devices</td><td>PCs, laptops and servers, a switch with 24 Fast Ethernet and 2 Gigabit ports, a two-port bridge, and hubs of 6 or 12 ports with a collision count. Straight-through and cross-over cables.</td></tr>
         <tr><td>Protocols</td><td>Ethernet, ARP with retries and a four-minute cache, a learning switch with aging, ICMP echo.</td></tr>
         <tr><td>Command line</td><td>A Linux-style shell on PCs with ip, arp, ping, hostname, clear and help.</td></tr>
         <tr><td>Observing</td><td>Realtime mode with frames moving on the cables, notes for learned addresses, simple PDUs, tables and a traffic list on each device.</td></tr>
@@ -25,7 +25,7 @@
     <table>
       <thead><tr><th>Area</th><th>Next</th></tr></thead>
       <tbody>
-        <tr><td>Devices</td><td>Hubs, bridges, routers, access points, home routers, laptops and servers.</td></tr>
+        <tr><td>Devices</td><td>Routers, access points and home routers.</td></tr>
         <tr><td>Command lines</td><td>A subset of Cisco IOS on routers and switches.</td></tr>
         <tr><td>Protocols</td><td>Static routes, RIP, OSPF in one area, TCP, UDP, DHCP, DNS, HTTP, SMTP and POP3, and Wi-Fi association.</td></tr>
         <tr><td>Views</td><td>A physical view with a floor plan and a wiring closet rack.</td></tr>

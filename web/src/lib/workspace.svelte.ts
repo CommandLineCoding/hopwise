@@ -5,10 +5,25 @@ import { LabStore } from './lab.svelte';
 import { fileNameFor, labNameFromFile, parse, serialize } from './labfile';
 import { sim } from './sim.svelte';
 import { clearAutosave, rememberLab, writeAutosave } from './storage';
-import type { CableKind, DeviceKind, IpSettings, LabData } from './types';
+import { isHost, type CableKind, type DeviceKind, type IpSettings, type LabData } from './types';
 
 export type Tool = 'select' | 'inspect' | 'delete' | 'note' | 'pdu';
-export type PanelTab = 'config' | 'terminal' | 'tables' | 'traffic';
+export type PanelTab = 'config' | 'services' | 'terminal' | 'tables' | 'traffic' | 'info';
+
+/** The tabs a device's panel has, in order. */
+export function tabsFor(kind: DeviceKind): PanelTab[] {
+  switch (kind) {
+    case 'pc':
+    case 'laptop':
+      return ['config', 'terminal', 'tables', 'traffic'];
+    case 'server':
+      return ['config', 'services', 'terminal', 'traffic'];
+    case 'hub':
+      return ['info', 'traffic'];
+    default:
+      return ['config', 'tables', 'traffic'];
+  }
+}
 export type ConnectionChoice = 'none' | 'auto' | 'straight' | 'cross';
 
 export interface Toast {
@@ -40,7 +55,7 @@ export class Workspace {
   tool = $state<Tool>('select');
   /** What the picker will place or draw next. */
   connection = $state<ConnectionChoice>('none');
-  placing = $state<{ kind: DeviceKind } | null>(null);
+  placing = $state<{ kind: DeviceKind; ports?: number } | null>(null);
   selected = $state<number | null>(null);
   selectedNote = $state<number | null>(null);
   selectedLink = $state<number | null>(null);
@@ -155,20 +170,20 @@ export class Workspace {
     this.portPrompt = null;
   }
 
-  choosePlacing(kind: DeviceKind | null) {
+  choosePlacing(kind: DeviceKind | null, ports?: number) {
     this.tool = 'select';
     this.connection = 'none';
     this.cableFrom = null;
-    this.placing = kind ? { kind } : null;
+    this.placing = kind ? { kind, ports } : null;
   }
 
   openPanel(device: number, tab?: PanelTab) {
     const kind = this.lab.device(device)?.kind;
     if (!kind) return;
-    const allowed: PanelTab[] = kind === 'pc' ? ['config', 'terminal', 'tables', 'traffic'] : ['config', 'tables', 'traffic'];
+    const allowed = tabsFor(kind);
     this.panelDevice = device;
     if (tab && allowed.includes(tab)) this.panelTab = tab;
-    else if (!allowed.includes(this.panelTab)) this.panelTab = kind === 'pc' ? 'config' : 'tables';
+    else if (!allowed.includes(this.panelTab)) this.panelTab = isHost(kind) ? 'config' : kind === 'hub' ? 'info' : 'tables';
     this.selected = device;
   }
 
@@ -178,11 +193,11 @@ export class Workspace {
 
   // Editing
 
-  async placeDevice(kind: DeviceKind, x: number, y: number) {
+  async placeDevice(kind: DeviceKind, x: number, y: number, ports?: number) {
     if (this.lab.readOnly) return;
     this.lab.checkpoint();
-    const d = this.lab.addDevice(kind, x, y);
-    await this.guard(() => sim.addDevice(d.id, d.kind, d.name));
+    const d = this.lab.addDevice(kind, x, y, ports);
+    await this.guard(() => sim.addDevice(d.id, d.kind, d.name, d.ports));
     this.selected = d.id;
     this.selectedLink = null;
     this.selectedNote = null;
@@ -256,7 +271,7 @@ export class Workspace {
     const d = this.lab.device(device);
     if (!d) return null;
     const all = this.lab.freePorts(d);
-    const ports = (d.kind === 'pc' ? ['eth0'] : [...all, ...this.lab.linksOf(device).flatMap((l) => [l.a, l.b]).filter((e) => e.device === device).map((e) => e.port)])
+    const ports = (isHost(d.kind) ? ['eth0'] : [...all, ...this.lab.linksOf(device).flatMap((l) => [l.a, l.b]).filter((e) => e.device === device).map((e) => e.port)])
       .filter((name, i, list) => list.indexOf(name) === i)
       .map((name) => {
         const link = this.lab.linkAt(device, name);
@@ -284,7 +299,7 @@ export class Workspace {
       this.toast(`${d.name} has no free ports.`, 'error');
       return;
     }
-    if (free.length === 1 && d.kind === 'pc') {
+    if (free.length === 1 && isHost(d.kind)) {
       await this.pickPort(device, free[0]);
       return;
     }
@@ -351,8 +366,8 @@ export class Workspace {
     const d = this.lab.device(device);
     if (!d) return;
     if (this.pduFrom === null) {
-      if (d.kind !== 'pc') {
-        this.toast('Start a PDU from a PC. Switches do not send packets in this version.');
+      if (!isHost(d.kind)) {
+        this.toast('Start a PDU from a PC, laptop or server. Switches, bridges and hubs do not send packets.');
         return;
       }
       this.pduFrom = device;

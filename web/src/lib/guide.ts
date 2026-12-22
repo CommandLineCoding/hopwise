@@ -44,7 +44,7 @@ export const chapters: Chapter[] = [
         blocks: [
           {
             t: 'p',
-            text: 'Hopwise is a network simulator that runs in a web browser. A simulator models the behaviour of network devices in software, so that a network can be built and tested without physical equipment. This version models PCs, switches and the cables between them. It implements Ethernet framing, ARP and ICMP echo, which is the message that `ping` sends.',
+            text: 'Hopwise is a network simulator that runs in a web browser. A simulator models the behaviour of network devices in software, so that a network can be built and tested without physical equipment. This version models PCs, laptops, servers, switches, bridges and hubs, and the cables between them. It implements Ethernet framing, ARP and ICMP echo, which is the message that `ping` sends.',
           },
           {
             t: 'p',
@@ -52,7 +52,7 @@ export const chapters: Chapter[] = [
           },
           {
             t: 'p',
-            text: 'Routers, hubs, bridges, wireless devices and servers are planned and are not in this version. The same holds for the protocols that need them, such as RIP, OSPF, DHCP, DNS and HTTP. Controls for these show as disabled, so you can see where they will go.',
+            text: 'Routers and wireless devices are planned and are not in this version. The same holds for the protocols that need them, such as RIP, OSPF, DHCP, DNS and HTTP. A server is a PC for now: its Services tab is there, but the switches stay off. A laptop has its Ethernet port only. Controls for these show as disabled, so you can see where they will go.',
           },
         ],
       },
@@ -154,9 +154,9 @@ export const chapters: Chapter[] = [
             t: 'table',
             head: ['Devices joined', 'Cable'],
             rows: [
-              ['PC to switch', 'Straight-through'],
-              ['PC to PC', 'Cross-over'],
-              ['Switch to switch', 'Cross-over'],
+              ['PC, laptop or server to switch, bridge or hub', 'Straight-through'],
+              ['PC, laptop or server to another of these', 'Cross-over'],
+              ['Switch, bridge or hub to another of these', 'Cross-over'],
             ],
           },
           {

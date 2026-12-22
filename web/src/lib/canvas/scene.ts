@@ -12,6 +12,7 @@ import {
   type Pt,
 } from '../geometry';
 import type { Caption, Transit } from '../sim.svelte';
+import { isHost } from '../types';
 import type { Grid } from '../settings.svelte';
 import type { LabDevice, LabLink, LabNote } from '../types';
 
@@ -354,7 +355,7 @@ export class Scene {
 
   /** Hosts are named below. Switches are named to the left, unless a cable leaves that way. */
   private labelSide(d: LabDevice, model: SceneModel): 'below' | 'left' | 'right' {
-    if (d.kind === 'pc') return 'below';
+    if (isHost(d.kind)) return 'below';
     let left = false;
     let right = false;
     for (const link of model.links) {

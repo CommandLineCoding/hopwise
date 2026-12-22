@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { iconSvg, inlineIcon, type IconName } from '../../lib/kinds';
+  import { iconSvg, inlineIcon, kindIcon, type IconName } from '../../lib/kinds';
   import { ICON_H, ICON_W, routeCable } from '../../lib/geometry';
   import type { LabData } from '../../lib/types';
 
@@ -7,7 +7,6 @@
   let { lab = null, icons = [] }: { lab?: LabData | null; icons?: IconName[] } = $props();
 
   const inner = (name: IconName) => inlineIcon(iconSvg[name]).replace(/^<svg[^>]*>/, '').replace(/<\/svg>\s*$/, '');
-  const kindIcon = { pc: 'pc', switch: 'switch' } as const;
 
   const drawing = $derived.by(() => {
     if (lab && lab.devices.length > 0) {
@@ -29,7 +28,7 @@
       return {
         box: `${minX} ${minY} ${maxX - minX} ${maxY - minY}`,
         paths,
-        devices: lab.devices.map((d) => ({ x: d.x - ICON_W / 2, y: d.y - ICON_H / 2, icon: kindIcon[d.kind] as IconName })),
+        devices: lab.devices.map((d) => ({ x: d.x - ICON_W / 2, y: d.y - ICON_H / 2, icon: kindIcon[d.kind] })),
       };
     }
     // A row of icons joined by lines.

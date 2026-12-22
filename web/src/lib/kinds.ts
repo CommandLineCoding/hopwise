@@ -36,14 +36,37 @@ export const iconSvg: Record<IconName, string> = {
 };
 
 /** Name used for the first device of a kind, followed by a number: PC0, Switch0. */
-export const baseName: Record<DeviceKind, string> = { pc: 'PC', switch: 'Switch' };
+export const baseName: Record<DeviceKind, string> = {
+  pc: 'PC',
+  laptop: 'Laptop',
+  server: 'Server',
+  switch: 'Switch',
+  bridge: 'Bridge',
+  hub: 'Hub',
+};
 
-export const kindIcon: Record<DeviceKind, IconName> = { pc: 'pc', switch: 'switch' };
+export const kindIcon: Record<DeviceKind, IconName> = {
+  pc: 'pc',
+  laptop: 'laptop',
+  server: 'server',
+  switch: 'switch',
+  bridge: 'bridge',
+  hub: 'hub',
+};
 
 export const kindSummary: Record<DeviceKind, string> = {
   pc: 'PC, 1 Ethernet port',
+  laptop: 'Laptop, 1 Ethernet port',
+  server: 'Server, 1 Ethernet port',
   switch: 'Switch, 24 ports',
+  bridge: 'Bridge, 2 ports',
+  hub: 'Hub',
 };
+
+/** The line under a device name in its panel. Hubs come in more than one size. */
+export function summaryFor(kind: DeviceKind, ports?: number): string {
+  return kind === 'hub' ? `Hub, ${ports ?? 6} ports` : kindSummary[kind];
+}
 
 export interface Model {
   label: string;
@@ -51,6 +74,8 @@ export interface Model {
   icon: IconName;
   /** Set when the engine can simulate it. Others are listed but cannot be placed yet. */
   kind?: DeviceKind;
+  /** Port count, for hubs. */
+  ports?: number;
 }
 
 export interface DeviceType {
@@ -87,7 +112,15 @@ export const categories: Category[] = [
         icon: 'switch',
         models: [{ label: 'Switch', detail: '24 ports', icon: 'switch', kind: 'switch' }],
       },
-      { id: 'hubs', label: 'Hubs', icon: 'hub', models: [{ label: 'Hub', detail: '8 ports', icon: 'hub' }] },
+      {
+        id: 'hubs',
+        label: 'Hubs',
+        icon: 'hub',
+        models: [
+          { label: 'Hub', detail: '6 ports', icon: 'hub', kind: 'hub', ports: 6 },
+          { label: 'Hub', detail: '12 ports', icon: 'hub', kind: 'hub', ports: 12 },
+        ],
+      },
       {
         id: 'wireless',
         label: 'Wireless',
@@ -97,7 +130,7 @@ export const categories: Category[] = [
           { label: 'Wireless router', detail: 'Wi-Fi and 4 ports', icon: 'wireless-router' },
         ],
       },
-      { id: 'bridges', label: 'Bridges', icon: 'bridge', models: [{ label: 'Bridge', detail: '2 ports', icon: 'bridge' }] },
+      { id: 'bridges', label: 'Bridges', icon: 'bridge', models: [{ label: 'Bridge', detail: '2 ports', icon: 'bridge', kind: 'bridge' }] },
       { id: 'internet', label: 'Internet', icon: 'cloud', models: [{ label: 'Internet cloud', detail: 'Stands for the internet', icon: 'cloud' }] },
     ],
   },
@@ -111,11 +144,11 @@ export const categories: Category[] = [
         label: 'Laptops',
         icon: 'laptop',
         models: [
-          { label: 'Laptop', detail: 'Wi-Fi and 1 Ethernet port', icon: 'laptop' },
+          { label: 'Laptop', detail: 'Wi-Fi and 1 Ethernet port', icon: 'laptop', kind: 'laptop' },
           { label: 'Laptop', detail: 'Wi-Fi only', icon: 'laptop' },
         ],
       },
-      { id: 'servers', label: 'Servers', icon: 'server', models: [{ label: 'Server', detail: 'DNS, web and email', icon: 'server' }] },
+      { id: 'servers', label: 'Servers', icon: 'server', models: [{ label: 'Server', detail: 'DNS, web and email', icon: 'server', kind: 'server' }] },
     ],
   },
 ];

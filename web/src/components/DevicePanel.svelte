@@ -1,8 +1,11 @@
 <script lang="ts">
   import { ws, } from '../lib/app';
-  import { kindSummary } from '../lib/kinds';
+  import { summaryFor } from '../lib/kinds';
   import { sim } from '../lib/sim.svelte';
-  import type { PanelTab } from '../lib/workspace.svelte';
+  import { tabsFor, type PanelTab } from '../lib/workspace.svelte';
+  import { isHost } from '../lib/types';
+  import HubInfo from './HubInfo.svelte';
+  import ServicesView from './ServicesView.svelte';
   import Icon from './Icon.svelte';
   import PcConfig from './PcConfig.svelte';
   import SwitchConfig from './SwitchConfig.svelte';
@@ -12,20 +15,15 @@
 
   const device = $derived(ws.panelDevice !== null ? ws.lab.device(ws.panelDevice) : undefined);
 
-  const tabs = $derived<{ id: PanelTab; label: string }[]>(
-    device?.kind === 'pc'
-      ? [
-          { id: 'config', label: 'Config' },
-          { id: 'terminal', label: 'Terminal' },
-          { id: 'tables', label: 'Tables' },
-          { id: 'traffic', label: 'Traffic' },
-        ]
-      : [
-          { id: 'config', label: 'Config' },
-          { id: 'tables', label: 'Tables' },
-          { id: 'traffic', label: 'Traffic' },
-        ],
-  );
+  const labels: Record<PanelTab, string> = {
+    config: 'Config',
+    services: 'Services',
+    terminal: 'Terminal',
+    tables: 'Tables',
+    traffic: 'Traffic',
+    info: 'Info',
+  };
+  const tabs = $derived((device ? tabsFor(device.kind) : []).map((id) => ({ id, label: labels[id] })));
 
   function onKey(event: KeyboardEvent) {
     const i = tabs.findIndex((t) => t.id === ws.panelTab);
@@ -40,7 +38,7 @@
   <aside class="panel island" aria-label="{device.name} settings">
     <header>
       <h2>{device.name}</h2>
-      <span class="kind">{kindSummary[device.kind]}</span>
+      <span class="kind">{summaryFor(device.kind, device.ports)}</span>
       {#if sim.mode === 'simulation'}
       <button class="events btn" onclick={() => ws.closePanel()}>Event list</button>
     {/if}
@@ -56,8 +54,12 @@
     <div class="body" role="tabpanel">
       {#key `${device.id}:${ws.panelTab}`}
         {#if ws.panelTab === 'config'}
-          {#if device.kind === 'pc'}<PcConfig id={device.id} />{:else}<SwitchConfig id={device.id} />{/if}
-        {:else if ws.panelTab === 'terminal' && device.kind === 'pc'}
+          {#if isHost(device.kind)}<PcConfig id={device.id} />{:else}<SwitchConfig id={device.id} />{/if}
+        {:else if ws.panelTab === 'info'}
+          <HubInfo id={device.id} />
+        {:else if ws.panelTab === 'services'}
+          <ServicesView />
+        {:else if ws.panelTab === 'terminal' && isHost(device.kind)}
           <TerminalView id={device.id} />
         {:else if ws.panelTab === 'tables'}
           <TablesView id={device.id} />

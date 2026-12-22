@@ -26,8 +26,13 @@
   <input id="switch-name" class="field" style:font-family="var(--font-ui)" bind:value={name} maxlength="24" />
   {#if problem}<p class="problem" role="alert">{problem}</p>{/if}
 
-  <p class="facts">24 Fast Ethernet ports (fa0/1 to fa0/24) and 2 Gigabit ports (g0/1, g0/2).</p>
-  <p class="facts">A switch has no address to set. It works out where each device is by reading the source MAC of every frame, and the Tables tab shows what it has learned so far.</p>
+  {#if device?.kind === 'bridge'}
+    <p class="facts">Two ports, port 1 and port 2, one for each LAN segment.</p>
+    <p class="facts">A bridge has no address to set. It reads the source MAC of every frame to learn which side each device is on, and passes a frame across only when it has to.</p>
+  {:else}
+    <p class="facts">24 Fast Ethernet ports (fa0/1 to fa0/24) and 2 Gigabit ports (g0/1, g0/2).</p>
+    <p class="facts">A switch has no address to set. It works out where each device is by reading the source MAC of every frame, and the Tables tab shows what it has learned so far.</p>
+  {/if}
 
   <div class="actions">
     <button type="submit" class="btn primary" disabled={name.trim() === device?.name || ws.lab.readOnly}>Rename</button>

@@ -1,0 +1,171 @@
+{
+  "format": "hopwise-lab",
+  "version": 1,
+  "name": "bridge-between-two-segments",
+  "devices": [
+    {
+      "id": 1,
+      "kind": "pc",
+      "name": "PC0",
+      "x": 120,
+      "y": 120,
+      "config": {
+        "ip": "192.168.1.10",
+        "mask": "255.255.255.0",
+        "gateway": "",
+        "dns": ""
+      }
+    },
+    {
+      "id": 2,
+      "kind": "pc",
+      "name": "PC1",
+      "x": 120,
+      "y": 360,
+      "config": {
+        "ip": "192.168.1.11",
+        "mask": "255.255.255.0",
+        "gateway": "",
+        "dns": ""
+      }
+    },
+    {
+      "id": 3,
+      "kind": "hub",
+      "name": "Hub0",
+      "x": 288,
+      "y": 240,
+      "ports": 6
+    },
+    {
+      "id": 4,
+      "kind": "bridge",
+      "name": "Bridge0",
+      "x": 480,
+      "y": 240
+    },
+    {
+      "id": 5,
+      "kind": "hub",
+      "name": "Hub1",
+      "x": 672,
+      "y": 240,
+      "ports": 6
+    },
+    {
+      "id": 6,
+      "kind": "pc",
+      "name": "PC2",
+      "x": 840,
+      "y": 120,
+      "config": {
+        "ip": "192.168.1.12",
+        "mask": "255.255.255.0",
+        "gateway": "",
+        "dns": ""
+      }
+    },
+    {
+      "id": 7,
+      "kind": "pc",
+      "name": "PC3",
+      "x": 840,
+      "y": 360,
+      "config": {
+        "ip": "192.168.1.13",
+        "mask": "255.255.255.0",
+        "gateway": "",
+        "dns": ""
+      }
+    }
+  ],
+  "links": [
+    {
+      "id": 8,
+      "a": {
+        "device": 1,
+        "port": "eth0"
+      },
+      "b": {
+        "device": 3,
+        "port": "port 0"
+      },
+      "cable": "straight"
+    },
+    {
+      "id": 9,
+      "a": {
+        "device": 2,
+        "port": "eth0"
+      },
+      "b": {
+        "device": 3,
+        "port": "port 1"
+      },
+      "cable": "straight"
+    },
+    {
+      "id": 10,
+      "a": {
+        "device": 3,
+        "port": "port 2"
+      },
+      "b": {
+        "device": 4,
+        "port": "port 1"
+      },
+      "cable": "cross"
+    },
+    {
+      "id": 11,
+      "a": {
+        "device": 5,
+        "port": "port 2"
+      },
+      "b": {
+        "device": 4,
+        "port": "port 2"
+      },
+      "cable": "cross"
+    },
+    {
+      "id": 12,
+      "a": {
+        "device": 6,
+        "port": "eth0"
+      },
+      "b": {
+        "device": 5,
+        "port": "port 0"
+      },
+      "cable": "straight"
+    },
+    {
+      "id": 13,
+      "a": {
+        "device": 7,
+        "port": "eth0"
+      },
+      "b": {
+        "device": 5,
+        "port": "port 1"
+      },
+      "cable": "straight"
+    }
+  ],
+  "notes": [
+    {
+      "id": 14,
+      "x": 200,
+      "y": 432,
+      "text": "Segment A"
+    },
+    {
+      "id": 15,
+      "x": 760,
+      "y": 432,
+      "text": "Segment B"
+    }
+  ],
+  "nextId": 16
+}

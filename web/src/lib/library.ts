@@ -94,11 +94,34 @@ export const prebuilt: LibraryLab[] = [
     id: 'hub-or-switch-collisions',
     title: 'Hub or switch: collisions',
     unit: 2,
+    file: 'hub-or-switch-collisions.clc',
     devices: 5,
     preview: ['pc', 'hub', 'pc'],
-    covers: 'The same four PCs on a hub and then on a switch, to see that a hub repeats every frame to every port and a switch sends it to one.',
-    tasks: ['Ping across the hub and read the traffic on a third PC.', 'Swap the hub for a switch and repeat.'],
-    ...unavailable('Needs hubs'),
+    covers:
+      'Four PCs on one hub. A hub repeats every frame out of every other port, so PC2 and PC3 get frames meant for PC0 and PC1, and two frames sent at the same moment collide on the shared wire.',
+    tasks: [
+      'In the Traffic tab of PC3, ping PC1 from PC0 and read what PC3 receives.',
+      'Switch to Simulation mode with Ctrl+M. Send a PDU from PC0 to PC2 and another from PC1 to PC3 before you press Next.',
+      'Step through the events and watch Hub0 repeat each frame. Open the Info tab of Hub0 and read the collision count.',
+      'Delete Hub0, put a switch in its place, cable the four PCs to it and send the same two PDUs. The collisions stop.',
+    ],
+    source: 'prebuilt',
+  },
+  {
+    id: 'bridge-between-two-segments',
+    title: 'Bridge between two segments',
+    unit: 2,
+    file: 'bridge-between-two-segments.clc',
+    devices: 7,
+    preview: ['pc', 'hub', 'bridge', 'hub', 'pc'],
+    covers:
+      'Two hubs, each with two PCs, joined by a bridge. At first the bridge has learned nothing, so it passes every frame across. Once it has learned which side each PC is on, traffic between PC0 and PC1 stays on segment A.',
+    tasks: [
+      'Open the Tables tab of Bridge0. It is empty.',
+      'Ping PC1 from PC0, then PC2 from PC0. Check the table again and note the side listed for each address.',
+      'In Simulation mode, ping PC1 from PC0 once more and step through the events. Hub1 and PC2 never see it.',
+      'Ping PC3 from PC0 and confirm that this time the frames do cross.',
+    ],
     source: 'prebuilt',
   },
   {
