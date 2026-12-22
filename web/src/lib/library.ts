@@ -1,0 +1,279 @@
+import type { IconName } from './kinds';
+import { parse, serialize } from './labfile';
+import { encodeFragment, linkFor } from './share';
+import type { LabData } from './types';
+
+const labFiles = import.meta.glob('../../../labs/**/*.clc', { query: '?raw', import: 'default', eager: true }) as Record<string, string>;
+const tomlFiles = import.meta.glob('../../../labs/community/labs.toml', { query: '?raw', import: 'default', eager: true }) as Record<string, string>;
+
+export const UNITS = [
+  { n: 1, name: 'Basics' },
+  { n: 2, name: 'Data link' },
+  { n: 3, name: 'Network' },
+  { n: 4, name: 'Transport' },
+  { n: 5, name: 'Application' },
+] as const;
+
+export const unitLabel = (n: number) => `Unit ${n}: ${UNITS.find((u) => u.n === n)?.name ?? ''}`.trim();
+
+export interface LibraryLab {
+  id: string;
+  title: string;
+  unit: number;
+  /** The lab file name, when this version of Hopwise can run it. */
+  file?: string;
+  /** What is missing, when it cannot be opened yet. */
+  needs?: string;
+  /** Device count, for labs that cannot be opened and so have no file to count. */
+  devices: number;
+  /** Icons for the preview of a lab that cannot be opened. */
+  preview: IconName[];
+  covers: string;
+  tasks: string[];
+  /** GitHub user name, for community labs. */
+  author?: string;
+  source: 'prebuilt' | 'community';
+}
+
+const unavailable = (needs: string) => ({ needs });
+
+export const prebuilt: LibraryLab[] = [
+  {
+    id: 'straight-and-cross-over-cables',
+    title: 'Straight and cross-over cables',
+    unit: 1,
+    file: 'straight-and-cross-over-cables.clc',
+    devices: 4,
+    preview: ['pc', 'pc', 'pc', 'switch'],
+    covers:
+      'Which cable joins which pair of devices. A PC and a PC are like ends, so they need a cross-over cable. A PC and a switch are unlike ends, so they need a straight-through cable. A wrong choice leaves the link down, and the link light and the dashed red cable show it.',
+    tasks: [
+      'Ping 10.0.0.2 from PC0 and confirm the reply.',
+      'Delete the cable between PC0 and PC1. Draw it again with Straight selected and read the message that appears.',
+      'Ping again from PC0. The terminal says why it cannot send.',
+      'Replace the cable with Cross-over, or choose Auto, and ping once more.',
+    ],
+    source: 'prebuilt',
+  },
+  {
+    id: 'first-ping-and-arp',
+    title: 'Your first ping and ARP',
+    unit: 2,
+    file: 'two-pcs-and-a-switch.clc',
+    devices: 3,
+    preview: ['pc', 'switch', 'pc'],
+    covers:
+      'Two PCs on one switch. The first ping cannot start until PC0 knows the MAC address of PC1, so an ARP request goes out first. The switch does not know either address yet, so it floods the request and learns where each PC is from the frames it sees.',
+    tasks: [
+      'Open the Tables tab of PC0 and Switch0. Both tables are empty.',
+      'In the PC0 terminal, run ping -c 3 192.168.1.11. Watch the yellow ARP frames cross before the blue ICMP frames.',
+      'Compare the time of the first reply with the second and third. The first one includes the ARP wait.',
+      'Open the Tables tab of Switch0. It now lists both MAC addresses and the port each one was learned on.',
+      'Ping again and open the Traffic tab of PC0. No new ARP request goes out, because the address is cached.',
+    ],
+    source: 'prebuilt',
+  },
+  {
+    id: 'mac-learning-across-two-switches',
+    title: 'MAC learning across two switches',
+    unit: 2,
+    file: 'mac-learning-across-two-switches.clc',
+    devices: 6,
+    preview: ['pc', 'switch', 'switch', 'pc'],
+    covers:
+      'Four PCs on two switches joined by a cross-over cable. A frame from PC0 to PC3 passes both switches. Each switch learns PC0 on the port facing PC0, and the far switch learns it on the port facing the other switch.',
+    tasks: [
+      'Run ping -c 2 192.168.1.13 from PC0.',
+      'Open the MAC table of Switch0 and Switch1. Note which port each switch lists for PC0.',
+      'Explain why Switch1 lists PC0 on g0/1 and Switch0 lists PC3 on g0/1.',
+      'Click Clear MAC table on Switch0, ping from PC1 to PC2, and see which addresses come back first.',
+    ],
+    source: 'prebuilt',
+  },
+  {
+    id: 'hub-or-switch-collisions',
+    title: 'Hub or switch: collisions',
+    unit: 2,
+    devices: 5,
+    preview: ['pc', 'hub', 'pc'],
+    covers: 'The same four PCs on a hub and then on a switch, to see that a hub repeats every frame to every port and a switch sends it to one.',
+    tasks: ['Ping across the hub and read the traffic on a third PC.', 'Swap the hub for a switch and repeat.'],
+    ...unavailable('Needs hubs'),
+    source: 'prebuilt',
+  },
+  {
+    id: 'home-wifi-network',
+    title: 'Home Wi-Fi network',
+    unit: 2,
+    devices: 4,
+    preview: ['cloud', 'wireless-router', 'laptop'],
+    covers: 'A home router with a laptop joined over Wi-Fi, and what association and WPA2 add to the link.',
+    tasks: ['Associate the laptop with the router.', 'Ping the router from the laptop.'],
+    ...unavailable('Needs wireless devices'),
+    source: 'prebuilt',
+  },
+  {
+    id: 'subnetting-practice',
+    title: 'Subnetting practice',
+    unit: 3,
+    devices: 7,
+    preview: ['router', 'switch', 'switch'],
+    covers: 'Two subnets cut from one block, a router between them, and addresses to assign and check.',
+    tasks: ['Work out the two subnets on paper.', 'Address every interface and ping across.'],
+    ...unavailable('Needs routers'),
+    source: 'prebuilt',
+  },
+  {
+    id: 'static-routes',
+    title: 'Static routes',
+    unit: 3,
+    devices: 4,
+    preview: ['pc', 'router', 'router', 'pc'],
+    covers: 'Two routers that each know only their own networks, and the static routes that join them.',
+    tasks: ['Ping across and see it fail.', 'Add a static route on each router and ping again.'],
+    ...unavailable('Needs routers'),
+    source: 'prebuilt',
+  },
+  {
+    id: 'two-routers-with-rip',
+    title: 'Two routers with RIP',
+    unit: 3,
+    devices: 8,
+    preview: ['pc', 'router', 'router', 'pc'],
+    covers: 'Two LANs joined by two routers. Each router learns the remote LAN from RIP instead of a static route.',
+    tasks: ['Address every router interface.', 'Enable RIP on both routers.', 'Ping the server from PC0.'],
+    ...unavailable('Needs routers'),
+    source: 'prebuilt',
+  },
+  {
+    id: 'ospf-in-one-area',
+    title: 'OSPF in one area',
+    unit: 3,
+    devices: 6,
+    preview: ['router', 'router', 'router'],
+    covers: 'Three routers in a single OSPF area, and the neighbour and route tables they build.',
+    tasks: ['Enable OSPF on every router.', 'Read the neighbour table.'],
+    ...unavailable('Needs routers'),
+    source: 'prebuilt',
+  },
+  {
+    id: 'tcp-handshake-on-a-capture',
+    title: 'TCP handshake on a capture',
+    unit: 4,
+    devices: 3,
+    preview: ['pc', 'switch', 'server'],
+    covers: 'A capture on the cable between a PC and a server while a connection opens.',
+    tasks: ['Start a capture.', 'Open a web page and read the three handshake segments.'],
+    ...unavailable('Needs servers and capture'),
+    source: 'prebuilt',
+  },
+  {
+    id: 'dns-and-a-web-server',
+    title: 'DNS and a web server',
+    unit: 5,
+    devices: 4,
+    preview: ['pc', 'switch', 'server'],
+    covers: 'A name lookup followed by a page request, with a DNS server and a web server on one network.',
+    tasks: ['Look up the web server by name.', 'Open its page in the browser.'],
+    ...unavailable('Needs servers'),
+    source: 'prebuilt',
+  },
+  {
+    id: 'email-between-two-users',
+    title: 'Email between two users',
+    unit: 5,
+    devices: 4,
+    preview: ['laptop', 'switch', 'server'],
+    covers: 'A mail server, two users, and the SMTP and POP3 exchanges between them.',
+    tasks: ['Send a message from one laptop.', 'Fetch it from the other.'],
+    ...unavailable('Needs servers'),
+    source: 'prebuilt',
+  },
+];
+
+export function labFor(entry: Pick<LibraryLab, 'file' | 'source'>): LabData | null {
+  if (!entry.file) return null;
+  const folder = entry.source === 'community' ? '/labs/community/' : '/labs/prebuilt/';
+  const found = Object.entries(labFiles).find(([path]) => path.endsWith(folder + entry.file));
+  if (!found) return null;
+  const parsed = parse(found[1]);
+  return parsed.ok ? parsed.lab : null;
+}
+
+/** One row of the device table on a lab's page. */
+export function deviceRows(lab: LabData): { device: string; address: string }[] {
+  return lab.devices.map((d) => {
+    if (d.kind === 'switch') return { device: d.name, address: 'no address' };
+    const c = d.config;
+    if (!c || !c.ip) return { device: d.name, address: 'not set' };
+    const prefix = c.mask ? c.mask.split('.').reduce((n, p) => n + Number(p).toString(2).replace(/0/g, '').length, 0) : null;
+    return { device: d.name, address: prefix === null ? c.ip : `${c.ip}/${prefix}` };
+  });
+}
+
+// Community labs
+
+export interface CommunityEntry {
+  file: string;
+  title: string;
+  author: string;
+  unit: number;
+  summary?: string;
+}
+
+/** Reads the [[lab]] blocks of labs.toml. It handles only the simple key = "text" and key = number lines that file uses. */
+export function parseCommunityToml(text: string): Record<string, string>[] {
+  const blocks: Record<string, string>[] = [];
+  for (const line of text.split('\n')) {
+    const trimmed = line.trim();
+    if (trimmed === '[[lab]]') {
+      blocks.push({});
+      continue;
+    }
+    const quoted = /^(\w+)\s*=\s*"(.*)"$/.exec(trimmed);
+    const plain = /^(\w+)\s*=\s*(\d+)$/.exec(trimmed);
+    const hit = quoted ?? plain;
+    if (hit && blocks.length > 0) blocks[blocks.length - 1][hit[1]] = hit[2];
+  }
+  return blocks;
+}
+
+export function communityLabs(): LibraryLab[] {
+  const text = Object.values(tomlFiles)[0] ?? '';
+  const out: LibraryLab[] = [];
+  for (const e of parseCommunityToml(text)) {
+    const unit = Number(e.unit);
+    if (!e.file || !e.title || !e.author || !(unit >= 1 && unit <= 5)) continue;
+    const entry: LibraryLab = {
+      id: `community-${e.file.replace(/\.clc$/, '')}`,
+      title: e.title,
+      unit,
+      file: e.file,
+      devices: 0,
+      preview: [],
+      covers: e.summary ?? '',
+      tasks: [],
+      author: e.author,
+      source: 'community',
+    };
+    const lab = labFor(entry);
+    if (!lab) continue;
+    entry.devices = lab.devices.length;
+    out.push(entry);
+  }
+  return out;
+}
+
+export function findLab(id: string): LibraryLab | undefined {
+  return [...prebuilt, ...communityLabs()].find((l) => l.id === id);
+}
+
+/** A link that opens the lab in Hopwise, for the Copy link buttons. */
+export async function shareLinkFor(lab: LabData): Promise<string> {
+  const fragment = await encodeFragment(lab, { notes: true, readOnly: false });
+  return linkFor(location.origin, fragment);
+}
+
+export function labFileText(lab: LabData): string {
+  return serialize(lab);
+}

@@ -1,2 +1,9 @@
 # Community labs. Add one [[lab]] block for each .clc file you put in this folder.
 # See README.md in this folder for what each field means.
+#
+# [[lab]]
+# file = "static-routes-three-subnets.clc"
+# title = "Static routes across three subnets"
+# author = "your-github-username"
+# unit = 3
+# summary = "Three subnets, two routers, and the routes that join them."
