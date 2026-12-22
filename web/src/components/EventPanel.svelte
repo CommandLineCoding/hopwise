@@ -11,8 +11,9 @@
   const active: { label: string; proto: Proto }[] = [
     { label: 'ARP', proto: 'arp' },
     { label: 'ICMP', proto: 'icmp' },
+    { label: 'UDP', proto: 'udp' },
   ];
-  const planned = ['TCP', 'UDP', 'DNS', 'HTTP', 'DHCP'];
+  const planned = ['TCP', 'DNS', 'HTTP', 'DHCP'];
 
   let list: HTMLDivElement | undefined = $state();
   $effect(() => {

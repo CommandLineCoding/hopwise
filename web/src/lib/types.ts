@@ -27,15 +27,23 @@ export interface StaticRouteSetting {
   nextHop: string;
 }
 
+export interface RipSettings {
+  enabled: boolean;
+  /** Classful network statements, such as 192.168.1.0. */
+  networks: string[];
+}
+
 export interface RouterSettings {
   /** Keyed by port name, such as g0/0. */
   interfaces: Record<string, RouterInterface>;
   routes: StaticRouteSetting[];
+  rip: RipSettings;
 }
 
 export const emptyRouter = (ports: string[]): RouterSettings => ({
   interfaces: Object.fromEntries(ports.map((p) => [p, { ip: '', mask: '', up: true }])),
   routes: [],
+  rip: { enabled: false, networks: [] },
 });
 
 export interface Endpoint {

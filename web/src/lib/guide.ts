@@ -295,12 +295,35 @@ export const chapters: Chapter[] = [
           },
         ],
       },
+      {
+        id: '3.5',
+        num: '3.5',
+        title: 'RIP',
+        blocks: [
+          {
+            t: 'p',
+            text: 'RIP lets routers learn routes from each other instead of from static routes typed in by hand. Turn it on in the Config tab of a router and list the networks it should cover. A network statement names a whole class A, B or C network, such as 192.168.1.0 or 10.0.0.0, and RIP then runs on every interface whose address is inside it. Hopwise runs RIP version 2, which sends the subnet mask with each route, and it does not summarise networks automatically.',
+          },
+          {
+            t: 'p',
+            text: 'When RIP starts, a router asks its neighbours for their tables and sends its own. After that it sends its whole table every 30 seconds, and straight away when something changes. The cost of a route is the number of routers on the way, and 16 means unreachable. A router does not announce a route out of the port it learned it on, which is called split horizon, and it does not announce its own networks out of the port they are on.',
+          },
+          {
+            t: 'p',
+            text: 'A route learned from RIP shows as R in the routing table. If a neighbour goes quiet, its routes become unreachable after 180 seconds and are removed 60 seconds later. If the cable goes away, the routes through it become unreachable at once. When a static route and a RIP route cover the same network, the static route wins, and a connected network always wins.',
+          },
+          {
+            t: 'p',
+            text: 'RIP sends its regular update every 30 seconds of simulated time, and with only RIP waiting the simulated clock runs at the speed of the real one. A ping or a change does not wait for it, because the first exchange happens as soon as RIP starts. In Simulation mode, Next runs on to the next update when nothing else is waiting.',
+          },
+        ],
+      },
     ],
     summary: [
       'A PC has Config, Terminal, Tables and Traffic tabs. A switch has Config, Tables and Traffic.',
       'The PC terminal accepts ip, arp, ping, hostname, clear and help.',
       'The ARP cache and the MAC address table fill as traffic moves, and old entries expire.',
-      'A router has an address on each port, a routing table, and static routes you add yourself.',
+      'A router has an address on each port, a routing table, static routes you add yourself, and RIP.',
     ],
   },
   {

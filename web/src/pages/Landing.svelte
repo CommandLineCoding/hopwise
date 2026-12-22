@@ -54,7 +54,7 @@
     ],
     [
       { name: 'Routers and static routes', ready: true },
-      { name: 'RIP', ready: false },
+      { name: 'RIP', ready: true },
       { name: 'ICMP and ping', ready: true },
       { name: 'Traceroute', ready: false },
       { name: 'TCP and UDP', ready: false },

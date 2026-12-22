@@ -1,12 +1,14 @@
 /** Shapes of what the engine sends. They mirror engine/src/event.rs and network.rs. */
 
-export type Proto = 'arp' | 'icmp';
+export type Proto = 'arp' | 'icmp' | 'udp';
 
 export interface FrameInfo {
   ethernet: { dst: string; src: string; ethertype: string };
   arp: { operation: string; sender_mac: string; sender_ip: string; target_mac: string; target_ip: string } | null;
   ipv4: { version: number; ttl: number; protocol: string; src: string; dst: string } | null;
   icmp: { kind: string; code: number; identifier: string; sequence: number } | null;
+  udp: { src_port: number; dst_port: number } | null;
+  rip: { command: string; version: number; entries: { network: string; mask: string; metric: number }[] } | null;
 }
 
 export interface OutFrame {
@@ -114,8 +116,9 @@ export interface RouterSnapshot {
   kind: 'router';
   name: string;
   interfaces: { port: string; ip: string; mask: string; prefix: number | null; admin_up: boolean; link_up: boolean; mac: string }[];
-  routes: { type: 'C' | 'S'; network: string; next_hop: string; port: string; cost: number }[];
+  routes: { type: 'C' | 'S' | 'R'; network: string; next_hop: string; port: string; cost: number }[];
   static_routes: { network: string; mask: string; prefix: number | null; next_hop: string; active: boolean }[];
+  rip: { enabled: boolean; networks: string[] };
   arp: { ip: string; mac: string; port: string; age_s: number }[];
   traffic: TrafficRow[];
 }

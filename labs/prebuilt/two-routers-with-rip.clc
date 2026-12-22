@@ -1,0 +1,234 @@
+{
+  "format": "hopwise-lab",
+  "version": 1,
+  "name": "two-routers-with-rip",
+  "devices": [
+    {
+      "id": 1,
+      "kind": "pc",
+      "name": "PC0",
+      "x": 96,
+      "y": 120,
+      "config": {
+        "ip": "192.168.1.10",
+        "mask": "255.255.255.0",
+        "gateway": "192.168.1.1",
+        "dns": ""
+      }
+    },
+    {
+      "id": 2,
+      "kind": "pc",
+      "name": "PC1",
+      "x": 96,
+      "y": 360,
+      "config": {
+        "ip": "192.168.1.11",
+        "mask": "255.255.255.0",
+        "gateway": "192.168.1.1",
+        "dns": ""
+      }
+    },
+    {
+      "id": 3,
+      "kind": "switch",
+      "name": "Switch0",
+      "x": 264,
+      "y": 240
+    },
+    {
+      "id": 4,
+      "kind": "router",
+      "name": "R1",
+      "x": 432,
+      "y": 240,
+      "ports": 2,
+      "router": {
+        "interfaces": {
+          "g0/0": {
+            "ip": "",
+            "mask": "",
+            "up": true
+          },
+          "g0/1": {
+            "ip": "",
+            "mask": "",
+            "up": true
+          }
+        },
+        "routes": [],
+        "rip": {
+          "enabled": false,
+          "networks": []
+        }
+      }
+    },
+    {
+      "id": 5,
+      "kind": "router",
+      "name": "R2",
+      "x": 648,
+      "y": 240,
+      "ports": 2,
+      "router": {
+        "interfaces": {
+          "g0/0": {
+            "ip": "",
+            "mask": "",
+            "up": true
+          },
+          "g0/1": {
+            "ip": "",
+            "mask": "",
+            "up": true
+          }
+        },
+        "routes": [],
+        "rip": {
+          "enabled": false,
+          "networks": []
+        }
+      }
+    },
+    {
+      "id": 6,
+      "kind": "switch",
+      "name": "Switch1",
+      "x": 816,
+      "y": 240
+    },
+    {
+      "id": 7,
+      "kind": "pc",
+      "name": "PC2",
+      "x": 984,
+      "y": 120,
+      "config": {
+        "ip": "192.168.3.10",
+        "mask": "255.255.255.0",
+        "gateway": "192.168.3.1",
+        "dns": ""
+      }
+    },
+    {
+      "id": 8,
+      "kind": "server",
+      "name": "Server0",
+      "x": 984,
+      "y": 360,
+      "config": {
+        "ip": "192.168.3.2",
+        "mask": "255.255.255.0",
+        "gateway": "192.168.3.1",
+        "dns": ""
+      }
+    }
+  ],
+  "links": [
+    {
+      "id": 9,
+      "a": {
+        "device": 1,
+        "port": "eth0"
+      },
+      "b": {
+        "device": 3,
+        "port": "fa0/1"
+      },
+      "cable": "straight"
+    },
+    {
+      "id": 10,
+      "a": {
+        "device": 2,
+        "port": "eth0"
+      },
+      "b": {
+        "device": 3,
+        "port": "fa0/2"
+      },
+      "cable": "straight"
+    },
+    {
+      "id": 11,
+      "a": {
+        "device": 3,
+        "port": "fa0/3"
+      },
+      "b": {
+        "device": 4,
+        "port": "g0/0"
+      },
+      "cable": "straight"
+    },
+    {
+      "id": 12,
+      "a": {
+        "device": 4,
+        "port": "g0/1"
+      },
+      "b": {
+        "device": 5,
+        "port": "g0/0"
+      },
+      "cable": "cross"
+    },
+    {
+      "id": 13,
+      "a": {
+        "device": 5,
+        "port": "g0/1"
+      },
+      "b": {
+        "device": 6,
+        "port": "fa0/3"
+      },
+      "cable": "straight"
+    },
+    {
+      "id": 14,
+      "a": {
+        "device": 7,
+        "port": "eth0"
+      },
+      "b": {
+        "device": 6,
+        "port": "fa0/1"
+      },
+      "cable": "straight"
+    },
+    {
+      "id": 15,
+      "a": {
+        "device": 8,
+        "port": "eth0"
+      },
+      "b": {
+        "device": 6,
+        "port": "fa0/2"
+      },
+      "cable": "straight"
+    }
+  ],
+  "notes": [
+    {
+      "id": 16,
+      "x": 168,
+      "y": 432,
+      "text": "192.168.1.0/24"
+    },
+    {
+      "id": 17,
+      "x": 540,
+      "y": 168,
+      "text": "10.0.0.0/30"
+    },
+    {
+      "id": 18,
+      "x": 912,
+      "y": 432,
+      "text": "192.168.3.0/24"
+    }
+  ],
+  "nextId": 19
+}

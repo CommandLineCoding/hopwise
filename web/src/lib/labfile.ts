@@ -64,6 +64,10 @@ function readRouter(value: unknown, ports: string[]): RouterSettings {
       if (isObject(i)) settings.interfaces[port] = { ip: text(i.ip), mask: text(i.mask), up: i.up !== false };
     }
   }
+  if (isObject(value.rip)) {
+    const nets = Array.isArray(value.rip.networks) ? value.rip.networks.filter((n): n is string => typeof n === 'string').map((n) => n.slice(0, 15)).slice(0, 16) : [];
+    settings.rip = { enabled: value.rip.enabled === true, networks: nets };
+  }
   if (Array.isArray(value.routes)) {
     for (const r of value.routes.slice(0, MAX_ROUTES)) {
       if (isObject(r)) settings.routes.push({ network: text(r.network), mask: text(r.mask), nextHop: text(r.nextHop) });

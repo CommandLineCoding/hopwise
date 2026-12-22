@@ -2,7 +2,9 @@ import type { FrameInfo } from './engine/protocol';
 
 const BROADCAST = 'FFFF.FFFF.FFFF';
 
-const mac = (m: string) => (m === BROADCAST ? `${m} (broadcast)` : m);
+const RIP_GROUP = '0100.5E00.0009';
+
+const mac = (m: string) => (m === BROADCAST ? `${m} (broadcast)` : m === RIP_GROUP ? `${m} (group address of RIP)` : m);
 
 export interface LayerLines {
   l3: string;
@@ -71,6 +73,22 @@ export function headers(info: FrameInfo): Header[] {
         { name: 'Source', value: info.ipv4.src },
         { name: 'Destination', value: info.ipv4.dst },
       ],
+    });
+  }
+  if (info.udp) {
+    out.push({
+      title: 'UDP',
+      fields: [
+        { name: 'Source port', value: String(info.udp.src_port) },
+        { name: 'Destination port', value: String(info.udp.dst_port) },
+      ],
+    });
+  }
+  if (info.rip) {
+    const rows = info.rip.entries.map((e) => ({ name: `${e.network}/${e.mask}`, value: e.metric >= 16 ? 'metric 16 (unreachable)' : `metric ${e.metric}` }));
+    out.push({
+      title: 'RIP',
+      fields: [{ name: 'Command', value: info.rip.command }, { name: 'Version', value: String(info.rip.version) }, ...rows],
     });
   }
   if (info.icmp) {

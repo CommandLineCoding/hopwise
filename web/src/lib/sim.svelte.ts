@@ -69,7 +69,7 @@ export class SimStore {
   peak = $state(0);
   selected = $state<number | null>(null);
   detail = $state<FrameEvent | null>(null);
-  filters = $state<Record<Proto, boolean>>({ arp: true, icmp: true });
+  filters = $state<Record<Proto, boolean>>({ arp: true, icmp: true, udp: true });
   finished = $state<Finished | null>(null);
   /** The clock when simulation mode began. Times in simulation mode count from here. */
   origin = $state(0);
@@ -469,6 +469,7 @@ export class SimStore {
     for (const r of settings.routes) {
       await this.call({ cmd: 'add_static_route', device, network: r.network, mask: r.mask, next_hop: r.nextHop });
     }
+    await this.call({ cmd: 'set_rip', device, enabled: settings.rip.enabled, networks: settings.rip.networks });
     return this.refresh(device);
   }
 

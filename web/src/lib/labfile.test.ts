@@ -119,6 +119,7 @@ describe('router settings in lab files', () => {
               'g0/1': { ip: '', mask: '', up: false },
             },
             routes: [{ network: '192.168.3.0', mask: '255.255.255.0', nextHop: '10.0.0.2' }],
+            rip: { enabled: true, networks: ['192.168.1.0', '10.0.0.0'] },
           },
         },
       ],

@@ -38,7 +38,7 @@ export interface SceneModel {
   /** True when a click on a device should start a drag rather than a cable or a delete. */
   draggable: boolean;
   /** The event that simulation mode is showing: an envelope near the device it happened at. */
-  marker: { device: number; from: number | null; link: number | null; proto: 'arp' | 'icmp' } | null;
+  marker: { device: number; from: number | null; link: number | null; proto: 'arp' | 'icmp' | 'udp' } | null;
   /** Cables that have a capture running. */
   captureLinks: number[];
 }
@@ -73,6 +73,7 @@ interface Colors {
   bad: string;
   arp: string;
   icmp: string;
+  udp: string;
 }
 
 function readColors(): Colors {
@@ -89,6 +90,7 @@ function readColors(): Colors {
     bad: get('--bad'),
     arp: get('--pdu-arp'),
     icmp: get('--pdu-icmp'),
+    udp: get('--pdu-udp'),
   };
 }
 
@@ -508,7 +510,7 @@ export class Scene {
       e.stopPropagation();
       this.handlers.marker();
     });
-    const color = m.proto === 'arp' ? this.colors.arp : this.colors.icmp;
+    const color = this.colors[m.proto];
     const env = new Graphics()
       .roundRect(-12, -8, 24, 16, 3)
       .fill(color)
@@ -566,7 +568,7 @@ export class Scene {
       const along = (now - t.startUs) / Math.max(1, t.endUs - t.startUs);
       const forward = t.fromDevice === link.a.device;
       const p = pointAlong(path, forward ? along : 1 - along);
-      g.circle(p.x, p.y, 4.5).fill(t.proto === 'arp' ? this.colors.arp : this.colors.icmp).stroke({ width: 0.9, color: this.colors.text });
+      g.circle(p.x, p.y, 4.5).fill(this.colors[t.proto]).stroke({ width: 0.9, color: this.colors.text });
     }
     this.drawCaptions(model);
   }
