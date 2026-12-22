@@ -2,7 +2,6 @@
   import { onMount } from 'svelte';
   import { ws } from '../lib/app';
   import { categories, connections, type ConnectionType, type Model } from '../lib/kinds';
-  import type { DeviceKind } from '../lib/types';
   import DeviceGlyph from './DeviceGlyph.svelte';
   import Icon from './Icon.svelte';
 
@@ -26,9 +25,11 @@
     return () => window.removeEventListener('hopwise:search', focus);
   });
 
+  const isPlacing = (model: Model) => !!model.kind && ws.placing?.kind === model.kind && ws.placing.ports === model.ports;
+
   function pick(model: Model) {
     if (!model.kind) return;
-    ws.choosePlacing(ws.placing?.kind === model.kind ? null : model.kind);
+    ws.choosePlacing(isPlacing(model) ? null : model.kind, model.ports);
   }
 
   function chooseConnection(c: ConnectionType) {
@@ -43,9 +44,9 @@
     if (id !== 'connections' && ws.connection !== 'none') ws.setTool('select');
   }
 
-  function onDragStart(event: DragEvent, kind: DeviceKind | undefined) {
-    if (!kind || !event.dataTransfer) return event.preventDefault();
-    event.dataTransfer.setData('application/x-hopwise-kind', kind);
+  function onDragStart(event: DragEvent, model: Model) {
+    if (!model.kind || !event.dataTransfer) return event.preventDefault();
+    event.dataTransfer.setData('application/x-hopwise-kind', model.ports ? `${model.kind}:${model.ports}` : model.kind);
     event.dataTransfer.effectAllowed = 'copy';
     ws.choosePlacing(null);
   }
@@ -70,7 +71,7 @@
     {#if query.trim()}
       <div class="models">
         {#each found as model (model.label + model.detail)}
-          <button class={["model", { on: model.kind && ws.placing?.kind === model.kind, off: !model.kind }]} disabled={!model.kind} title={model.kind ? '' : 'Not in this version yet'} draggable={model.kind ? 'true' : 'false'} ondragstart={(e) => onDragStart(e, model.kind)} onclick={() => pick(model)}>
+          <button class={["model", { on: isPlacing(model), off: !model.kind }]} disabled={!model.kind} title={model.kind ? '' : 'Not in this version yet'} draggable={model.kind ? 'true' : 'false'} ondragstart={(e) => onDragStart(e, model)} onclick={() => pick(model)}>
             <DeviceGlyph name={model.icon} width={45} />
             <span class="text"><strong>{model.label}</strong><span>{model.detail}</span></span>
           </button>
@@ -102,7 +103,7 @@
       </div>
       <div class="models">
         {#each activeType?.models ?? [] as model (model.label + model.detail)}
-          <button class={["model", { on: model.kind && ws.placing?.kind === model.kind, off: !model.kind }]} disabled={!model.kind} title={model.kind ? '' : 'Not in this version yet'} draggable={model.kind ? 'true' : 'false'} ondragstart={(e) => onDragStart(e, model.kind)} onclick={() => pick(model)}>
+          <button class={["model", { on: isPlacing(model), off: !model.kind }]} disabled={!model.kind} title={model.kind ? '' : 'Not in this version yet'} draggable={model.kind ? 'true' : 'false'} ondragstart={(e) => onDragStart(e, model)} onclick={() => pick(model)}>
             <DeviceGlyph name={model.icon} width={45} />
             <span class="text"><strong>{model.label}</strong><span>{model.detail}</span></span>
           </button>

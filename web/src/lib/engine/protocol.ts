@@ -101,7 +101,16 @@ export interface SwitchSnapshot {
   traffic: TrafficRow[];
 }
 
-export type Snapshot = PcSnapshot | SwitchSnapshot;
+export interface HubSnapshot {
+  kind: 'hub';
+  name: string;
+  ports: { port: string; connected_to: string | null; up: boolean; last_in_us: number | null; last_out_us: number | null }[];
+  /** Times of recent collisions, in microseconds of simulated time. */
+  collisions: number[];
+  traffic: TrafficRow[];
+}
+
+export type Snapshot = PcSnapshot | SwitchSnapshot | HubSnapshot;
 
 export type Reply = { ok: true; [key: string]: unknown } | { ok: false; error: string };
 

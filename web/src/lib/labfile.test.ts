@@ -75,3 +75,28 @@ describe('lab files', () => {
     expect(labNameFromFile('lan.clc')).toBe('lan');
   });
 });
+
+describe('lab files with more devices', () => {
+  it('keeps the port count of a hub and the settings of a laptop', () => {
+    const lab: LabData = {
+      name: 'mixed',
+      devices: [
+        { id: 1, kind: 'laptop', name: 'Laptop0', x: 0, y: 0, config: { ip: '10.0.0.1', mask: '255.255.255.0', gateway: '', dns: '' } },
+        { id: 2, kind: 'hub', name: 'Hub0', x: 100, y: 0, ports: 12 },
+        { id: 3, kind: 'bridge', name: 'Bridge0', x: 200, y: 0 },
+        { id: 4, kind: 'server', name: 'Server0', x: 300, y: 0, config: { ip: '', mask: '', gateway: '', dns: '' } },
+      ],
+      links: [],
+      notes: [],
+      nextId: 5,
+    };
+    const result = parse(serialize(lab));
+    expect(result.ok && result.lab).toEqual(lab);
+  });
+
+  it('falls back to six ports when a hub size is nonsense', () => {
+    const text = JSON.stringify({ format: 'hopwise-lab', version: 1, devices: [{ id: 1, kind: 'hub', name: 'Hub0', x: 0, y: 0, ports: 999 }], links: [] });
+    const result = parse(text);
+    expect(result.ok && result.lab.devices[0].ports).toBe(6);
+  });
+});

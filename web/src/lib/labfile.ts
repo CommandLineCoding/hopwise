@@ -1,4 +1,4 @@
-import type { CableKind, DeviceKind, IpSettings, LabData, LabDevice, LabLink, LabNote } from './types';
+import { isHost, type CableKind, type DeviceKind, type IpSettings, type LabData, type LabDevice, type LabLink, type LabNote } from './types';
 
 export const FORMAT = 'hopwise-lab';
 export const VERSION = 1;
@@ -6,7 +6,7 @@ export const EXTENSION = '.clc';
 
 const MAX_DEVICES = 200;
 const MAX_NOTES = 200;
-const KINDS: DeviceKind[] = ['pc', 'switch'];
+const KINDS: DeviceKind[] = ['pc', 'laptop', 'server', 'switch', 'bridge', 'hub'];
 const CABLES: CableKind[] = ['straight', 'cross'];
 
 export type ParseResult =
@@ -86,13 +86,14 @@ export function parse(text: string): ParseResult {
     if (!KINDS.includes(d.kind as DeviceKind)) {
       return fail(
         'This lab uses a device Hopwise does not have yet',
-        `The device "${d.name}" is a ${String(d.kind)}. This version of Hopwise has PCs and switches.`,
+        `The device "${d.name}" is a ${String(d.kind)}. This version of Hopwise has PCs, laptops, servers, switches, bridges and hubs.`,
       );
     }
     if (seen.has(d.id)) return fail('This lab has a damaged device', `Two devices share the id ${d.id}.`);
     seen.add(d.id);
     const device: LabDevice = { id: d.id, kind: d.kind as DeviceKind, name: d.name.slice(0, 40), x: d.x, y: d.y };
-    if (device.kind === 'pc') device.config = readIp(d.config) ?? { ip: '', mask: '', gateway: '', dns: '' };
+    if (isHost(device.kind)) device.config = readIp(d.config) ?? { ip: '', mask: '', gateway: '', dns: '' };
+    if (device.kind === 'hub') device.ports = isInt(d.ports) && d.ports >= 2 && d.ports <= 24 ? d.ports : 6;
     devices.push(device);
   }
 

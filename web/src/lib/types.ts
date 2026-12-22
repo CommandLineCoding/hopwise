@@ -1,4 +1,10 @@
-export type DeviceKind = 'pc' | 'switch';
+export type DeviceKind = 'pc' | 'laptop' | 'server' | 'switch' | 'bridge' | 'hub';
+
+/** Devices with an IP address of their own: they run the PC stack and have a terminal. */
+export const isHost = (kind: DeviceKind): boolean => kind === 'pc' || kind === 'laptop' || kind === 'server';
+
+/** Devices that learn MAC addresses. */
+export const isSwitching = (kind: DeviceKind): boolean => kind === 'switch' || kind === 'bridge';
 export type CableKind = 'straight' | 'cross';
 
 export interface IpSettings {
@@ -22,6 +28,8 @@ export interface LabDevice {
   y: number;
   /** Address settings. Only hosts have them. */
   config?: IpSettings;
+  /** Port count, for devices that come in more than one size, such as hubs. */
+  ports?: number;
 }
 
 export interface LabLink {

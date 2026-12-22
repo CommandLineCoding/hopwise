@@ -4,7 +4,7 @@
   import { ws } from '../lib/app';
   import { sim } from '../lib/sim.svelte';
   import { settings } from '../lib/settings.svelte';
-  import type { DeviceKind, LabDevice, LabLink, LabNote } from '../lib/types';
+  import { isHost, type DeviceKind, type LabDevice, type LabLink, type LabNote } from '../lib/types';
 
   let host: HTMLDivElement;
   let scene = $state<Scene>();
@@ -85,7 +85,7 @@
         menu = null;
         if (ws.placing) {
           const p = s.snap(world);
-          void ws.placeDevice(ws.placing.kind, p.x, p.y);
+          void ws.placeDevice(ws.placing.kind, p.x, p.y, ws.placing.ports);
           ws.choosePlacing(null);
           return;
         }
@@ -187,7 +187,7 @@
   function placeAtPointer() {
     if (!ws.placing || !scene) return;
     const p = scene.centre();
-    void ws.placeDevice(ws.placing.kind, p.x, p.y);
+    void ws.placeDevice(ws.placing.kind, p.x, p.y, ws.placing.ports);
     ws.choosePlacing(null);
   }
 
@@ -199,11 +199,12 @@
   }
 
   function onDrop(event: DragEvent) {
-    const kind = event.dataTransfer?.getData('application/x-hopwise-kind') as DeviceKind | undefined;
-    if (!kind || !scene) return;
+    const data = event.dataTransfer?.getData('application/x-hopwise-kind');
+    if (!data || !scene) return;
+    const [kind, ports] = data.split(':');
     event.preventDefault();
     const p = scene.snap(scene.hostPoint(event.clientX, event.clientY));
-    void ws.placeDevice(kind, p.x, p.y);
+    void ws.placeDevice(kind as DeviceKind, p.x, p.y, ports ? Number(ports) : undefined);
   }
 
   function hostOffset(): { left: number; top: number } {
@@ -329,7 +330,7 @@
 
 {#if menu && menuDevice}
   <ul class="menu island" style:left="{menu.x}px" style:top="{menu.y}px" role="menu">
-    {#if menuDevice.kind === 'pc'}
+    {#if isHost(menuDevice.kind)}
       <li role="none"><button role="menuitem" onclick={() => { ws.openPanel(menuDevice.id, 'terminal'); closeMenu(); }}>Open terminal</button></li>
       <li role="none"><button role="menuitem" onclick={() => { ws.setTool('pdu'); ws.pduFrom = menuDevice.id; closeMenu(); }}>Ping from {menuDevice.name}…</button></li>
     {:else}

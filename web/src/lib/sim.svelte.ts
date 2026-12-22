@@ -1,5 +1,5 @@
 import { EngineClient, EngineError } from './engine/client';
-import type { EventRow, FrameEvent, FrameInfo, PcSnapshot, PduView, Proto, SimEvent, Snapshot, SwitchSnapshot, Update } from './engine/protocol';
+import type { EventRow, FrameEvent, FrameInfo, HubSnapshot, PcSnapshot, PduView, Proto, SimEvent, Snapshot, SwitchSnapshot, Update } from './engine/protocol';
 import { SPEED_FACTOR, settings } from './settings.svelte';
 import type { CableKind, IpSettings, LabData } from './types';
 
@@ -424,8 +424,8 @@ export class SimStore {
     return this.client.call<T>(command);
   }
 
-  async addDevice(id: number, kind: string, name: string) {
-    await this.call({ cmd: 'add_device', id, kind, name });
+  async addDevice(id: number, kind: string, name: string, ports?: number) {
+    await this.call({ cmd: 'add_device', id, kind, name, ports });
   }
 
   async removeDevice(id: number) {
@@ -505,6 +505,11 @@ export class SimStore {
     return s?.kind === 'pc' ? s : null;
   }
 
+  hubSnapshot(device: number): HubSnapshot | null {
+    const s = this.snapshots[device];
+    return s?.kind === 'hub' ? s : null;
+  }
+
   switchSnapshot(device: number): SwitchSnapshot | null {
     const s = this.snapshots[device];
     return s?.kind === 'switch' ? s : null;
@@ -530,7 +535,7 @@ export class SimStore {
     this.captureOpen = null;
     if (this.mode === 'simulation') await this.call({ cmd: 'record', on: true });
     for (const d of lab.devices) {
-      await this.addDevice(d.id, d.kind, d.name);
+      await this.addDevice(d.id, d.kind, d.name, d.ports);
       if (d.config) await this.setIp(d.id, d.config).catch(() => undefined);
     }
     for (const l of lab.links) {

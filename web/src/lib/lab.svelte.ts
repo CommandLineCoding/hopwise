@@ -1,6 +1,6 @@
 import { baseName } from './kinds';
 import { portNames } from './ports';
-import type { DeviceKind, IpSettings, LabData, LabDevice, LabLink, LabNote } from './types';
+import { isHost, type DeviceKind, type IpSettings, type LabData, type LabDevice, type LabLink, type LabNote } from './types';
 import { emptyIp } from './types';
 
 const HISTORY_LIMIT = 100;
@@ -61,7 +61,7 @@ export class LabStore {
   }
 
   freePorts(device: LabDevice): string[] {
-    return portNames(device.kind).filter((p) => !this.linkAt(device.id, p));
+    return portNames(device.kind, device.ports).filter((p) => !this.linkAt(device.id, p));
   }
 
   /** The next free name for a kind: PC0, PC1, and so on. */
@@ -118,9 +118,10 @@ export class LabStore {
 
   // Devices
 
-  addDevice(kind: DeviceKind, x: number, y: number): LabDevice {
+  addDevice(kind: DeviceKind, x: number, y: number, ports?: number): LabDevice {
     const device: LabDevice = { id: this.nextId++, kind, name: this.suggestName(kind), x, y };
-    if (kind === 'pc') device.config = emptyIp();
+    if (isHost(kind)) device.config = emptyIp();
+    if (kind === 'hub') device.ports = ports ?? 6;
     this.devices.push(device);
     return device;
   }

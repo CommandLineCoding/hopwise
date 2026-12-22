@@ -70,3 +70,25 @@ describe('lab store', () => {
     expect(lab.nameTaken('PC0', a.id)).toBe(false);
   });
 });
+
+describe('new device kinds', () => {
+  it('names and sizes hubs, bridges, laptops and servers', () => {
+    const lab = new LabStore();
+    expect(lab.addDevice('laptop', 0, 0).name).toBe('Laptop0');
+    expect(lab.addDevice('server', 0, 0).name).toBe('Server0');
+    expect(lab.addDevice('bridge', 0, 0).name).toBe('Bridge0');
+    const hub = lab.addDevice('hub', 0, 0, 12);
+    expect(hub.name).toBe('Hub0');
+    expect(hub.ports).toBe(12);
+    expect(lab.freePorts(hub)).toHaveLength(12);
+    expect(lab.freePorts(lab.devices[2])).toEqual(['port 1', 'port 2']);
+  });
+
+  it('gives hosts address settings and the others none', () => {
+    const lab = new LabStore();
+    expect(lab.addDevice('laptop', 0, 0).config).toBeDefined();
+    expect(lab.addDevice('server', 0, 0).config).toBeDefined();
+    expect(lab.addDevice('hub', 0, 0).config).toBeUndefined();
+    expect(lab.addDevice('bridge', 0, 0).config).toBeUndefined();
+  });
+});

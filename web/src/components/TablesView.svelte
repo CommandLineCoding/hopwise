@@ -2,6 +2,7 @@
   import { ws } from '../lib/app';
   import { formatAge } from '../lib/format';
   import { sim } from '../lib/sim.svelte';
+  import { isHost, isSwitching } from '../lib/types';
 
   let { id }: { id: number } = $props();
 
@@ -25,7 +26,7 @@
   });
 </script>
 
-{#if device?.kind === 'pc' && pc}
+{#if device && isHost(device.kind) && pc}
   <h3>ARP cache</h3>
   {#if pc.arp.length === 0}
     <p class="empty">Empty. A ping to a neighbour fills it with an ARP request and reply.</p>
@@ -55,13 +56,13 @@
   {/if}
   <p class="help">Entries in the ARP cache expire after 4 minutes, so the next ping sends a new ARP request.</p>
   <button class="btn plain" onclick={() => void sim.clearArp(id)} disabled={pc.arp.length === 0}>Clear ARP cache</button>
-{:else if device?.kind === 'switch' && sw}
+{:else if device && isSwitching(device.kind) && sw}
   <h3>MAC address table</h3>
   {#if sw.mac_table.length === 0}
-    <p class="empty">Empty. The switch fills it as frames arrive.</p>
+    <p class="empty">Empty. The {device.kind} fills it as frames arrive.</p>
   {:else}
     <table class="data">
-      <thead><tr><th>MAC</th><th>Port</th><th>Learned</th></tr></thead>
+      <thead><tr><th>MAC</th><th>{device.kind === 'bridge' ? 'Side' : 'Port'}</th><th>Learned</th></tr></thead>
       <tbody>
         {#each sw.mac_table as row (row.mac)}
           <tr><td>{row.mac}</td><td>{row.port}</td><td>{formatAge(row.age_s)} ago</td></tr>
@@ -69,7 +70,11 @@
       </tbody>
     </table>
   {/if}
-  <p class="help">The switch learns each sender's MAC from the port its frame came in on. Frames for an unknown MAC go out of every other port.</p>
+  {#if device.kind === 'bridge'}
+    <p class="help">A bridge joins two LAN segments. It forwards a frame to the other side only when the destination MAC is there or not known yet, so local traffic stays local.</p>
+  {:else}
+    <p class="help">The switch learns each sender's MAC from the port its frame came in on. Frames for an unknown MAC go out of every other port.</p>
+  {/if}
 
   <h3>Ports</h3>
   <table class="data">
@@ -86,7 +91,9 @@
   </table>
   <div class="row">
     <button class="btn plain" onclick={() => void sim.clearMacTable(id)} disabled={sw.mac_table.length === 0}>Clear MAC table</button>
-    <button class="btn plain" onclick={() => (showAll = !showAll)}>{showAll ? 'Show fewer ports' : 'Show all ports'}</button>
+    {#if sw.ports.length > ports.length || showAll}
+      <button class="btn plain" onclick={() => (showAll = !showAll)}>{showAll ? 'Show fewer ports' : 'Show all ports'}</button>
+    {/if}
   </div>
 {:else}
   <p class="empty">Loading.</p>

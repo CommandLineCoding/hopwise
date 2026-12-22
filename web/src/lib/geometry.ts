@@ -1,4 +1,4 @@
-import type { DeviceKind } from './types';
+import { isHost, type DeviceKind } from './types';
 
 export const ICON_W = 64;
 export const ICON_H = 56;
@@ -18,7 +18,7 @@ export interface Placed {
 
 /** Devices that a cable runs into from above or below. Hosts hang off them sideways. */
 function isHub(kind: DeviceKind): boolean {
-  return kind !== 'pc';
+  return !isHost(kind);
 }
 
 const sign = (n: number) => (n < 0 ? -1 : 1);
