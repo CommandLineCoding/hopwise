@@ -2,6 +2,7 @@
   "name": "hopwise-web",
   "private": true,
   "version": "0.1.0",
+  "license": "MIT",
   "type": "module",
   "scripts": {
     "wasm": "../scripts/build-wasm.sh",

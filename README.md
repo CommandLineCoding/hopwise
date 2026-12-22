@@ -69,3 +69,7 @@ A `.clc` file is JSON. It starts with `"format": "hopwise-lab"` and a version nu
 ## Contributing
 
 Bug reports and pull requests are welcome. To add a lab, read [labs/community/README.md](labs/community/README.md). Tests for the engine are in `engine/tests/`, and they are the easiest place to start when you add a protocol.
+
+## License
+
+MIT. See [LICENSE](LICENSE).
