@@ -1,0 +1,142 @@
+import type { CableKind, DeviceKind, IpSettings, LabData, LabDevice, LabLink, LabNote } from './types';
+
+export const FORMAT = 'hopwise-lab';
+export const VERSION = 1;
+export const EXTENSION = '.clc';
+
+const MAX_DEVICES = 200;
+const MAX_NOTES = 200;
+const KINDS: DeviceKind[] = ['pc', 'switch'];
+const CABLES: CableKind[] = ['straight', 'cross'];
+
+export type ParseResult =
+  | { ok: true; lab: LabData }
+  | { ok: false; title: string; detail: string };
+
+/** Text of a lab file. Pretty printed so it reads well in a diff. */
+export function serialize(lab: LabData, options: { notes?: boolean; pretty?: boolean } = {}): string {
+  const body = {
+    format: FORMAT,
+    version: VERSION,
+    name: lab.name,
+    devices: lab.devices,
+    links: lab.links,
+    notes: options.notes === false ? [] : lab.notes,
+    nextId: lab.nextId,
+  };
+  return JSON.stringify(body, null, options.pretty === false ? undefined : 2);
+}
+
+/** Turns a lab name into a file name ending in .clc. */
+export function fileNameFor(name: string): string {
+  const base = name.trim().replace(/\.clc$/i, '').replace(/[\\/:*?"<>|]+/g, '-') || 'untitled';
+  return base + EXTENSION;
+}
+
+export function labNameFromFile(fileName: string): string {
+  return fileName.replace(/\.clc$/i, '').trim() || 'untitled';
+}
+
+const isObject = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
+const isInt = (v: unknown): v is number => typeof v === 'number' && Number.isInteger(v) && v >= 0;
+const isNum = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v);
+
+function fail(title: string, detail: string): ParseResult {
+  return { ok: false, title, detail };
+}
+
+function readIp(value: unknown): IpSettings | undefined {
+  if (!isObject(value)) return undefined;
+  const text = (key: string) => (typeof value[key] === 'string' ? (value[key] as string).slice(0, 15) : '');
+  return { ip: text('ip'), mask: text('mask'), gateway: text('gateway'), dns: text('dns') };
+}
+
+export function parse(text: string): ParseResult {
+  let raw: unknown;
+  try {
+    raw = JSON.parse(text);
+  } catch {
+    return fail('This is not a Hopwise lab', 'The file could not be read as a lab. It may be damaged, or it may be a different kind of file.');
+  }
+  if (!isObject(raw) || raw.format !== FORMAT) {
+    return fail('This is not a Hopwise lab', 'The file does not say it is a Hopwise lab.');
+  }
+  if (!isInt(raw.version) || raw.version < 1) {
+    return fail('This lab has no version', 'The file has no version number, so Hopwise cannot tell how to read it.');
+  }
+  if (raw.version > VERSION) {
+    return fail(
+      'This lab needs a newer Hopwise',
+      `The file is version ${raw.version}. This copy of Hopwise reads up to version ${VERSION}. Reload the page to get the latest copy.`,
+    );
+  }
+  if (!Array.isArray(raw.devices) || !Array.isArray(raw.links)) {
+    return fail('This lab is incomplete', 'The device or cable list is missing.');
+  }
+  if (raw.devices.length > MAX_DEVICES) {
+    return fail('This lab is too large', `Hopwise opens labs with up to ${MAX_DEVICES} devices.`);
+  }
+
+  const devices: LabDevice[] = [];
+  const seen = new Set<number>();
+  for (const d of raw.devices) {
+    if (!isObject(d) || !isInt(d.id) || typeof d.name !== 'string' || !isNum(d.x) || !isNum(d.y)) {
+      return fail('This lab has a damaged device', 'One of the devices is missing its id, name or position.');
+    }
+    if (!KINDS.includes(d.kind as DeviceKind)) {
+      return fail(
+        'This lab uses a device Hopwise does not have yet',
+        `The device "${d.name}" is a ${String(d.kind)}. This version of Hopwise has PCs and switches.`,
+      );
+    }
+    if (seen.has(d.id)) return fail('This lab has a damaged device', `Two devices share the id ${d.id}.`);
+    seen.add(d.id);
+    const device: LabDevice = { id: d.id, kind: d.kind as DeviceKind, name: d.name.slice(0, 40), x: d.x, y: d.y };
+    if (device.kind === 'pc') device.config = readIp(d.config) ?? { ip: '', mask: '', gateway: '', dns: '' };
+    devices.push(device);
+  }
+
+  const links: LabLink[] = [];
+  const usedPorts = new Set<string>();
+  const linkIds = new Set<number>();
+  for (const l of raw.links) {
+    if (!isObject(l) || !isInt(l.id) || !isObject(l.a) || !isObject(l.b)) {
+      return fail('This lab has a damaged cable', 'One of the cables is missing its ends.');
+    }
+    const a = l.a as Record<string, unknown>;
+    const b = l.b as Record<string, unknown>;
+    if (!isInt(a.device) || !isInt(b.device) || typeof a.port !== 'string' || typeof b.port !== 'string') {
+      return fail('This lab has a damaged cable', 'One of the cables has an end that is not a device port.');
+    }
+    if (!seen.has(a.device) || !seen.has(b.device)) {
+      return fail('This lab has a damaged cable', 'A cable is connected to a device that is not in the lab.');
+    }
+    if (linkIds.has(l.id)) return fail('This lab has a damaged cable', `Two cables share the id ${l.id}.`);
+    linkIds.add(l.id);
+    for (const end of [a, b]) {
+      const key = `${end.device}/${end.port}`;
+      if (usedPorts.has(key)) return fail('This lab has a damaged cable', 'Two cables use the same port.');
+      usedPorts.add(key);
+    }
+    links.push({
+      id: l.id,
+      a: { device: a.device as number, port: a.port as string },
+      b: { device: b.device as number, port: b.port as string },
+      cable: CABLES.includes(l.cable as CableKind) ? (l.cable as CableKind) : 'straight',
+    });
+  }
+
+  const notes: LabNote[] = [];
+  if (Array.isArray(raw.notes)) {
+    for (const n of raw.notes.slice(0, MAX_NOTES)) {
+      if (isObject(n) && isInt(n.id) && isNum(n.x) && isNum(n.y) && typeof n.text === 'string') {
+        notes.push({ id: n.id, x: n.x, y: n.y, text: n.text.slice(0, 200) });
+      }
+    }
+  }
+
+  const highest = Math.max(0, ...devices.map((d) => d.id), ...links.map((l) => l.id), ...notes.map((n) => n.id));
+  const nextId = isInt(raw.nextId) && raw.nextId > highest ? raw.nextId : highest + 1;
+  const name = typeof raw.name === 'string' && raw.name.trim() ? raw.name.slice(0, 80) : 'untitled';
+  return { ok: true, lab: { name, devices, links, notes, nextId } };
+}

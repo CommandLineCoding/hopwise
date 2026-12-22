@@ -1,0 +1,77 @@
+import { describe, expect, it } from 'vitest';
+import { fileNameFor, labNameFromFile, parse, serialize } from './labfile';
+import type { LabData } from './types';
+
+const sample = (): LabData => ({
+  name: 'two-pcs',
+  devices: [
+    { id: 1, kind: 'pc', name: 'PC0', x: 100, y: 200, config: { ip: '192.168.1.10', mask: '255.255.255.0', gateway: '', dns: '' } },
+    { id: 2, kind: 'switch', name: 'Switch0', x: 300, y: 200 },
+  ],
+  links: [{ id: 3, a: { device: 1, port: 'eth0' }, b: { device: 2, port: 'fa0/1' }, cable: 'straight' }],
+  notes: [{ id: 4, x: 10, y: 20, text: '192.168.1.0/24' }],
+  nextId: 5,
+});
+
+describe('lab files', () => {
+  it('round trips a lab', () => {
+    const result = parse(serialize(sample()));
+    expect(result.ok).toBe(true);
+    if (result.ok) expect(result.lab).toEqual(sample());
+  });
+
+  it('can leave notes out', () => {
+    const result = parse(serialize(sample(), { notes: false }));
+    expect(result.ok && result.lab.notes).toEqual([]);
+  });
+
+  it.each([
+    ['not json', 'hello'],
+    ['wrong format', JSON.stringify({ format: 'other', version: 1 })],
+    ['array', '[]'],
+  ])('refuses %s', (_label, text) => {
+    const result = parse(text);
+    expect(result.ok).toBe(false);
+    if (!result.ok) expect(result.title).toBe('This is not a Hopwise lab');
+  });
+
+  it('refuses a newer version', () => {
+    const result = parse(JSON.stringify({ format: 'hopwise-lab', version: 9, devices: [], links: [] }));
+    expect(result.ok).toBe(false);
+    if (!result.ok) expect(result.title).toContain('newer');
+  });
+
+  it('names the device it cannot open', () => {
+    const data = JSON.parse(serialize(sample()));
+    data.devices[1].kind = 'router';
+    const result = parse(JSON.stringify(data));
+    expect(result.ok).toBe(false);
+    if (!result.ok) expect(result.detail).toContain('Switch0');
+  });
+
+  it('refuses cables to devices that are not there', () => {
+    const data = JSON.parse(serialize(sample()));
+    data.links[0].b.device = 99;
+    expect(parse(JSON.stringify(data)).ok).toBe(false);
+  });
+
+  it('refuses two cables on one port', () => {
+    const data = JSON.parse(serialize(sample()));
+    data.links.push({ id: 6, a: { device: 1, port: 'eth0' }, b: { device: 2, port: 'fa0/2' }, cable: 'straight' });
+    expect(parse(JSON.stringify(data)).ok).toBe(false);
+  });
+
+  it('repairs a low nextId so new items never reuse an id', () => {
+    const data = JSON.parse(serialize(sample()));
+    data.nextId = 1;
+    const result = parse(JSON.stringify(data));
+    expect(result.ok && result.lab.nextId).toBe(5);
+  });
+
+  it('builds file names', () => {
+    expect(fileNameFor('my lab')).toBe('my lab.clc');
+    expect(fileNameFor('a/b:c.clc')).toBe('a-b-c.clc');
+    expect(fileNameFor('  ')).toBe('untitled.clc');
+    expect(labNameFromFile('lan.clc')).toBe('lan');
+  });
+});
