@@ -6,9 +6,10 @@ use std::collections::{BTreeMap, BinaryHeap, HashMap};
 
 use crate::device::{Action, Cable, Ctx, Device, Kind, Timer, right_cable};
 use crate::event::{
-    DeviceId, LinkId, PduStatus, PduView, SimEvent, TerminalOut, Time, TrafficRow, Update,
+    DeviceId, EventRow, FrameEvent, LinkId, OutFrame, PduStatus, PduView, SimEvent, TerminalOut,
+    Time, TrafficRow, Update,
 };
-use crate::frame::Frame;
+use crate::frame::{Frame, FrameInfo, Proto};
 use crate::pc::{ArpRow, Pc, RouteRow};
 use crate::switch::{MacRow, Switch};
 
@@ -17,9 +18,11 @@ pub const LINK_DELAY_US: Time = 500;
 /// More frames than this on cables at once means a loop. The simulation stops them.
 const STORM_LIMIT: usize = 5000;
 
+#[derive(Clone)]
 enum Task {
     Deliver {
         link: LinkId,
+        from: DeviceId,
         device: DeviceId,
         port: usize,
         frame: Frame,
@@ -30,6 +33,7 @@ enum Task {
     },
 }
 
+#[derive(Clone)]
 struct Entry {
     at: Time,
     seq: u64,
@@ -54,6 +58,7 @@ impl Ord for Entry {
     }
 }
 
+#[derive(Clone)]
 struct Link {
     a: (DeviceId, usize),
     b: (DeviceId, usize),
@@ -61,6 +66,7 @@ struct Link {
     up: bool,
 }
 
+#[derive(Clone)]
 struct Pdu {
     id: u32,
     status: PduStatus,
@@ -69,7 +75,19 @@ struct Pdu {
     fired_us: Time,
 }
 
+/// How many states the history keeps for stepping back.
+const HISTORY_LIMIT: usize = 400;
+/// The event log keeps this many entries. When it is full the oldest half goes.
+const EVENT_LOG_LIMIT: usize = 4000;
+
+/// What a device did while it handled one input.
 #[derive(Default)]
+struct Recorded {
+    notes: Vec<String>,
+    sends: Vec<OutFrame>,
+}
+
+#[derive(Clone, Default)]
 pub struct Network {
     now: Time,
     seq: u64,
@@ -87,6 +105,14 @@ pub struct Network {
     /// otherwise the rest of the flood that tripped the guard would start the loop over.
     storming: bool,
     last_notice: Option<(String, Time)>,
+    /// Every frame that was made or received, in order. It is not part of a snapshot,
+    /// so going back only cuts it short.
+    event_log: Vec<FrameEvent>,
+    /// Index of the first entry still in the log.
+    event_base: usize,
+    /// Earlier states, kept only while `recording` is on.
+    history: Vec<(Box<Network>, usize)>,
+    recording: bool,
 }
 
 #[derive(Serialize)]
@@ -250,19 +276,32 @@ impl Network {
 
     // Running devices
 
-    fn run<F: FnOnce(&mut Device, &mut Ctx)>(&mut self, id: DeviceId, f: F) -> Result<(), String> {
+    fn run<F: FnOnce(&mut Device, &mut Ctx)>(
+        &mut self,
+        id: DeviceId,
+        f: F,
+    ) -> Result<Recorded, String> {
         let now = self.now;
         let device = self.devices.get_mut(&id).ok_or(format!("no device {id}"))?;
         let mut ctx = Ctx::new(now, id);
         f(device, &mut ctx);
-        self.dispatch(id, ctx.actions);
-        Ok(())
+        Ok(self.dispatch(id, ctx.actions))
     }
 
-    fn dispatch(&mut self, id: DeviceId, actions: Vec<Action>) {
+    fn dispatch(&mut self, id: DeviceId, actions: Vec<Action>) -> Recorded {
+        let mut recorded = Recorded::default();
         for action in actions {
             match action {
-                Action::Send { port, frame } => self.transmit(id, port, frame),
+                Action::Note(text) => recorded.notes.push(text),
+                Action::Send { port, frame } => {
+                    recorded.sends.push(OutFrame {
+                        port: self.devices[&id].port_name(port),
+                        proto: frame.proto(),
+                        summary: frame.summary(),
+                        info: frame.info(),
+                    });
+                    self.transmit(id, port, *frame);
+                }
                 Action::Timer { after, timer } => {
                     self.schedule(self.now + after, Task::Timer { device: id, timer });
                 }
@@ -271,6 +310,7 @@ impl Network {
                 Action::Pdu { id: pdu, status } => self.set_pdu_status(pdu, status),
             }
         }
+        recorded
     }
 
     /// Notices that repeat within a second are shown once.
@@ -333,11 +373,13 @@ impl Network {
             end_us: end,
             proto: frame.proto(),
             summary: frame.summary(),
+            frame: Box::new(frame.info()),
         });
         self.schedule(
             end,
             Task::Deliver {
                 link: link_id,
+                from,
                 device: to_device,
                 port: to_port,
                 frame,
@@ -365,21 +407,176 @@ impl Network {
         match task {
             Task::Deliver {
                 link,
+                from,
                 device,
                 port,
                 frame,
             } => {
                 self.in_flight = self.in_flight.saturating_sub(1);
                 let still_up = self.links.get(&link).is_some_and(|l| l.up);
-                if still_up {
-                    let _ = self.run(device, |d, ctx| d.receive(ctx, port, frame));
+                if !still_up {
+                    return;
                 }
+                let inbound = frame.info();
+                let summary = frame.summary();
+                let proto = frame.proto();
+                let port_name = self
+                    .devices
+                    .get(&device)
+                    .map(|d| d.port_name(port))
+                    .unwrap_or_default();
+                let recorded = self
+                    .run(device, |d, ctx| d.receive(ctx, port, frame))
+                    .unwrap_or_default();
+                self.log_event(
+                    device,
+                    Some(from),
+                    port_name,
+                    Some(link),
+                    Some(inbound),
+                    proto,
+                    summary,
+                    recorded,
+                );
             }
             Task::Timer { device, timer } => {
                 self.storming = false;
-                let _ = self.run(device, |d, ctx| d.timer(ctx, timer));
+                let recorded = self
+                    .run(device, |d, ctx| d.timer(ctx, timer))
+                    .unwrap_or_default();
+                self.log_origination(device, recorded);
             }
         }
+    }
+
+    // The event log and the history
+
+    #[allow(clippy::too_many_arguments)]
+    fn log_event(
+        &mut self,
+        at_device: DeviceId,
+        last_device: Option<DeviceId>,
+        port: String,
+        link: Option<LinkId>,
+        inbound: Option<FrameInfo>,
+        proto: Proto,
+        summary: String,
+        recorded: Recorded,
+    ) {
+        if self.event_log.len() >= EVENT_LOG_LIMIT {
+            let drop = EVENT_LOG_LIMIT / 2;
+            self.event_log.drain(..drop);
+            self.event_base += drop;
+        }
+        let index = self.event_base + self.event_log.len();
+        self.event_log.push(FrameEvent {
+            index,
+            time_us: self.now,
+            last_device,
+            at_device,
+            port,
+            link,
+            proto,
+            summary,
+            inbound,
+            outbound: recorded.sends,
+            steps: recorded.notes,
+        });
+        self.events.push(SimEvent::FrameEvent { index });
+    }
+
+    /// A device made a frame without receiving one, for example a ping typed in a terminal.
+    /// Returns true when it did, and that is an event of its own.
+    fn log_origination(&mut self, device: DeviceId, recorded: Recorded) -> bool {
+        let Some(first) = recorded.sends.first() else {
+            return false;
+        };
+        let (port, proto, summary) = (first.port.clone(), first.proto, first.summary.clone());
+        self.log_event(device, None, port, None, None, proto, summary, recorded);
+        true
+    }
+
+    /// Number of entries the log has had so far, counting the ones that were dropped.
+    pub fn event_count(&self) -> usize {
+        self.event_base + self.event_log.len()
+    }
+
+    pub fn event_rows(&self) -> Vec<EventRow> {
+        self.event_log.iter().map(FrameEvent::row).collect()
+    }
+
+    pub fn event_detail(&self, index: usize) -> Option<&FrameEvent> {
+        index
+            .checked_sub(self.event_base)
+            .and_then(|i| self.event_log.get(i))
+    }
+
+    /// Turns the history on or off. It is on while the app is in simulation mode.
+    pub fn set_recording(&mut self, on: bool) {
+        self.recording = on;
+        if !on {
+            self.history.clear();
+        }
+    }
+
+    fn push_history(&mut self) {
+        if !self.recording {
+            return;
+        }
+        let history = std::mem::take(&mut self.history);
+        let log = std::mem::take(&mut self.event_log);
+        let mut copy = self.clone();
+        self.history = history;
+        self.event_log = log;
+        copy.history = Vec::new();
+        self.history.push((Box::new(copy), self.event_log.len()));
+        if self.history.len() > HISTORY_LIMIT {
+            self.history.remove(0);
+        }
+    }
+
+    fn drop_history_entry(&mut self) {
+        if self.recording {
+            self.history.pop();
+        }
+    }
+
+    /// Runs until the next frame is made or received, and stops. Returns false when
+    /// nothing is left to happen.
+    pub fn step_event(&mut self) -> bool {
+        self.push_history();
+        let before = self.event_count();
+        while let Some(entry) = self.queue.pop() {
+            self.now = self.now.max(entry.at);
+            self.handle(entry.task);
+            if self.event_count() > before {
+                return true;
+            }
+        }
+        self.drop_history_entry();
+        false
+    }
+
+    /// Goes back to the state before the last event. Returns false at the start.
+    pub fn rewind(&mut self) -> bool {
+        let Some((state, log_len)) = self.history.pop() else {
+            return false;
+        };
+        let history = std::mem::take(&mut self.history);
+        let mut log = std::mem::take(&mut self.event_log);
+        let base = self.event_base;
+        let recording = self.recording;
+        *self = *state;
+        log.truncate(log_len);
+        self.event_log = log;
+        self.event_base = base;
+        self.history = history;
+        self.recording = recording;
+        self.pdus_changed = true;
+        self.events.push(SimEvent::Rewound {
+            events: self.event_count(),
+        });
+        true
     }
 
     /// Moves the clock forward by `real_us` of wall-clock time.
@@ -445,11 +642,16 @@ impl Network {
             None => return Err(format!("no device {id}")),
         }
         self.storming = false;
-        self.run(id, |d, ctx| {
+        self.push_history();
+        let recorded = self.run(id, |d, ctx| {
             if let Device::Pc(pc) = d {
                 pc.exec(ctx, line);
             }
-        })
+        })?;
+        if !self.log_origination(id, recorded) {
+            self.drop_history_entry();
+        }
+        Ok(())
     }
 
     pub fn terminal_interrupt(&mut self, id: DeviceId) -> Result<(), String> {
@@ -458,6 +660,7 @@ impl Network {
                 pc.interrupt(ctx);
             }
         })
+        .map(|_| ())
     }
 
     pub fn prompt(&self, id: DeviceId) -> Result<String, String> {
@@ -496,11 +699,15 @@ impl Network {
         match dst_ip {
             Some(ip) => {
                 self.storming = false;
-                self.run(src, |d, ctx| {
+                self.push_history();
+                let recorded = self.run(src, |d, ctx| {
                     if let Device::Pc(pc) = d {
                         pc.send_pdu(ctx, ip, id);
                     }
                 })?;
+                if !self.log_origination(src, recorded) {
+                    self.drop_history_entry();
+                }
             }
             None => self.set_pdu_status(id, PduStatus::Failed),
         }

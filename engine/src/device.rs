@@ -62,11 +62,22 @@ pub enum Timer {
 }
 
 pub enum Action {
-    Send { port: usize, frame: Frame },
-    Timer { after: Time, timer: Timer },
+    Send {
+        port: usize,
+        frame: Box<Frame>,
+    },
+    Timer {
+        after: Time,
+        timer: Timer,
+    },
     Event(SimEvent),
     Terminal(String),
-    Pdu { id: u32, status: PduStatus },
+    Pdu {
+        id: u32,
+        status: PduStatus,
+    },
+    /// A line for the layer view: what the device did with a frame, in plain words.
+    Note(String),
 }
 
 /// Passed to a device while it handles one input. It carries the clock and
@@ -87,7 +98,10 @@ impl Ctx {
     }
 
     pub fn send(&mut self, port: usize, frame: Frame) {
-        self.actions.push(Action::Send { port, frame });
+        self.actions.push(Action::Send {
+            port,
+            frame: Box::new(frame),
+        });
     }
 
     pub fn timer(&mut self, after: Time, timer: Timer) {
@@ -105,10 +119,14 @@ impl Ctx {
     pub fn pdu(&mut self, id: u32, status: PduStatus) {
         self.actions.push(Action::Pdu { id, status });
     }
+
+    pub fn note(&mut self, text: impl Into<String>) {
+        self.actions.push(Action::Note(text.into()));
+    }
 }
 
 /// The most recent frames a device handled.
-#[derive(Default)]
+#[derive(Clone, Default)]
 pub struct TrafficLog {
     rows: VecDeque<TrafficRow>,
 }
@@ -132,6 +150,7 @@ impl TrafficLog {
     }
 }
 
+#[derive(Clone)]
 pub enum Device {
     Pc(Box<Pc>),
     Switch(Switch),
@@ -164,6 +183,10 @@ impl Device {
             Device::Pc(_) => vec!["eth0".to_string()],
             Device::Switch(d) => d.port_names(),
         }
+    }
+
+    pub fn port_name(&self, port: usize) -> String {
+        self.port_names().swap_remove(port)
     }
 
     pub fn port_index(&self, name: &str) -> Option<usize> {
