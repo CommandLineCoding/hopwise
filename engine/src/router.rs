@@ -18,6 +18,8 @@ use crate::frame::{
     Unreachable,
 };
 
+mod cli;
+
 const SECOND: Time = 1_000_000;
 const ARP_LIFETIME: Time = 240 * SECOND;
 const ARP_RETRY_AFTER: Time = SECOND;
@@ -155,6 +157,7 @@ pub struct Router {
     resolving: HashMap<Ipv4Addr, u8>,
     waiting: Vec<Waiting>,
     rip: RipState,
+    cli: cli::Cli,
     traffic: TrafficLog,
 }
 
@@ -217,6 +220,7 @@ impl Router {
             resolving: HashMap::new(),
             waiting: Vec::new(),
             rip: RipState::default(),
+            cli: cli::Cli::new(id),
             traffic: TrafficLog::default(),
         }
     }
@@ -543,7 +547,13 @@ impl Router {
                     );
                 }
                 IpBody::Rip(rip) => self.on_rip(ctx, in_port, src_mac, packet.src, rip),
-                _ => ctx.note("ICMP: the router has nothing to do with this message."),
+                IpBody::Icmp(Icmp::EchoReply { id, seq }) => self.on_ping_reply(ctx, id, seq),
+                IpBody::Icmp(Icmp::Unreachable { id, seq, .. }) => {
+                    self.on_ping_error(ctx, id, seq, 'U')
+                }
+                IpBody::Icmp(Icmp::TimeExceeded { id, seq }) => {
+                    self.on_ping_error(ctx, id, seq, 'T')
+                }
             }
             return;
         }
@@ -747,6 +757,10 @@ impl Router {
     pub fn timer(&mut self, ctx: &mut Ctx, timer: Timer) {
         if matches!(timer, Timer::RipTick) {
             self.rip_tick(ctx);
+            return;
+        }
+        if matches!(timer, Timer::PingNext(_) | Timer::PingTimeout(..)) {
+            self.ping_timer(ctx, timer);
             return;
         }
         let Timer::ArpRetry(target) = timer else {
