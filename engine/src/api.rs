@@ -77,6 +77,18 @@ pub enum Command {
     Snapshot {
         device: DeviceId,
     },
+    /// Runs to the next frame being made or received, and stops.
+    Step,
+    /// Goes back one event.
+    Back,
+    /// Turns the history that Back needs on or off.
+    Record {
+        on: bool,
+    },
+    EventLog,
+    EventDetail {
+        index: usize,
+    },
 }
 
 #[derive(Serialize)]
@@ -210,6 +222,25 @@ impl Network {
                 self.clear_traffic(device)?;
                 Ok(json!({}))
             }
+            Command::Step => {
+                let stepped = self.step_event();
+                Ok(json!({ "stepped": stepped, "events": self.event_count() }))
+            }
+            Command::Back => {
+                let rewound = self.rewind();
+                Ok(json!({ "rewound": rewound, "events": self.event_count() }))
+            }
+            Command::Record { on } => {
+                self.set_recording(on);
+                Ok(json!({}))
+            }
+            Command::EventLog => {
+                Ok(json!({ "rows": self.event_rows(), "events": self.event_count() }))
+            }
+            Command::EventDetail { index } => match self.event_detail(index) {
+                Some(event) => Ok(json!({ "event": event })),
+                None => Err(format!("no event {index}")),
+            },
             Command::Snapshot { device } => {
                 let snapshot = self.snapshot(device)?;
                 Ok(json!({ "snapshot": snapshot }))
