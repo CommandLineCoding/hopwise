@@ -277,6 +277,18 @@ export class Workspace {
   /** The engine changed a device's address, for example from `ip addr add`. */
   private async pullConfig(device: number) {
     const snapshot = await sim.refresh(device);
+    if (snapshot?.kind === 'router') {
+      // A command typed at the router's prompt: the lab follows, so Save, Share and the Config tab agree.
+      const settings: RouterSettings = {
+        interfaces: Object.fromEntries(snapshot.interfaces.map((i) => [i.port, { ip: i.ip, mask: i.mask, up: i.admin_up }])),
+        routes: snapshot.static_routes.map((r) => ({ network: r.network, mask: r.mask, nextHop: r.next_hop })),
+        rip: { enabled: snapshot.rip.enabled, networks: [...snapshot.rip.networks] },
+      };
+      this.lab.setRouter(device, settings);
+      if (this.lab.device(device)?.name !== snapshot.name) this.lab.rename(device, snapshot.name);
+      this.lab.unsaved = true;
+      return;
+    }
     if (snapshot?.kind !== 'pc') return;
     const { ip, mask, gateway, dns } = snapshot.config;
     this.lab.setConfig(device, { ip, mask, gateway, dns });

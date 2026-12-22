@@ -6,9 +6,15 @@
   import { settings } from '../lib/settings.svelte';
   import { sim } from '../lib/sim.svelte';
 
-  let { id }: { id: number } = $props();
+  let { id, cli = false }: { id: number; cli?: boolean } = $props();
 
-  const COMMANDS = ['arp', 'clear', 'help', 'hostname', 'ip', 'ping'];
+  const COMMANDS = $derived(
+    cli
+      ? ['clear', 'configure', 'disable', 'enable', 'end', 'exit', 'hostname', 'interface', 'ip', 'network', 'no', 'ping', 'router', 'show', 'shutdown', 'version']
+      : ['arp', 'clear', 'help', 'hostname', 'ip', 'ping'],
+  );
+  /** A prompt ends in $, # or > followed by a space. Until one arrives a command is still running. */
+  const PROMPT = /[$#>] $/;
 
   let host: HTMLDivElement;
   let term: Terminal | undefined;
@@ -48,12 +54,19 @@
 
     let line = '';
     let busy = false;
+    /** After ? shows help, the line that was being typed is put back, as on a real router. */
+    let restore: string | null = null;
     const history: string[] = [];
     let cursor = -1;
 
     const output = (text: string) => {
       terminal.write(text);
-      busy = !text.endsWith('$ ');
+      busy = !PROMPT.test(text);
+      if (!busy && restore !== null) {
+        line = restore;
+        terminal.write(restore);
+        restore = null;
+      }
     };
 
     let unwatch = () => {};
@@ -62,7 +75,7 @@
       if (!alive) return;
       const existing = sim.terminalText(id);
       terminal.write(existing);
-      busy = !existing.endsWith('$ ');
+      busy = !PROMPT.test(existing);
       // Listen only now, so the prompt that openTerminal added is not written twice.
       unwatch = sim.watchTerminal(id, output);
     });
@@ -100,6 +113,16 @@
           continue;
         }
         if (busy) continue;
+        if (ch === '?' && cli) {
+          terminal.write('?\r\n');
+          restore = line;
+          busy = true;
+          void sim.terminalInput(id, line + '?').catch(() => {
+            busy = false;
+          });
+          line = '';
+          continue;
+        }
         if (ch === '\r') submit();
         else if (ch === '\x7f' || ch === '\b') {
           if (line.length > 0) {
@@ -153,7 +176,11 @@
 </script>
 
 <div class="terminal" bind:this={host} aria-label="Terminal"></div>
-<p class="help">Linux-style commands: ip, ping, arp. Type help for the list.</p>
+{#if cli}
+  <p class="help">Commands in the style of Cisco IOS. Press ? for the commands you can type, and Tab to finish a word.</p>
+{:else}
+  <p class="help">Linux-style commands: ip, ping, arp. Type help for the list.</p>
+{/if}
 
 <style>
   .terminal {
