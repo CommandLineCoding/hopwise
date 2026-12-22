@@ -19,8 +19,9 @@
 
   function activity(row: { last_in_us: number | null; last_out_us: number | null }): string {
     const recent = (t: number | null) => t !== null && now >= t && now - t <= SECOND;
-    if (recent(row.last_in_us)) return 'Receiving';
-    if (recent(row.last_out_us)) return 'Sending';
+    // The label is about the device on the port: it sends when the hub takes a frame in, and receives when the hub repeats one out.
+    if (recent(row.last_in_us)) return 'Sending';
+    if (recent(row.last_out_us)) return 'Receiving';
     return 'Idle';
   }
 
@@ -61,7 +62,7 @@
   {:else}
     <p class="empty">No collisions in the last 10 seconds.</p>
   {/if}
-  <p class="help">Two devices on a hub share one wire. If both send at once, the frames collide and one has to be sent again. Swap the hub for a switch and send the same pings to see the collisions stop.</p>
+  <p class="help">Two devices on a hub share one wire. If both send at once, the frames collide and the later one is lost. ARP asks again after a second, but a lost ping is simply lost. Swap the hub for a switch and send the same pings to see the collisions stop.</p>
 {:else}
   <p class="empty">{device ? 'Loading.' : ''}</p>
 {/if}
