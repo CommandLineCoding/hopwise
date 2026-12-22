@@ -175,11 +175,19 @@ export const prebuilt: LibraryLab[] = [
     id: 'two-routers-with-rip',
     title: 'Two routers with RIP',
     unit: 3,
+    file: 'two-routers-with-rip.clc',
     devices: 8,
     preview: ['pc', 'router', 'router', 'pc'],
-    covers: 'Two LANs joined by two routers. Each router learns the remote LAN from RIP instead of a static route.',
-    tasks: ['Address every router interface.', 'Enable RIP on both routers.', 'Ping the server from PC0.'],
-    ...unavailable('Needs routers'),
+    covers:
+      'Two LANs joined by two routers, with the PCs and the server already addressed. The routers have no addresses and no routes. Give each router its addresses, turn on RIP, and each one learns the far LAN from the other instead of from a static route.',
+    tasks: [
+      'Address the routers. R1 gets 192.168.1.1/24 on g0/0 and 10.0.0.1/30 on g0/1. R2 gets 10.0.0.2/30 on g0/0 and 192.168.3.1/24 on g0/1.',
+      'Ping 192.168.3.2 from PC0. It fails, because neither router knows the far network.',
+      'Turn RIP on for both routers. Give R1 the networks 192.168.1.0 and 10.0.0.0, and R2 the networks 10.0.0.0 and 192.168.3.0.',
+      'Open the Tables tab of R1. A route marked R to 192.168.3.0/24 appears at once, with a cost of 1 hop. Ping the server again.',
+      'Switch to Simulation mode and step through the first events after RIP starts: a request, then responses. Press Next again later to reach the regular update, 30 seconds on.',
+      'Delete the cable between the routers and watch the R route disappear from R1 at once.',
+    ],
     source: 'prebuilt',
   },
   {

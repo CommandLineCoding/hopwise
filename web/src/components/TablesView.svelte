@@ -122,7 +122,7 @@
         {/each}
       </tbody>
     </table>
-    <p class="help">C is directly connected. S is a static route.</p>
+    <p class="help">C is directly connected. S is a static route. R was learned from RIP, and its cost is the number of hops.</p>
   {/if}
 
   <h3>ARP table</h3>

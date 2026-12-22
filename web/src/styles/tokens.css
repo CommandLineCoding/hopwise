@@ -17,6 +17,7 @@
   --bad: #e03131;
   --pdu-arp: #ffd43b;
   --pdu-icmp: #4dabf7;
+  --pdu-udp: #9775fa;
   --term-bg: #f7f7f4;
   --scrim: rgb(30 30 30 / 0.32);
   --shadow-float: 0 1px 6px rgb(0 0 0 / 0.07);
@@ -58,6 +59,7 @@
     --bad: #e07a70;
     --pdu-arp: #d9b44a;
     --pdu-icmp: #6ea4d8;
+    --pdu-udp: #9b86d6;
     --term-bg: #101010;
     --scrim: rgb(0 0 0 / 0.55);
     --shadow-float: 0 1px 6px rgb(0 0 0 / 0.4);
@@ -83,6 +85,7 @@
   --bad: #e07a70;
   --pdu-arp: #d9b44a;
   --pdu-icmp: #6ea4d8;
+  --pdu-udp: #9b86d6;
   --term-bg: #101010;
   --scrim: rgb(0 0 0 / 0.55);
   --shadow-float: 0 1px 6px rgb(0 0 0 / 0.4);

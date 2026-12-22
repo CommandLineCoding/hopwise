@@ -106,7 +106,7 @@ describe('routers in the lab store', () => {
     const lab = new LabStore();
     const r = lab.addDevice('router', 0, 0);
     const before = lab.structureKey();
-    lab.setRouter(r.id, { interfaces: { 'g0/0': { ip: '10.0.0.1', mask: '255.255.255.0', up: true }, 'g0/1': { ip: '', mask: '', up: true } }, routes: [] });
+    lab.setRouter(r.id, { interfaces: { 'g0/0': { ip: '10.0.0.1', mask: '255.255.255.0', up: true }, 'g0/1': { ip: '', mask: '', up: true } }, routes: [], rip: { enabled: false, networks: [] } });
     expect(lab.structureKey()).not.toBe(before);
   });
 });

@@ -27,6 +27,10 @@
   let problem = $state('');
   let routeProblem = $state('');
   let loaded = $state('');
+  let ripOn = $state(false);
+  let ripNets = $state<string[]>([]);
+  let newNet = $state('');
+  let ripProblem = $state('');
 
   /** The lab's copy, as text, so the form reloads after Undo or a new device is opened. */
   const labKey = $derived(JSON.stringify([id, device?.name, device?.router]));
@@ -37,6 +41,8 @@
     name = device.name;
     rows = Object.entries(device.router.interfaces).map(([port, i]) => ({ port, address: formatAddress(i.ip, i.mask), up: i.up }));
     routes = device.router.routes.map((r) => ({ network: formatAddress(r.network, r.mask), nextHop: r.nextHop }));
+    ripOn = device.router.rip.enabled;
+    ripNets = [...device.router.rip.networks];
     problem = '';
     routeProblem = '';
   });
@@ -73,9 +79,20 @@
     newHop = '';
   }
 
+  function addNet() {
+    ripProblem = '';
+    const text = newNet.trim();
+    if (!isIpv4(text)) {
+      ripProblem = 'Write the network as four numbers, such as 192.168.1.0.';
+      return;
+    }
+    if (!ripNets.includes(text)) ripNets.push(text);
+    newNet = '';
+  }
+
   async function apply() {
     problem = '';
-    const settings: RouterSettings = { interfaces: {}, routes: [] };
+    const settings: RouterSettings = { interfaces: {}, routes: [], rip: { enabled: ripOn, networks: [...ripNets] } };
     for (const row of rows) {
       const parsed = parseAddress(row.address);
       if (typeof parsed === 'string') {
@@ -149,9 +166,21 @@
   <p class="hint">A route only goes into the routing table when its next hop is on a network the router is connected to. Check the Tables tab.</p>
 
   <div class="proto">
-    <div><h3>RIP</h3><p class="hint">Not in this version yet.</p></div>
-    <button type="button" class="toggle" role="switch" aria-checked="false" aria-label="RIP" disabled></button>
+    <h3>RIP</h3>
+    <button type="button" class="toggle" role="switch" aria-checked={ripOn} aria-label="RIP" onclick={() => (ripOn = !ripOn)} disabled={ws.lab.readOnly}></button>
   </div>
+  {#if ripOn}
+    <p class="label ripnets">Networks</p>
+    <div class="chips">
+      {#each ripNets as net, i (net)}
+        <span class="chip mono">{net}<button type="button" class="x" aria-label="Remove {net}" onclick={() => ripNets.splice(i, 1)} disabled={ws.lab.readOnly}>x</button></span>
+      {/each}
+      <input class="field slim" bind:value={newNet} placeholder="192.168.1.0" aria-label="New RIP network" spellcheck="false" onkeydown={(e) => { if (e.key === 'Enter') { e.preventDefault(); addNet(); } }} disabled={ws.lab.readOnly} />
+      <button type="button" class="btn" onclick={addNet} disabled={ws.lab.readOnly}>Add</button>
+    </div>
+    <p class="hint">A network statement turns RIP on for every interface whose address is in that class A, B or C network. Hopwise runs RIP version 2 without automatic summarising.</p>
+    {#if ripProblem}<p class="problem" role="alert">{ripProblem}</p>{/if}
+  {/if}
   <div class="proto">
     <div><h3>OSPF</h3><p class="hint">Not in this version yet.</p></div>
     <button type="button" class="toggle" role="switch" aria-checked="false" aria-label="OSPF" disabled></button>
@@ -213,6 +242,40 @@
   }
   .proto h3 {
     margin: 8px 0 0;
+  }
+  .ripnets {
+    margin: 4px 0 4px;
+  }
+  .chips {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+  }
+  .chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    height: 28px;
+    padding: 0 6px 0 12px;
+    border: 1px solid var(--border);
+    border-radius: 14px;
+    background: var(--surface-2);
+    font-size: 12px;
+  }
+  .x {
+    width: 18px;
+    height: 18px;
+    padding: 0;
+    border: 0;
+    border-radius: 50%;
+    background: transparent;
+    font-size: 13px;
+    line-height: 1;
+    color: var(--text-2);
+  }
+  .x:hover {
+    background: var(--surface-3);
   }
   .proto .toggle:disabled {
     opacity: 0.5;
