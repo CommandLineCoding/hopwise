@@ -1,0 +1,8 @@
+<svg preserveAspectRatio="none" overflow="visible" style="display: block;" width="64" height="56" viewBox="0 0 64 56" fill="none" xmlns="http://www.w3.org/2000/svg">
+<g id="glyph">
+<path id="Vector" d="M6 26L16 17H58L48 26H6Z" fill="#A5D8FF"/>
+<path id="Vector_2" d="M6 26H48V40H6V26Z" fill="#74C0FC"/>
+<path id="Vector_3" d="M48 26L58 17V31L48 40V26Z" fill="#4DABF7"/>
+<path id="Vector_4" d="M48 40L58 31V17H16L6 26V40H48ZM6 26H48M58 17L48 26M48 26V40M16 21.5H30M26.3 19L30 21.5L26.3 24M46 21.5H32M35.7 24L32 21.5L35.7 19" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" stroke="#1E1E1E"/>
+</g>
+</svg>
