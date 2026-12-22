@@ -10,6 +10,6 @@ crate-type = ["cdylib", "rlib"]
 
 [dependencies]
 hopwise-engine = { path = "../engine" }
-# The wasm-bindgen CLI must be the same version as this crate. The Nix dev
-# shell and the CI workflow both install 0.2.120.
+# The wasm-bindgen CLI must be the same version as this crate. CI installs
+# 0.2.120, and the README gives the command for it.
 wasm-bindgen = "=0.2.120"
