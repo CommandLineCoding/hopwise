@@ -9,20 +9,34 @@
   import { ui } from './lib/ui.svelte';
   import Dialogs from './components/Dialogs.svelte';
   import Notice from './components/Notice.svelte';
+  import Loading from './components/Loading.svelte';
   import Start from './components/Start.svelte';
   import Workspace from './components/Workspace.svelte';
+  import Changes from './pages/Changes.svelte';
+  import Contribute from './pages/Contribute.svelte';
+  import Guide from './pages/Guide.svelte';
+  import LabDetails from './pages/LabDetails.svelte';
+  import Landing from './pages/Landing.svelte';
+  import Library from './pages/Library.svelte';
+  import Privacy from './pages/Privacy.svelte';
+  import Project from './pages/Project.svelte';
+  import { router } from './lib/router.svelte';
 
   const MIN_WIDTH = 900;
   let width = $state(window.innerWidth);
   let dismissedSmall = $state(false);
+  /** Set when the engine has taken more than a moment to start. */
+  let slow = $state(false);
+  const route = $derived(router.route);
 
   onMount(() => {
     settings.applyTheme();
     void sim.start();
 
-    if (location.pathname !== '/' && location.pathname !== '/index.html') {
-      ui.view = 'notfound';
-      return;
+    const loadingTimer = setTimeout(() => (slow = true), 600);
+    if (router.route.name !== 'app') {
+      registerOffline();
+      return () => clearTimeout(loadingTimer);
     }
     if (isShareFragment(location.hash)) {
       void decodeFragment(location.hash).then((result) => {
@@ -34,6 +48,11 @@
       if (saved) ui.open({ kind: 'restore', lab: saved.lab, savedAt: saved.savedAt });
     }
 
+    registerOffline();
+    return () => clearTimeout(loadingTimer);
+  });
+
+  function registerOffline() {
     if (import.meta.env.PROD && 'serviceWorker' in navigator) {
       const first = !navigator.serviceWorker.controller;
       navigator.serviceWorker
@@ -51,7 +70,7 @@
         })
         .catch(() => undefined);
     }
-  });
+  }
 
   let dragDepth = 0;
   function dragIsFile(event: DragEvent) {
@@ -93,7 +112,32 @@
   ondrop={(e) => void onDrop(e)}
 />
 
-{#if sim.status === 'failed'}
+{#if route.name === 'landing'}
+  <Landing />
+  <Dialogs />
+{:else if route.name === 'project'}
+  <Project />
+{:else if route.name === 'changes'}
+  <Changes />
+{:else if route.name === 'privacy'}
+  <Privacy />
+{:else if route.name === 'contribute'}
+  <Contribute />
+{:else if route.name === 'guide'}
+  <Guide chapter={route.chapter} />
+{:else if route.name === 'library'}
+  <Library tab={route.tab} share={route.share ?? false} />
+  <Dialogs />
+{:else if route.name === 'lab'}
+  <LabDetails id={route.id} />
+{:else if route.name === 'notfound'}
+  <Notice title="Page not found">
+    <p>There is nothing at this address. Hopwise lives at the front page.</p>
+    {#snippet actions()}
+      <a class="btn primary link" href="/">Go to Hopwise</a>
+    {/snippet}
+  </Notice>
+{:else if sim.status === 'failed'}
   <Notice title="Hopwise cannot run here">
     <p>Hopwise needs WebAssembly and Web Workers, and this browser did not start them.</p>
     <p>Try a current version of Firefox, Chrome, Edge or Safari, and check that no extension is blocking scripts on this site.</p>
@@ -102,13 +146,8 @@
       <button class="btn primary" onclick={() => location.reload()}>Reload the page</button>
     {/snippet}
   </Notice>
-{:else if ui.view === 'notfound'}
-  <Notice title="Page not found">
-    <p>There is nothing at this address. Hopwise lives at the front page.</p>
-    {#snippet actions()}
-      <a class="btn primary link" href="/">Go to Hopwise</a>
-    {/snippet}
-  </Notice>
+{:else if sim.status === 'loading' && slow}
+  <Loading />
 {:else if ui.view === 'workspace' && width < MIN_WIDTH && !dismissedSmall}
   <Notice title="This screen is a little small">
     <p>The workspace needs a window at least {MIN_WIDTH} pixels wide to fit the canvas and its panels. Yours is {width}.</p>

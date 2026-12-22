@@ -4,6 +4,7 @@
   import { examples, loadExample, type Example } from '../lib/examples';
   import { describeTime, openRecent, recentLabs } from '../lib/storage';
   import { settings } from '../lib/settings.svelte';
+  import { link } from '../lib/router.svelte';
   import { ui } from '../lib/ui.svelte';
   import DeviceGlyph from './DeviceGlyph.svelte';
 
@@ -33,7 +34,14 @@
 </script>
 
 <div class="page">
-  <header class="app island"><strong>Hopwise</strong></header>
+  <header class="top">
+    <a class="app island" href="/about" {@attach link}><strong>Hopwise</strong></a>
+    <nav class="links" aria-label="Site">
+      <a href="/guide" {@attach link}>Guide</a>
+      <a href="/library" {@attach link}>Lab library</a>
+      <a href="/about/project" {@attach link}>About</a>
+    </nav>
+  </header>
 
   <main class="card island">
     <div class="head">
@@ -119,12 +127,33 @@
     padding: 16px 16px 48px;
     background: var(--canvas);
   }
+  .top {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+  }
   .app {
     display: inline-flex;
     align-items: center;
     height: 40px;
     padding: 0 16px;
+    color: var(--text);
     font-size: 14px;
+    text-decoration: none;
+  }
+  .links {
+    display: flex;
+    gap: 22px;
+    padding-right: 8px;
+  }
+  .links a {
+    color: var(--text-2);
+    font-size: 14px;
+    text-decoration: none;
+  }
+  .links a:hover {
+    color: var(--text);
   }
   .card {
     width: min(1008px, 100%);

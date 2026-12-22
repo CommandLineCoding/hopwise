@@ -3,6 +3,7 @@
   import { afterDiscardCheck, chooseAndOpenFile, goToStart, startNewLab } from '../lib/actions';
   import { ws } from '../lib/app';
   import { settings } from '../lib/settings.svelte';
+  import { router } from '../lib/router.svelte';
   import { sim } from '../lib/sim.svelte';
   import { ui } from '../lib/ui.svelte';
   import type { Tool } from '../lib/workspace.svelte';
@@ -127,6 +128,9 @@
         <li role="none"><button role="menuitem" onclick={() => ui.open({ kind: 'shortcuts' })}><span>Keyboard shortcuts</span><span class="hint">?</span></button></li>
         <li class="rule" role="separator"></li>
         <li role="none"><button role="menuitem" onclick={() => { ui.menuOpen = false; goToStart(); }}>Labs</button></li>
+        <li role="none"><button role="menuitem" onclick={() => router.go('/library')}>Lab library</button></li>
+        <li role="none"><button role="menuitem" onclick={() => router.go('/guide')}>Guide</button></li>
+        <li role="none"><button role="menuitem" onclick={() => router.go('/about/project')}>About Hopwise</button></li>
       </ul>
     {/if}
   </div>
