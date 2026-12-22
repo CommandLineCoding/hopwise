@@ -41,6 +41,7 @@ pub fn default_mask(ip: Ipv4Addr) -> Ipv4Addr {
     }
 }
 
+#[derive(Clone)]
 struct ArpEntry {
     mac: Mac,
     at: Time,
@@ -53,12 +54,14 @@ enum Origin {
 }
 
 /// A packet that is waiting for the ARP reply of its next hop.
+#[derive(Clone)]
 struct Waiting {
     next_hop: Ipv4Addr,
     packet: Ipv4Packet,
     origin: Option<Origin>,
 }
 
+#[derive(Clone)]
 struct PingJob {
     id: u16,
     target: Ipv4Addr,
@@ -83,6 +86,7 @@ pub struct RouteRow {
     pub port: String,
 }
 
+#[derive(Clone)]
 pub struct Pc {
     pub name: String,
     mac: Mac,
@@ -168,8 +172,23 @@ impl Pc {
     // Receiving
 
     pub fn receive(&mut self, ctx: &mut Ctx, _port: usize, frame: Frame) {
+        ctx.note("Layer 1: the frame came in on eth0.");
         if frame.dst != self.mac && !frame.dst.is_broadcast() {
+            ctx.note(format!(
+                "Layer 2: the destination {} is not the address of this PC ({}), so the frame is dropped.",
+                frame.dst.cisco(),
+                self.mac.cisco()
+            ));
             return;
+        }
+        if frame.dst.is_broadcast() {
+            ctx.note(
+                "Layer 2: the destination is the broadcast address, so the frame is accepted.",
+            );
+        } else {
+            ctx.note(
+                "Layer 2: the destination is the address of this PC, so the frame is accepted.",
+            );
         }
         self.traffic.push(TrafficRow {
             time_us: ctx.now,
@@ -185,9 +204,30 @@ impl Pc {
     }
 
     fn on_arp(&mut self, ctx: &mut Ctx, arp: Arp) {
-        let Some(my_ip) = self.cfg.ip else { return };
-        if arp.target_ip != my_ip {
+        let Some(my_ip) = self.cfg.ip else {
+            ctx.note("ARP: this PC has no address yet, so it ignores the message.");
             return;
+        };
+        if arp.target_ip != my_ip {
+            ctx.note(format!(
+                "ARP: the message is about {}, and this PC is {}, so it is ignored.",
+                arp.target_ip, my_ip
+            ));
+            return;
+        }
+        if arp.op == ArpOp::Request {
+            ctx.note(format!(
+                "ARP: {} asks who has {}. That is this PC, so a reply goes back to {}.",
+                arp.sender_ip,
+                my_ip,
+                arp.sender_mac.cisco()
+            ));
+        } else {
+            ctx.note(format!(
+                "ARP: reply. {} is at {}.",
+                arp.sender_ip,
+                arp.sender_mac.cisco()
+            ));
         }
         self.learn(ctx, arp.sender_ip, arp.sender_mac);
         if arp.op == ArpOp::Request {
@@ -213,6 +253,10 @@ impl Pc {
         };
         self.arp.insert(ip, ArpEntry { mac, at: ctx.now });
         if changed {
+            ctx.note(format!(
+                "ARP: {ip} is stored in the ARP cache with {}.",
+                mac.cisco()
+            ));
             ctx.event(SimEvent::ArpLearned {
                 time_us: ctx.now,
                 device: ctx.device,
@@ -226,6 +270,12 @@ impl Pc {
             .into_iter()
             .partition(|w| w.next_hop == ip);
         self.waiting = rest;
+        if !ready.is_empty() {
+            ctx.note(format!(
+                "Layer 3: {} packet(s) were waiting for {ip}, and they are sent now.",
+                ready.len()
+            ));
+        }
         for w in ready {
             self.transmit(ctx, mac, w.packet);
         }
@@ -233,10 +283,22 @@ impl Pc {
 
     fn on_ipv4(&mut self, ctx: &mut Ctx, packet: Ipv4Packet) {
         if Some(packet.dst) != self.cfg.ip {
+            ctx.note(format!(
+                "Layer 3: the destination {} is not the address of this PC, and a host does not forward packets, so it is dropped.",
+                packet.dst
+            ));
             return; // a host does not forward packets meant for someone else
         }
+        ctx.note(format!(
+            "Layer 3: the destination {} is the address of this PC.",
+            packet.dst
+        ));
         match packet.body {
             IpBody::Icmp(Icmp::EchoRequest { id, seq }) => {
+                ctx.note(format!(
+                    "ICMP: echo request, sequence {seq}. An echo reply goes back to {}.",
+                    packet.src
+                ));
                 let reply = Ipv4Packet {
                     src: packet.dst,
                     dst: packet.src,
@@ -256,6 +318,9 @@ impl Pc {
             if job.id == id {
                 if let Some(sent_at) = job.outstanding.remove(&seq) {
                     let ms = (ctx.now - sent_at) as f64 / 1000.0;
+                    ctx.note(format!(
+                        "ICMP: echo reply, sequence {seq}. It answers the ping, and the round trip took {ms:.1} ms."
+                    ));
                     job.received += 1;
                     job.rtts.push(ms);
                     ctx.terminal(format!(
@@ -311,10 +376,25 @@ impl Pc {
             self.on_ipv4(ctx, packet);
             return Ok(());
         }
+        let via = if next_hop == packet.dst {
+            "the destination is on the same subnet".to_string()
+        } else {
+            format!(
+                "the destination is on another subnet, so the next hop is the gateway {next_hop}"
+            )
+        };
+        ctx.note(format!("Layer 3: to reach {}, {via}.", packet.dst));
         if let Some(mac) = self.cached(next_hop, ctx.now) {
+            ctx.note(format!(
+                "Layer 2: {next_hop} is in the ARP cache at {}, so the packet goes out in a frame to that address.",
+                mac.cisco()
+            ));
             self.transmit(ctx, mac, packet);
             return Ok(());
         }
+        ctx.note(format!(
+            "Layer 2: {next_hop} is not in the ARP cache, so the packet waits and an ARP request goes out first."
+        ));
         self.waiting.push(Waiting {
             next_hop,
             packet,
@@ -330,6 +410,10 @@ impl Pc {
     fn send_arp_request(&mut self, ctx: &mut Ctx, target: Ipv4Addr) {
         let Some(my_ip) = self.cfg.ip else { return };
         *self.resolving.entry(target).or_insert(0) += 1;
+        ctx.note(format!(
+            "ARP: a broadcast request asks who has {target} (request {} of {ARP_REQUESTS}).",
+            self.resolving[&target]
+        ));
         let request = Arp {
             op: ArpOp::Request,
             sender_mac: self.mac,

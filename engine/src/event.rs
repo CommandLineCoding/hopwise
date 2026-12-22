@@ -2,7 +2,7 @@
 
 use serde::Serialize;
 
-use crate::frame::Proto;
+use crate::frame::{FrameInfo, Proto};
 
 /// Microseconds of simulated time.
 pub type Time = u64;
@@ -24,6 +24,7 @@ pub enum SimEvent {
         end_us: Time,
         proto: Proto,
         summary: String,
+        frame: Box<FrameInfo>,
     },
     /// A switch stored a source address in its MAC table.
     MacLearned {
@@ -51,6 +52,14 @@ pub enum SimEvent {
     Notice {
         time_us: Time,
         text: String,
+    },
+    /// An entry was added to the event log. Read it with the `event_log` command.
+    FrameEvent {
+        index: usize,
+    },
+    /// The network went back to an earlier state. The event log now has this many entries.
+    Rewound {
+        events: usize,
     },
 }
 
@@ -98,4 +107,57 @@ pub struct TrafficRow {
     pub port: String,
     pub proto: Proto,
     pub summary: String,
+}
+
+/// A frame that left a device.
+#[derive(Clone, Debug, Serialize)]
+pub struct OutFrame {
+    pub port: String,
+    pub proto: Proto,
+    pub summary: String,
+    pub info: FrameInfo,
+}
+
+/// One thing that happened to a frame: a device made it, or a device received it.
+/// The simulation mode steps through these one at a time.
+#[derive(Clone, Debug, Serialize)]
+pub struct FrameEvent {
+    pub index: usize,
+    pub time_us: Time,
+    /// The device the frame came from. None when the device made the frame itself.
+    pub last_device: Option<DeviceId>,
+    pub at_device: DeviceId,
+    /// The port the frame arrived on, or left by when the device made it.
+    pub port: String,
+    pub link: Option<LinkId>,
+    pub proto: Proto,
+    pub summary: String,
+    pub inbound: Option<FrameInfo>,
+    pub outbound: Vec<OutFrame>,
+    /// What the device did, layer by layer, in plain words.
+    pub steps: Vec<String>,
+}
+
+/// The short form of an event, for the list.
+#[derive(Clone, Debug, Serialize)]
+pub struct EventRow {
+    pub index: usize,
+    pub time_us: Time,
+    pub last_device: Option<DeviceId>,
+    pub at_device: DeviceId,
+    pub proto: Proto,
+    pub summary: String,
+}
+
+impl FrameEvent {
+    pub fn row(&self) -> EventRow {
+        EventRow {
+            index: self.index,
+            time_us: self.time_us,
+            last_device: self.last_device,
+            at_device: self.at_device,
+            proto: self.proto,
+            summary: self.summary.clone(),
+        }
+    }
 }

@@ -21,11 +21,13 @@ const GIGABIT_PORTS: usize = 2;
 /// A frame that has gone through this many switches is dropped.
 const MAX_HOPS: u16 = 16;
 
+#[derive(Clone)]
 struct MacEntry {
     port: usize,
     seen_at: Time,
 }
 
+#[derive(Clone)]
 pub struct Switch {
     pub name: String,
     table: HashMap<Mac, MacEntry>,
@@ -65,6 +67,10 @@ impl Switch {
 
     pub fn receive(&mut self, ctx: &mut Ctx, port: usize, frame: Frame) {
         let now = ctx.now;
+        ctx.note(format!(
+            "Layer 1: the frame came in on {}.",
+            self.port_name(port)
+        ));
         self.traffic.push(TrafficRow {
             time_us: now,
             dir: "in",
@@ -76,6 +82,7 @@ impl Switch {
         self.learn(ctx, frame.src, port);
 
         if frame.hops >= MAX_HOPS {
+            ctx.note("The frame has been through 16 switches already, so the switch drops it. The cabling probably has a loop.");
             ctx.event(SimEvent::Notice {
                 time_us: now,
                 text: format!(
@@ -95,8 +102,17 @@ impl Switch {
         match known {
             Some(out) if out == port => {
                 // The destination sits behind the port the frame came in on, so it already saw it.
+                ctx.note(format!(
+                    "Layer 2: {} is on the port the frame came in on, so the switch drops it. Its destination has already seen it.",
+                    frame.dst.cisco()
+                ));
             }
             Some(out) => {
+                ctx.note(format!(
+                    "Layer 2: {} is in the MAC table on {}, so the frame is sent out of that port only.",
+                    frame.dst.cisco(),
+                    self.port_name(out)
+                ));
                 self.log_out(now, &[out], &frame);
                 ctx.send(out, frame);
             }
@@ -104,6 +120,24 @@ impl Switch {
                 let targets: Vec<usize> = (0..self.up.len())
                     .filter(|p| *p != port && self.up[*p])
                     .collect();
+                let list: Vec<String> = targets.iter().map(|p| self.port_name(*p)).collect();
+                let why = if frame.dst.is_broadcast() {
+                    "the destination is the broadcast address".to_string()
+                } else if frame.dst.is_multicast() {
+                    "the destination is a group address".to_string()
+                } else {
+                    format!("{} is not in the MAC table", frame.dst.cisco())
+                };
+                if list.is_empty() {
+                    ctx.note(format!(
+                        "Layer 2: {why}, so the frame would go out of every other port, but none of them has a working cable."
+                    ));
+                } else {
+                    ctx.note(format!(
+                        "Layer 2: {why}, so the frame is flooded out of every other port: {}.",
+                        list.join(" ")
+                    ));
+                }
                 self.log_out(now, &targets, &frame);
                 for p in targets {
                     ctx.send(p, frame.clone());
@@ -128,6 +162,7 @@ impl Switch {
 
     fn learn(&mut self, ctx: &mut Ctx, src: Mac, port: usize) {
         if src.is_multicast() {
+            ctx.note("Layer 2: the source is a group address, so it is not learned.");
             return;
         }
         let now = ctx.now;
@@ -136,6 +171,28 @@ impl Switch {
             Some(e) if now.saturating_sub(e.seen_at) > AGING => (true, false),
             Some(e) => (false, e.port != port),
         };
+        let here = self.port_name(port);
+        if moved {
+            let old = self
+                .table
+                .get(&src)
+                .map(|e| self.port_name(e.port))
+                .unwrap_or_default();
+            ctx.note(format!(
+                "Layer 2: {} was on {old} and is now on {here}, so the MAC table entry is changed.",
+                src.cisco()
+            ));
+        } else if is_new {
+            ctx.note(format!(
+                "Layer 2: the source {} is not in the MAC table, so it is added with port {here}.",
+                src.cisco()
+            ));
+        } else {
+            ctx.note(format!(
+                "Layer 2: the source {} is already on {here}, so the entry is refreshed.",
+                src.cisco()
+            ));
+        }
         self.table.insert(src, MacEntry { port, seen_at: now });
         if is_new || moved {
             ctx.event(SimEvent::MacLearned {
