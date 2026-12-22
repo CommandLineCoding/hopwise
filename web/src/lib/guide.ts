@@ -295,7 +295,7 @@ export const chapters: Chapter[] = [
           },
           {
             t: 'p',
-            text: 'When no frame is on a cable, the clock jumps to the next timer. The second between two pings costs no waiting, and the ARP retries are not slow. A Simulation mode that pauses time and steps from one event to the next is planned.',
+            text: 'When no frame is on a cable, the clock jumps to the next timer. The second between two pings costs no waiting, and the ARP retries are not slow. Simulation mode, described in section 4.5, stops the clock and steps from one event to the next.',
           },
         ],
       },
@@ -356,9 +356,44 @@ export const chapters: Chapter[] = [
           },
         ],
       },
+      {
+        id: '4.5',
+        num: '4.5',
+        title: 'Simulation mode',
+        blocks: [
+          {
+            t: 'p',
+            text: 'Choose Simulation in the panel at the bottom right, or press Ctrl+M. The clock stops and the control bar appears at the top. Send a ping from a PC terminal or with the envelope tool, then press Next (or the right arrow) to move one event forward. An event is one device receiving one frame, or making one.',
+          },
+          {
+            t: 'p',
+            text: 'The event list on the right shows the time, the device the frame came from, the device it is at, and the protocol. An envelope on the canvas marks the current event. Click a row, or the envelope, to open the PDU window. The Layers tab gives one line for each layer going in and going out, with a short account of what the device did. The Inbound and Outbound tabs list the header fields of the frame.',
+          },
+          {
+            t: 'p',
+            text: 'Previous (the left arrow) goes back one event. Reset goes back to the moment simulation mode began. Play runs the events at the chosen speed and stops by itself when nothing else is waiting. The Show chips hide ARP or ICMP rows from the list. When a ping works, a card says how many events it took and offers Replay and Back to realtime.',
+          },
+          {
+            t: 'p',
+            text: 'The terminal text of a PC is not taken back when you go back an event. The tables and the ARP cache are.',
+          },
+        ],
+      },
+      {
+        id: '4.6',
+        num: '4.6',
+        title: 'Capturing on a cable',
+        blocks: [
+          {
+            t: 'p',
+            text: 'Right-click a cable and choose Capture on this cable. A Capturing badge appears on the cable, and a panel lists every frame that crosses it with its number, time, source, destination, type and a one-line summary. Click a row to see its headers. Stop ends the capture, and Export saves the rows as a CSV file.',
+          },
+        ],
+      },
     ],
     summary: [
       'Time runs slowly while frames are on cables and skips ahead when nothing is moving.',
+      'Simulation mode stops the clock. Next and Previous move one event at a time, and a click on an event opens the layers and headers of its frame.',
       'Yellow dots are ARP frames and blue dots are ICMP frames. Notes show what was learned.',
       'The packet list shows each PDU and its result. The Traffic tab shows every frame a device handled.',
     ],

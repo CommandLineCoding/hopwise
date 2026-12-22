@@ -20,7 +20,7 @@
     },
     {
       title: 'Watch packets move',
-      text: 'Each frame is a dot on its cable. Yellow dots are ARP and blue dots are ICMP. A note appears when a switch learns a MAC address or a PC learns an ARP entry. A mode that pauses time and steps through events is planned.',
+      text: 'Each frame is a dot on its cable. Yellow dots are ARP and blue dots are ICMP. A note appears when a switch learns a MAC address or a PC learns an ARP entry. Simulation mode stops the clock and steps through the events one at a time, with the layers of each frame and a capture on any cable.',
     },
     {
       title: 'Read the tables',

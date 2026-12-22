@@ -1,6 +1,7 @@
 <script lang="ts">
   import { ws, } from '../lib/app';
   import { kindSummary } from '../lib/kinds';
+  import { sim } from '../lib/sim.svelte';
   import type { PanelTab } from '../lib/workspace.svelte';
   import Icon from './Icon.svelte';
   import PcConfig from './PcConfig.svelte';
@@ -40,7 +41,10 @@
     <header>
       <h2>{device.name}</h2>
       <span class="kind">{kindSummary[device.kind]}</span>
-      <button class="close" onclick={() => ws.closePanel()} aria-label="Close panel"><Icon name="close" /></button>
+      {#if sim.mode === 'simulation'}
+      <button class="events btn" onclick={() => ws.closePanel()}>Event list</button>
+    {/if}
+    <button class="close" onclick={() => ws.closePanel()} aria-label="Close panel"><Icon name="close" /></button>
     </header>
 
     <div class="seg tabs" role="tablist" tabindex="-1" onkeydown={onKey}>
@@ -91,6 +95,12 @@
   .kind {
     font-size: 13px;
     color: var(--text-2);
+  }
+  .events {
+    height: 26px;
+    margin-left: auto;
+    align-self: center;
+    font-size: 12.5px;
   }
   .close {
     display: inline-flex;

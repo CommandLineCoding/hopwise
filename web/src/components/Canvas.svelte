@@ -9,6 +9,7 @@
   let host: HTMLDivElement;
   let scene = $state<Scene>();
   let menu = $state<{ id: number; x: number; y: number } | null>(null);
+  let linkMenu = $state<{ id: number; x: number; y: number } | null>(null);
   let editing = $state<{ kind: 'note' | 'device'; id: number; x: number; y: number; value: string; error: string } | null>(null);
   let failed = $state('');
 
@@ -43,8 +44,19 @@
       deviceMoved(id, x, y) {
         ws.lab.moveDevice(id, x, y);
       },
+      linkContext(id, at) {
+        menu = null;
+        ws.selected = null;
+        ws.selectedNote = null;
+        ws.selectedLink = id;
+        linkMenu = { id, x: at.x, y: at.y };
+      },
+      marker() {
+        sim.detailsOpen = true;
+      },
       link(id) {
         menu = null;
+        linkMenu = null;
         if (ws.tool === 'delete') void ws.deleteLink(id);
         else {
           ws.selectedLink = id;
@@ -143,6 +155,11 @@
       cableFrom: ws.cableFrom ? { ...ws.cableFrom } : null,
       pduFrom: ws.pduFrom,
       draggable: ws.tool === 'select' && ws.connection === 'none' && !ws.placing && !ws.lab.readOnly,
+      marker:
+        sim.mode === 'simulation' && sim.detail
+          ? { device: sim.detail.at_device, from: sim.detail.last_device, link: sim.detail.link, proto: sim.detail.proto }
+          : null,
+      captureLinks: [...sim.captureLinks],
     };
     void s.draw(model);
   });
@@ -258,9 +275,23 @@
 
   function closeMenu() {
     menu = null;
+    linkMenu = null;
   }
 
   const menuDevice = $derived(menu ? ws.lab.device(menu.id) : undefined);
+  function toggleCapture() {
+    if (!linkMenu) return;
+    if (sim.captureLinks.includes(linkMenu.id)) sim.stopCapture(linkMenu.id);
+    else sim.startCapture(linkMenu.id);
+    closeMenu();
+  }
+
+  function deleteMenuLink() {
+    if (linkMenu) void ws.deleteLink(linkMenu.id);
+    closeMenu();
+  }
+
+  const capturing = $derived(linkMenu ? sim.captureLinks.includes(linkMenu.id) : false);
   const portPrompt = $derived(ws.portPrompt);
   const promptDevice = $derived(portPrompt ? ws.lab.device(portPrompt.device) : undefined);
 </script>
@@ -307,6 +338,16 @@
     <li role="none"><button role="menuitem" onclick={() => { ws.renaming = menuDevice.id; closeMenu(); }}>Rename</button></li>
     <li class="rule" role="separator"></li>
     <li role="none"><button role="menuitem" class="danger" onclick={() => { void ws.deleteDevice(menuDevice.id); closeMenu(); }}><span>Delete</span><span class="hint">Del</span></button></li>
+  </ul>
+{/if}
+
+{#if linkMenu}
+  <ul class="menu island" style:left="{linkMenu.x}px" style:top="{linkMenu.y}px" role="menu">
+    <li role="none">
+      <button role="menuitem" onclick={toggleCapture}>{capturing ? 'Stop capture' : 'Capture on this cable'}</button>
+    </li>
+    <li class="rule" role="separator"></li>
+    <li role="none"><button role="menuitem" class="danger" onclick={deleteMenuLink}><span>Delete cable</span></button></li>
   </ul>
 {/if}
 
