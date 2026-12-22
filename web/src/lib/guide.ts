@@ -207,7 +207,7 @@ export const chapters: Chapter[] = [
         blocks: [
           {
             t: 'p',
-            text: 'Clicking a device opens its panel on the right. A PC has four tabs: Config, Terminal, Tables and Traffic. A switch has Config, Tables and Traffic. A hub has Info and Traffic. A router has Config, CLI, Tables and Traffic, and its CLI tab is not in this version yet. The Config tab of a switch holds its name. A switch has no address to set. It learns where devices are from the frames it sees. Close the panel with the cross at its top right.',
+            text: 'Clicking a device opens its panel on the right. A PC has four tabs: Config, Terminal, Tables and Traffic. A switch has Config, Tables and Traffic. A hub has Info and Traffic. A router has Config, CLI, Tables and Traffic. The Config tab of a switch holds its name. A switch has no address to set. It learns where devices are from the frames it sees. Close the panel with the cross at its top right.',
           },
         ],
       },
@@ -318,12 +318,48 @@ export const chapters: Chapter[] = [
           },
         ],
       },
+      {
+        id: '3.6',
+        num: '3.6',
+        title: 'The router command line',
+        blocks: [
+          {
+            t: 'p',
+            text: 'The CLI tab of a router is a command line in the style of Cisco IOS. It starts in user mode, with the prompt `R1>`. Type `enable` to reach privileged mode, `R1#`, and `configure terminal` to change settings, `R1(config)#`. From there, `interface g0/0` opens an interface, `R1(config-if)#`, and `router rip` opens the RIP settings, `R1(config-router)#`. `exit` goes back one level and `end` goes back to privileged mode.',
+          },
+          {
+            t: 'p',
+            text: 'Any word can be shortened to a prefix that is not shared with another command, so `conf t`, `int g0/0` and `sh ip ro` all work. Press ? at any point to list the words that can come next, and Tab to finish a command word. A line that Hopwise cannot read prints `% Invalid input detected.`, and one that stops too soon prints `% Incomplete command.`',
+          },
+          {
+            t: 'table',
+            head: ['Command', 'What it does'],
+            rows: [
+              ['hostname NAME', 'Renames the router.'],
+              ['ip address ADDRESS MASK', 'Gives an interface its address. `no ip address` removes it.'],
+              ['shutdown, no shutdown', 'Switches an interface off or on.'],
+              ['ip route NETWORK MASK NEXT-HOP', 'Adds a static route. `no ip route` removes it.'],
+              ['router rip, network NETWORK', 'Turns RIP on and names a classful network it covers.'],
+              ['show ip route', 'Lists the routing table.'],
+              ['show ip interface brief', 'Lists the interfaces with their addresses and status.'],
+              ['show running-config', 'Prints the settings as commands.'],
+              ['show arp', 'Lists the ARP table.'],
+              ['ping ADDRESS', 'Sends five echo requests. A mark follows each: ! for a reply, . for none, U for unreachable.'],
+              ['do COMMAND', 'Runs a privileged command from inside configuration.'],
+            ],
+          },
+          {
+            t: 'p',
+            text: 'What you type here and what the Config tab shows are the same settings. A route added at the prompt appears in the Config tab, and an address set in the Config tab shows in `show running-config`. Both are saved with the lab. The switch and the other devices have no command line yet.',
+          },
+        ],
+      },
     ],
     summary: [
       'A PC has Config, Terminal, Tables and Traffic tabs. A switch has Config, Tables and Traffic.',
       'The PC terminal accepts ip, arp, ping, hostname, clear and help.',
       'The ARP cache and the MAC address table fill as traffic moves, and old entries expire.',
-      'A router has an address on each port, a routing table, static routes you add yourself, and RIP.',
+      'A router has an address on each port, a routing table, static routes you add yourself, RIP, and a command line in the style of Cisco IOS.',
     ],
   },
   {

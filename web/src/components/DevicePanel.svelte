@@ -60,7 +60,7 @@
         {:else if ws.panelTab === 'info'}
           <HubInfo id={device.id} />
         {:else if ws.panelTab === 'cli'}
-          <p class="soon">The command line for routers is not in this version yet. Use the Config tab to set addresses and static routes.</p>
+          <TerminalView id={device.id} cli />
         {:else if ws.panelTab === 'services'}
           <ServicesView />
         {:else if ws.panelTab === 'terminal' && isHost(device.kind)}
@@ -99,10 +99,6 @@
     font-weight: 700;
   }
   .kind {
-    font-size: 13px;
-    color: var(--text-2);
-  }
-  .soon {
     font-size: 13px;
     color: var(--text-2);
   }
