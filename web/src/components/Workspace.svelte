@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { onMount } from 'svelte';
+  import { onMount, untrack } from 'svelte';
   import { afterDiscardCheck, chooseAndOpenFile, goToStart, startNewLab } from '../lib/actions';
   import { ws } from '../lib/app';
   import { settings } from '../lib/settings.svelte';
@@ -8,6 +8,10 @@
   import { ui } from '../lib/ui.svelte';
   import type { Tool } from '../lib/workspace.svelte';
   import Canvas from './Canvas.svelte';
+  import CapturePanel from './CapturePanel.svelte';
+  import EventPanel from './EventPanel.svelte';
+  import PduDetails from './PduDetails.svelte';
+  import SimBar from './SimBar.svelte';
   import DevicePanel from './DevicePanel.svelte';
   import DevicePicker from './DevicePicker.svelte';
   import Dialogs from './Dialogs.svelte';
@@ -47,7 +51,8 @@
 
   $effect(() => {
     const notice = sim.notice;
-    if (notice) ws.toast(notice.text, 'error');
+    // Adding a toast reads the list of toasts, which this effect must not depend on.
+    if (notice) untrack(() => ws.toast(notice.text, notice.kind));
   });
 
   function typing(target: EventTarget | null): boolean {
@@ -59,7 +64,19 @@
     if (ui.dialog || typing(event.target)) return;
     const mod = event.ctrlKey || event.metaKey;
     const key = event.key.toLowerCase();
-    if (mod && key === 'z') {
+    if (mod && key === 'm') {
+      event.preventDefault();
+      void sim.setMode(sim.mode === 'simulation' ? 'realtime' : 'simulation');
+    } else if (sim.mode === 'simulation' && !mod && key === ' ') {
+      event.preventDefault();
+      sim.togglePlay();
+    } else if (sim.mode === 'simulation' && !mod && key === 'arrowright') {
+      event.preventDefault();
+      void sim.next();
+    } else if (sim.mode === 'simulation' && !mod && key === 'arrowleft') {
+      event.preventDefault();
+      void sim.back();
+    } else if (mod && key === 'z') {
       event.preventDefault();
       void (event.shiftKey ? ws.redo() : ws.undo());
     } else if (mod && key === 'y') {
@@ -100,6 +117,9 @@
 
   const status = $derived(ws.lab.readOnly ? 'Read only' : ws.lab.unsaved ? 'Not saved' : 'Saved');
   const diagnosis = $derived(ws.diagnosis);
+  const detail = $derived(sim.detail);
+  const finished = $derived(sim.finished);
+  const nameOf = (id: number | null) => (id === null ? 'none' : (ws.lab.device(id)?.name ?? `device ${id}`));
   const empty = $derived(ws.lab.devices.length === 0 && ws.lab.notes.length === 0);
 
   function openPanelConfig(device: number) {
@@ -139,6 +159,10 @@
     <button class="on" aria-pressed="true">Logical</button>
     <button aria-pressed="false" disabled title="The floor plan view is not in this version yet">Physical</button>
   </div>
+
+  {#if sim.mode === 'simulation'}
+    <div class="simbar"><SimBar /></div>
+  {/if}
 
   <div class="save island">
     <button class="plain" onclick={() => ui.open({ kind: 'save' })}>Save</button>
@@ -200,6 +224,42 @@
           <button class="btn primary" onclick={() => openPanelConfig(diagnosis.openConfigFor as number)}>Open {ws.lab.device(diagnosis.openConfigFor)?.name} config</button>
         {/if}
         <button class="btn" onclick={() => (ws.diagnosis = null)}>Dismiss</button>
+      </div>
+    </section>
+  {/if}
+
+  {#if sim.mode === 'simulation' && ws.panelDevice === null}
+    <EventPanel />
+  {/if}
+
+  {#if sim.mode === 'simulation' && sim.detailsOpen && detail}
+    <PduDetails
+      title="PDU at {nameOf(detail.at_device)}"
+      subtitle={detail.summary}
+      inbound={detail.inbound}
+      inPort={detail.port}
+      outbound={detail.outbound}
+      steps={detail.steps}
+      onclose={() => (sim.detailsOpen = false)}
+    />
+  {/if}
+
+  {#if sim.captureOpen !== null}
+    <CapturePanel link={sim.captureOpen} />
+  {/if}
+
+  {#if sim.mode === 'simulation' && finished}
+    <section class="finished" role="status">
+      <div class="text">
+        <h2>Ping from {finished.pdu.source} to {finished.pdu.destination} worked</h2>
+        <p>
+          The reply came back after {finished.events} {finished.events === 1 ? 'event' : 'events'}.
+          {#if finished.arpFirst}ARP ran first, because {finished.pdu.source} did not yet know the address of {finished.pdu.destination}.{:else}No ARP was needed, because the address was already in the ARP cache.{/if}
+        </p>
+      </div>
+      <div class="buttons">
+        <button class="btn primary" onclick={() => void sim.replay()}>Replay</button>
+        <button class="btn" onclick={() => void sim.setMode('realtime')}>Back to realtime</button>
       </div>
     </section>
   {/if}
@@ -328,6 +388,52 @@
   }
   .mode button:disabled {
     opacity: 0.6;
+  }
+  .simbar {
+    position: absolute;
+    top: 16px;
+    left: calc(50% + 122px);
+    z-index: 5;
+  }
+  @media (max-width: 1360px) {
+    .simbar {
+      top: 64px;
+      left: 50%;
+      transform: translateX(-50%);
+    }
+  }
+  .finished {
+    position: absolute;
+    left: 16px;
+    top: 72px;
+    z-index: 5;
+    display: flex;
+    gap: 16px;
+    align-items: center;
+    width: 460px;
+    max-width: calc(100% - 32px);
+    padding: 12px 16px;
+    border: 1px solid var(--accent);
+    border-radius: var(--radius-float);
+    background: var(--surface);
+    box-shadow: var(--shadow-menu);
+  }
+  .finished .text {
+    flex: 1;
+  }
+  .finished h2 {
+    font-size: 14px;
+    font-weight: 700;
+  }
+  .finished p {
+    margin: 2px 0 0;
+    font-size: 13px;
+    color: var(--text-2);
+  }
+  .finished .buttons {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
   }
   .save {
     position: absolute;
@@ -491,13 +597,13 @@
   }
   .diagnosis {
     position: absolute;
-    left: 300px;
-    bottom: 248px;
+    left: 16px;
+    top: 72px;
     z-index: 5;
     display: flex;
     gap: 16px;
     align-items: center;
-    width: 600px;
+    width: 460px;
     max-width: calc(100% - 32px);
     padding: 12px 16px;
     border: 1px solid var(--bad);

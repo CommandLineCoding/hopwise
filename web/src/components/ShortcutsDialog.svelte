@@ -15,6 +15,12 @@
     [['Ctrl', '0'], 'Fit to screen'],
     [['Esc'], 'Cancel what you are doing'],
   ];
+  const simulation: [string[], string][] = [
+    [['Space'], 'Play or pause'],
+    [['Right'], 'Next event'],
+    [['Left'], 'Previous event'],
+    [['Ctrl', 'M'], 'Realtime or simulation'],
+  ];
   const terminal: [string[], string][] = [
     [['Tab'], 'Complete a command'],
     [['Up'], 'Previous command'],
@@ -24,7 +30,7 @@
 
 <Dialog title="Keyboard shortcuts" description="Press ? to open this list." onclose={() => ui.close()} width={560}>
   <div class="cols">
-    {#each [['Canvas', canvas], ['Terminal', terminal]] as [title, rows] (title)}
+    {#each [['Canvas', canvas], ['Simulation', simulation], ['Terminal', terminal]] as [title, rows] (title)}
       <section>
         <h3>{title}</h3>
         <dl>

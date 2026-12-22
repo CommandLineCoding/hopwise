@@ -17,6 +17,7 @@
         <tr><td>Protocols</td><td>Ethernet, ARP with retries and a four-minute cache, a learning switch with aging, ICMP echo.</td></tr>
         <tr><td>Command line</td><td>A Linux-style shell on PCs with ip, arp, ping, hostname, clear and help.</td></tr>
         <tr><td>Observing</td><td>Realtime mode with frames moving on the cables, notes for learned addresses, simple PDUs, tables and a traffic list on each device.</td></tr>
+        <tr><td>Simulation mode</td><td>An event list, stepping forward and back, play and pause, the layers and headers of each PDU, and a capture on a cable.</td></tr>
         <tr><td>Sharing</td><td>.clc files, share links, a picture of the canvas, a lab library, and use without a network.</td></tr>
       </tbody>
     </table>
@@ -26,7 +27,6 @@
       <tbody>
         <tr><td>Devices</td><td>Hubs, bridges, routers, access points, home routers, laptops and servers.</td></tr>
         <tr><td>Command lines</td><td>A subset of Cisco IOS on routers and switches.</td></tr>
-        <tr><td>Modes</td><td>Simulation mode with an event list, the layers of each PDU and a capture on a link.</td></tr>
         <tr><td>Protocols</td><td>Static routes, RIP, OSPF in one area, TCP, UDP, DHCP, DNS, HTTP, SMTP and POP3, and Wi-Fi association.</td></tr>
         <tr><td>Views</td><td>A physical view with a floor plan and a wiring closet rack.</td></tr>
       </tbody>

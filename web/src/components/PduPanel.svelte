@@ -1,6 +1,7 @@
 <script lang="ts">
   import { ws } from '../lib/app';
   import { formatClock } from '../lib/format';
+  import { seconds } from '../lib/layers';
   import { sim } from '../lib/sim.svelte';
 
   const label = { successful: 'Successful', failed: 'Failed', in_progress: 'In progress' } as const;
@@ -10,10 +11,10 @@
 <section class="pdu island" aria-label="Packets">
   <div class="top">
     <div class="seg" role="group" aria-label="Mode">
-      <button aria-pressed="true">Realtime</button>
-      <button aria-pressed="false" disabled title="Step-by-step simulation is not in this version yet">Simulation</button>
+      <button aria-pressed={sim.mode === 'realtime'} onclick={() => void sim.setMode('realtime')}>Realtime</button>
+      <button aria-pressed={sim.mode === 'simulation'} onclick={() => void sim.setMode('simulation')} title="Step through events one at a time (Ctrl M)">Simulation</button>
     </div>
-    <span class="time mono" aria-label="Simulated time">Time {formatClock(sim.timeUs)}</span>
+    <span class="time mono" aria-label="Simulated time">{sim.mode === 'simulation' ? `Sim time ${seconds(sim.rel(sim.timeUs))} s` : `Time ${formatClock(sim.timeUs)}`}</span>
   </div>
 
   <div class="table">

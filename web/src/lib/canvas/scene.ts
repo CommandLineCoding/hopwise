@@ -36,6 +36,10 @@ export interface SceneModel {
   pduFrom: number | null;
   /** True when a click on a device should start a drag rather than a cable or a delete. */
   draggable: boolean;
+  /** The event that simulation mode is showing: an envelope near the device it happened at. */
+  marker: { device: number; from: number | null; link: number | null; proto: 'arp' | 'icmp' } | null;
+  /** Cables that have a capture running. */
+  captureLinks: number[];
 }
 
 export interface ScreenPoint {
@@ -49,6 +53,8 @@ export interface SceneHandlers {
   deviceDragStart(id: number): void;
   deviceMoved(id: number, x: number, y: number): void;
   link(id: number, at: ScreenPoint): void;
+  linkContext(id: number, at: ScreenPoint): void;
+  marker(): void;
   note(id: number, action: 'click' | 'edit' | 'dragStart'): void;
   noteMoved(id: number, x: number, y: number): void;
   empty(world: Pt, at: ScreenPoint): void;
@@ -154,6 +160,7 @@ export class Scene {
   private noteLayer = new Container();
   private deviceLayer = new Container();
   private captionLayer = new Container();
+  private markerLayer = new Container();
   private labelLayer = new Container();
   private colors: Colors = readColors();
   private textures = new Map<string, Texture>();
@@ -205,7 +212,7 @@ export class Scene {
 
     // These layers only draw. Left as they are, a Graphics drawn over a device swallows its clicks.
     for (const layer of [this.cables, this.labelLayer, this.dots, this.overlay, this.captionLayer]) layer.eventMode = 'none';
-    this.world.addChild(this.cables, this.noteLayer, this.labelLayer, this.deviceLayer, this.dots, this.overlay, this.captionLayer);
+    this.world.addChild(this.cables, this.noteLayer, this.labelLayer, this.deviceLayer, this.dots, this.overlay, this.markerLayer, this.captionLayer);
     stage.addChild(this.world);
     await this.buildGrid();
     this.app.ticker.add(() => this.frame());
@@ -305,6 +312,7 @@ export class Scene {
     this.syncNotes(model);
     this.drawCables(model);
     this.drawOverlay();
+    this.drawMarker(model);
   }
 
   private syncDevices(model: SceneModel, textures: Map<LabDevice['kind'], Texture>) {
@@ -453,6 +461,63 @@ export class Scene {
         }
       }
     }
+    this.drawCaptureBadges(model);
+  }
+
+  /** A pill on the middle of a cable that has a capture running. */
+  private drawCaptureBadges(model: SceneModel) {
+    for (const id of model.captureLinks) {
+      const link = model.links.find((l) => l.id === id);
+      const path = link ? this.pathFor(link, model) : null;
+      if (!path) continue;
+      const mid = pointAlong(path, 0.5);
+      const text = makeText('Capturing', 12, 600, this.colors.text);
+      text.anchor.set(0, 0.5);
+      text.position.set(mid.x - 28, mid.y);
+      const bg = new Graphics()
+        .roundRect(mid.x - 42, mid.y - 11, 84, 22, 11)
+        .fill(this.colors.surface)
+        .stroke({ width: 1, color: this.colors.border });
+      const dot = new Graphics().circle(mid.x - 31, mid.y, 3.5).fill(this.colors.bad);
+      text.position.set(mid.x - 24, mid.y);
+      this.labelLayer.addChild(bg, dot, text);
+    }
+  }
+
+  /** The envelope for the event that simulation mode is showing. */
+  private drawMarker(model: SceneModel) {
+    this.markerLayer.removeChildren().forEach((c) => c.destroy({ children: true }));
+    const m = model.marker;
+    if (!m) return;
+    const at = model.devices.find((d) => d.id === m.device);
+    if (!at) return;
+    let p: Pt = { x: at.x, y: at.y - ICON_H / 2 - 22 };
+    const link = m.link !== null ? model.links.find((l) => l.id === m.link) : undefined;
+    const path = link ? this.pathFor(link, model) : null;
+    if (link && path && m.from !== null) {
+      const forward = link.a.device === m.from;
+      p = pointAlong(forward ? path : [...path].reverse(), 0.82);
+    }
+    const box = new Container();
+    box.position.set(p.x, p.y);
+    box.eventMode = 'static';
+    box.cursor = 'pointer';
+    box.hitArea = new Rectangle(-18, -14, 36, 40);
+    box.on('pointerdown', (e: FederatedPointerEvent) => {
+      e.stopPropagation();
+      this.handlers.marker();
+    });
+    const color = m.proto === 'arp' ? this.colors.arp : this.colors.icmp;
+    const env = new Graphics()
+      .roundRect(-12, -8, 24, 16, 3)
+      .fill(color)
+      .stroke({ width: 1.25, color: this.colors.text });
+    env.moveTo(-12, -8).lineTo(0, 1).lineTo(12, -8).stroke({ width: 1.25, color: this.colors.text });
+    const label = makeText(m.proto.toUpperCase(), 12, 600, this.colors.text);
+    label.anchor.set(0.5, 0);
+    label.position.set(0, 11);
+    box.addChild(env, label);
+    this.markerLayer.addChild(box);
   }
 
   private drawOverlay() {
@@ -600,18 +665,19 @@ export class Scene {
   }
 
   private onStageDown(e: FederatedPointerEvent) {
-    if (e.button === 2) return;
     const world = this.worldOf({ x: e.global.x, y: e.global.y });
     const model = this.model;
     if (model) {
       for (const link of model.links) {
         const path = this.pathFor(link, model);
         if (path && distanceToPath(path, world) <= 6 / this.zoom + 2) {
-          this.handlers.link(link.id, this.screenOf(e));
+          if (e.button === 2) this.handlers.linkContext(link.id, this.screenOf(e));
+          else this.handlers.link(link.id, this.screenOf(e));
           return;
         }
       }
     }
+    if (e.button === 2) return;
     this.panning = { start: { x: e.global.x, y: e.global.y }, origin: { x: this.world.x, y: this.world.y }, moved: false };
   }
 
