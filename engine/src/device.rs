@@ -9,6 +9,7 @@ use crate::event::{DeviceId, PduStatus, SimEvent, Time, TrafficRow};
 use crate::frame::Frame;
 use crate::hub::Hub;
 use crate::pc::Pc;
+use crate::router::Router;
 use crate::switch::Switch;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -20,6 +21,7 @@ pub enum Kind {
     Switch,
     Bridge,
     Hub,
+    Router,
 }
 
 /// Cable types. `Auto` is resolved when the link is made.
@@ -42,7 +44,7 @@ enum Wiring {
 impl Kind {
     fn wiring(self) -> Wiring {
         match self {
-            Kind::Pc | Kind::Laptop | Kind::Server => Wiring::Host,
+            Kind::Pc | Kind::Laptop | Kind::Server | Kind::Router => Wiring::Host,
             Kind::Switch | Kind::Bridge | Kind::Hub => Wiring::Network,
         }
     }
@@ -160,6 +162,7 @@ pub enum Device {
     Pc(Box<Pc>),
     Switch(Switch),
     Hub(Hub),
+    Router(Box<Router>),
 }
 
 impl Device {
@@ -168,6 +171,7 @@ impl Device {
             Device::Pc(d) => d.kind(),
             Device::Switch(d) => d.kind(),
             Device::Hub(_) => Kind::Hub,
+            Device::Router(_) => Kind::Router,
         }
     }
 
@@ -176,6 +180,7 @@ impl Device {
             Device::Pc(d) => &d.name,
             Device::Switch(d) => &d.name,
             Device::Hub(d) => &d.name,
+            Device::Router(d) => &d.name,
         }
     }
 
@@ -184,6 +189,7 @@ impl Device {
             Device::Pc(d) => d.name = name,
             Device::Switch(d) => d.name = name,
             Device::Hub(d) => d.name = name,
+            Device::Router(d) => d.name = name,
         }
     }
 
@@ -192,6 +198,7 @@ impl Device {
             Device::Pc(_) => vec!["eth0".to_string()],
             Device::Switch(d) => d.port_names(),
             Device::Hub(d) => d.port_names(),
+            Device::Router(d) => d.port_names(),
         }
     }
 
@@ -208,12 +215,15 @@ impl Device {
             Device::Pc(d) => d.receive(ctx, port, frame),
             Device::Switch(d) => d.receive(ctx, port, frame),
             Device::Hub(d) => d.receive(ctx, port, frame),
+            Device::Router(d) => d.receive(ctx, port, frame),
         }
     }
 
     pub fn timer(&mut self, ctx: &mut Ctx, timer: Timer) {
-        if let Device::Pc(d) = self {
-            d.timer(ctx, timer);
+        match self {
+            Device::Pc(d) => d.timer(ctx, timer),
+            Device::Router(d) => d.timer(ctx, timer),
+            _ => {}
         }
     }
 
@@ -222,6 +232,15 @@ impl Device {
             Device::Pc(d) => d.link_changed(up),
             Device::Switch(d) => d.link_changed(ctx, port, up),
             Device::Hub(d) => d.link_changed(port, up),
+            Device::Router(d) => d.link_changed(port, up),
+        }
+    }
+
+    /// False when the port is switched off, which takes its link down like an unplugged cable.
+    pub fn port_enabled(&self, port: usize) -> bool {
+        match self {
+            Device::Router(d) => d.enabled(port),
+            _ => true,
         }
     }
 }
