@@ -325,17 +325,24 @@ export class Workspace {
   // Undo and redo
 
   async undo() {
-    if (this.lab.undo()) await this.afterHistory();
+    await this.stepHistory(() => this.lab.undo());
   }
 
   async redo() {
-    if (this.lab.redo()) await this.afterHistory();
+    await this.stepHistory(() => this.lab.redo());
   }
 
-  private async afterHistory() {
+  /**
+   * Steps back or forward. The engine is rebuilt only when a device, an address or a cable
+   * changed, because a rebuild clears the ARP caches, MAC tables, terminals and packet list.
+   * Moving a device or editing a note should not throw those away.
+   */
+  private async stepHistory(step: () => boolean) {
+    const before = this.lab.structureKey();
+    if (!step()) return;
     this.resetSelection();
     if (this.panelDevice !== null && !this.lab.device(this.panelDevice)) this.panelDevice = null;
-    await this.guard(() => sim.syncLab(this.lab.data()));
+    if (this.lab.structureKey() !== before) await this.guard(() => sim.syncLab(this.lab.data()));
   }
 
   // PDUs

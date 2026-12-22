@@ -79,7 +79,7 @@
   .live {
     font-size: 12.5px;
     font-weight: 600;
-    color: var(--good);
+    color: var(--accent);
   }
   .live.paused {
     color: var(--text-2);

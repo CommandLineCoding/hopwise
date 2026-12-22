@@ -73,6 +73,14 @@ export class LabStore {
     }
   }
 
+  /** Changes whenever something the engine knows about changes. Positions and notes do not count. */
+  structureKey(): string {
+    return JSON.stringify([
+      this.devices.map((d) => [d.id, d.kind, d.name, d.config ?? null]),
+      this.links.map((l) => [l.id, l.a, l.b, l.cable]),
+    ]);
+  }
+
   // History
 
   /** Call before each change the user makes, so that Undo can step back over it. */

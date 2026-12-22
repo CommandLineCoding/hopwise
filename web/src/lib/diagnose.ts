@@ -43,7 +43,10 @@ export function diagnose(lab: LabStore, pdu: PduView, linkUp: Record<number, boo
   if (!s || !valid(s.ip) || !valid(s.mask)) {
     return { title: head, body: `${source.name} has no address yet. Set an IPv4 address and mask in its Config tab.`, openConfigFor: source.id };
   }
-  if (target.kind !== 'pc' || !t || !valid(t.ip)) {
+  if (target.kind !== 'pc') {
+    return { title: head, body: `${target.name} is a switch and has no address, so nothing can be sent to it. Pick a PC as the destination.` };
+  }
+  if (!t || !valid(t.ip)) {
     return { title: head, body: `${target.name} has no address to send to. Give it one in its Config tab.`, openConfigFor: target.id };
   }
   const tgtCable = cable(target);

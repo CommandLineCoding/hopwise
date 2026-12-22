@@ -12,6 +12,8 @@
   --on-accent: #ffffff;
   --good: #2f9e44;
   --warn: #e8590c;
+  /* For text. --warn on white is about 3.6:1, which is under AA for small text. */
+  --warn-text: #b34700;
   --bad: #e03131;
   --pdu-arp: #ffd43b;
   --pdu-icmp: #4dabf7;
@@ -52,6 +54,7 @@
     --on-accent: #101010;
     --good: #6fb58a;
     --warn: #d19a4a;
+    --warn-text: #e0a95a;
     --bad: #e07a70;
     --pdu-arp: #d9b44a;
     --pdu-icmp: #6ea4d8;
@@ -76,6 +79,7 @@
   --on-accent: #101010;
   --good: #6fb58a;
   --warn: #d19a4a;
+  --warn-text: #e0a95a;
   --bad: #e07a70;
   --pdu-arp: #d9b44a;
   --pdu-icmp: #6ea4d8;

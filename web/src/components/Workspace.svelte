@@ -259,7 +259,7 @@
     color: var(--text-2);
   }
   .saved.unsaved {
-    color: var(--warn);
+    color: var(--warn-text);
   }
   .dropdown {
     position: absolute;

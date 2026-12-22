@@ -3,6 +3,7 @@
   import { ws } from '../lib/app';
   import { examples, loadExample, type Example } from '../lib/examples';
   import { describeTime, openRecent, recentLabs } from '../lib/storage';
+  import { settings } from '../lib/settings.svelte';
   import { ui } from '../lib/ui.svelte';
   import DeviceGlyph from './DeviceGlyph.svelte';
 
@@ -47,10 +48,10 @@
 
       <aside class="guided">
         <div>
-          <h2>Guided lab: your first ping</h2>
-          <p>Place two PCs and a switch, connect them, set the addresses, then ping and watch ARP go out first. Five short steps.</p>
+          <h2>Your first ping</h2>
+          <p>Start a new lab with the tips on. Place two PCs and a switch, connect them, set the addresses, then ping and watch ARP go out first.</p>
         </div>
-        <button class="btn primary" onclick={() => void startNewLab()}>Start</button>
+        <button class="btn primary" onclick={() => { settings.tips = true; settings.save(); void startNewLab(); }}>Start</button>
       </aside>
     </div>
 
@@ -317,7 +318,7 @@
     color: var(--text-2);
   }
   .meta .needs {
-    color: var(--warn);
+    color: var(--warn-text);
   }
   .no-match {
     grid-column: 1 / -1;

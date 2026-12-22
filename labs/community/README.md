@@ -5,7 +5,7 @@ Anyone can add a lab with a pull request. There is no upload server: a lab is a
 
 ## Adding a lab
 
-1. Build the lab in Hopwise and save it with Save, then Lab file (.clc).
+1. Build the lab in Hopwise. Choose Save, keep the .clc option and save it.
 2. Put the file in this folder. Use a short lowercase name with dashes, such as
    `static-routes-three-subnets.clc`.
 3. Add a block to `labs.toml`:
