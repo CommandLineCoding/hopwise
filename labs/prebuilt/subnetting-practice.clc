@@ -1,0 +1,179 @@
+{
+  "format": "hopwise-lab",
+  "version": 1,
+  "name": "subnetting-practice",
+  "devices": [
+    {
+      "id": 1,
+      "kind": "pc",
+      "name": "PC0",
+      "x": 120,
+      "y": 120,
+      "config": {
+        "ip": "",
+        "mask": "",
+        "gateway": "",
+        "dns": ""
+      }
+    },
+    {
+      "id": 2,
+      "kind": "pc",
+      "name": "PC1",
+      "x": 120,
+      "y": 360,
+      "config": {
+        "ip": "",
+        "mask": "",
+        "gateway": "",
+        "dns": ""
+      }
+    },
+    {
+      "id": 3,
+      "kind": "switch",
+      "name": "Switch0",
+      "x": 288,
+      "y": 240
+    },
+    {
+      "id": 4,
+      "kind": "router",
+      "name": "R1",
+      "x": 480,
+      "y": 240,
+      "ports": 2,
+      "router": {
+        "interfaces": {
+          "g0/0": {
+            "ip": "",
+            "mask": "",
+            "up": true
+          },
+          "g0/1": {
+            "ip": "",
+            "mask": "",
+            "up": true
+          }
+        },
+        "routes": []
+      }
+    },
+    {
+      "id": 5,
+      "kind": "switch",
+      "name": "Switch1",
+      "x": 672,
+      "y": 240
+    },
+    {
+      "id": 6,
+      "kind": "pc",
+      "name": "PC2",
+      "x": 840,
+      "y": 120,
+      "config": {
+        "ip": "",
+        "mask": "",
+        "gateway": "",
+        "dns": ""
+      }
+    },
+    {
+      "id": 7,
+      "kind": "pc",
+      "name": "PC3",
+      "x": 840,
+      "y": 360,
+      "config": {
+        "ip": "",
+        "mask": "",
+        "gateway": "",
+        "dns": ""
+      }
+    }
+  ],
+  "links": [
+    {
+      "id": 8,
+      "a": {
+        "device": 1,
+        "port": "eth0"
+      },
+      "b": {
+        "device": 3,
+        "port": "fa0/1"
+      },
+      "cable": "straight"
+    },
+    {
+      "id": 9,
+      "a": {
+        "device": 2,
+        "port": "eth0"
+      },
+      "b": {
+        "device": 3,
+        "port": "fa0/2"
+      },
+      "cable": "straight"
+    },
+    {
+      "id": 10,
+      "a": {
+        "device": 3,
+        "port": "fa0/3"
+      },
+      "b": {
+        "device": 4,
+        "port": "g0/0"
+      },
+      "cable": "straight"
+    },
+    {
+      "id": 11,
+      "a": {
+        "device": 4,
+        "port": "g0/1"
+      },
+      "b": {
+        "device": 5,
+        "port": "fa0/3"
+      },
+      "cable": "straight"
+    },
+    {
+      "id": 12,
+      "a": {
+        "device": 6,
+        "port": "eth0"
+      },
+      "b": {
+        "device": 5,
+        "port": "fa0/1"
+      },
+      "cable": "straight"
+    },
+    {
+      "id": 13,
+      "a": {
+        "device": 7,
+        "port": "eth0"
+      },
+      "b": {
+        "device": 5,
+        "port": "fa0/2"
+      },
+      "cable": "straight"
+    }
+  ],
+  "notes": [
+    {
+      "id": 14,
+      "x": 216,
+      "y": 432,
+      "text": "Block 172.16.10.0/24: cut it in two"
+    }
+  ],
+  "nextId": 15
+}

@@ -43,27 +43,49 @@ export function diagnose(lab: LabStore, pdu: PduView, linkUp: Record<number, boo
   if (!s || !valid(s.ip) || !valid(s.mask)) {
     return { title: head, body: `${source.name} has no address yet. Set an IPv4 address and mask in its Config tab.`, openConfigFor: source.id };
   }
-  if (!isHost(target.kind)) {
+  const hasRouter = lab.devices.some((d) => d.kind === 'router');
+  let targetIp = '';
+  if (target.kind === 'router') {
+    targetIp = Object.values(target.router?.interfaces ?? {}).find((i) => valid(i.ip))?.ip ?? '';
+    if (!targetIp) {
+      return { title: head, body: `${target.name} has no interface address yet. Give one of its interfaces an address in its Config tab.`, openConfigFor: target.id };
+    }
+  } else if (!isHost(target.kind)) {
     const what = target.kind === 'switch' ? 'a switch' : target.kind === 'bridge' ? 'a bridge' : 'a hub';
-    return { title: head, body: `${target.name} is ${what} and has no address, so nothing can be sent to it. Pick a PC, laptop or server as the destination.` };
-  }
-  if (!t || !valid(t.ip)) {
+    return { title: head, body: `${target.name} is ${what} and has no address, so nothing can be sent to it. Pick a PC, laptop, server or router as the destination.` };
+  } else if (!t || !valid(t.ip)) {
     return { title: head, body: `${target.name} has no address to send to. Give it one in its Config tab.`, openConfigFor: target.id };
+  } else {
+    targetIp = t.ip;
   }
   const tgtCable = cable(target);
   if (!tgtCable) return { title: head, body: `${target.name} has no cable plugged in.` };
   if (linkUp[tgtCable.id] === false) {
     return { title: head, body: `The cable from ${target.name} is the wrong type, so its link is down. Replace it with a ${tgtCable.cable === 'straight' ? 'cross-over' : 'straight-through'} cable.` };
   }
-  if (!sameSubnet(s.ip, t.ip, s.mask)) {
+  const sameNet = sameSubnet(s.ip, targetIp, s.mask);
+  if (!sameNet && !hasRouter) {
     return {
       title: head,
-      body: `${source.name} is on a different network from ${target.name}, and there is no router in this lab to carry traffic between them. Put both in the same subnet.`,
+      body: `${source.name} is on a different network from ${target.name}, and there is no router in this lab to carry traffic between them. Put both in the same subnet, or add a router.`,
       openConfigFor: source.id,
+    };
+  }
+  if (!sameNet && !valid(s.gateway)) {
+    return {
+      title: head,
+      body: `${target.name} is on another network, so ${source.name} sends the packet to its default gateway, the router on its own network. ${source.name} has no default gateway yet. Set it in its Config tab.`,
+      openConfigFor: source.id,
+    };
+  }
+  if (hasRouter) {
+    return {
+      title: head,
+      body: `The ping did not get an answer. Read what the terminal says, then check in order: the default gateway of ${source.name} is the address of the router on its network, each router has an address on both of its networks, each router has a route to the network of ${target.name} and a route back, and every interface is switched on. The Tables tab of a router shows its routing table.`,
     };
   }
   return {
     title: head,
-    body: `${source.name} sent an ARP request for ${t.ip} and nobody answered. Check that the cables lead to the same switch and that ${target.name} has the address ${t.ip}.`,
+    body: `${source.name} sent an ARP request for ${targetIp} and nobody answered. Check that the cables lead to the same switch and that ${target.name} has the address ${targetIp}.`,
   };
 }

@@ -43,6 +43,7 @@ export const baseName: Record<DeviceKind, string> = {
   switch: 'Switch',
   bridge: 'Bridge',
   hub: 'Hub',
+  router: 'Router',
 };
 
 export const kindIcon: Record<DeviceKind, IconName> = {
@@ -52,6 +53,7 @@ export const kindIcon: Record<DeviceKind, IconName> = {
   switch: 'switch',
   bridge: 'bridge',
   hub: 'hub',
+  router: 'router',
 };
 
 export const kindSummary: Record<DeviceKind, string> = {
@@ -61,11 +63,14 @@ export const kindSummary: Record<DeviceKind, string> = {
   switch: 'Switch, 24 ports',
   bridge: 'Bridge, 2 ports',
   hub: 'Hub',
+  router: 'Router',
 };
 
 /** The line under a device name in its panel. Hubs come in more than one size. */
 export function summaryFor(kind: DeviceKind, ports?: number): string {
-  return kind === 'hub' ? `Hub, ${ports ?? 6} ports` : kindSummary[kind];
+  if (kind === 'hub') return `Hub, ${ports ?? 6} ports`;
+  if (kind === 'router') return `Router, ${ports ?? 2} Gigabit ports`;
+  return kindSummary[kind];
 }
 
 export interface Model {
@@ -101,8 +106,8 @@ export const categories: Category[] = [
         label: 'Routers',
         icon: 'router',
         models: [
-          { label: 'Router', detail: '2 Gigabit ports', icon: 'router' },
-          { label: 'Router', detail: '4 Gigabit ports', icon: 'router' },
+          { label: 'Router', detail: '2 Gigabit ports', icon: 'router', kind: 'router', ports: 2 },
+          { label: 'Router', detail: '4 Gigabit ports', icon: 'router', kind: 'router', ports: 4 },
           { label: 'Router', detail: '2 ports + serial', icon: 'router' },
         ],
       },
@@ -185,7 +190,7 @@ export const connections: ConnectionType[] = [
     help: 'Use it between like devices: PC to PC, switch to switch, router to PC.',
     supported: true,
   },
-  { id: 'serial', label: 'Serial', title: 'Serial', help: 'Joins two routers. Routers are not in this version yet.', supported: false },
+  { id: 'serial', label: 'Serial', title: 'Serial', help: 'Joins two routers over a serial link. Not in this version yet.', supported: false },
   { id: 'console', label: 'Console', title: 'Console', help: 'Reaches a device command line from a PC. Not in this version yet.', supported: false },
 ];
 

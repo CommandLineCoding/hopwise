@@ -5,6 +5,7 @@
   import { tabsFor, type PanelTab } from '../lib/workspace.svelte';
   import { isHost } from '../lib/types';
   import HubInfo from './HubInfo.svelte';
+  import RouterConfig from './RouterConfig.svelte';
   import ServicesView from './ServicesView.svelte';
   import Icon from './Icon.svelte';
   import PcConfig from './PcConfig.svelte';
@@ -17,6 +18,7 @@
 
   const labels: Record<PanelTab, string> = {
     config: 'Config',
+    cli: 'CLI',
     services: 'Services',
     terminal: 'Terminal',
     tables: 'Tables',
@@ -54,9 +56,11 @@
     <div class="body" role="tabpanel">
       {#key `${device.id}:${ws.panelTab}`}
         {#if ws.panelTab === 'config'}
-          {#if isHost(device.kind)}<PcConfig id={device.id} />{:else}<SwitchConfig id={device.id} />{/if}
+          {#if isHost(device.kind)}<PcConfig id={device.id} />{:else if device.kind === 'router'}<RouterConfig id={device.id} />{:else}<SwitchConfig id={device.id} />{/if}
         {:else if ws.panelTab === 'info'}
           <HubInfo id={device.id} />
+        {:else if ws.panelTab === 'cli'}
+          <p class="soon">The command line for routers is not in this version yet. Use the Config tab to set addresses and static routes.</p>
         {:else if ws.panelTab === 'services'}
           <ServicesView />
         {:else if ws.panelTab === 'terminal' && isHost(device.kind)}
@@ -95,6 +99,10 @@
     font-weight: 700;
   }
   .kind {
+    font-size: 13px;
+    color: var(--text-2);
+  }
+  .soon {
     font-size: 13px;
     color: var(--text-2);
   }

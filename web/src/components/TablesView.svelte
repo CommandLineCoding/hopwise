@@ -9,6 +9,20 @@
   const device = $derived(ws.lab.device(id));
   const pc = $derived(sim.pcSnapshot(id));
   const sw = $derived(sim.switchSnapshot(id));
+  const router = $derived(sim.routerSnapshot(id));
+  let copied = $state(false);
+
+  async function copyTables() {
+    if (!router) return;
+    const lines = ['Routing table', ...router.routes.map((r) => `${r.type}  ${r.network}  ${r.next_hop}  ${r.port}  ${r.cost}`), '', 'ARP table', ...router.arp.map((a) => `${a.ip}  ${a.mac}  ${a.port}`)];
+    try {
+      await navigator.clipboard.writeText(lines.join('\n'));
+      copied = true;
+      setTimeout(() => (copied = false), 1500);
+    } catch {
+      ws.toast('The tables could not be copied.', 'error');
+    }
+  }
   let showAll = $state(false);
 
   $effect(() => {
@@ -94,6 +108,39 @@
     {#if sw.ports.length > ports.length || showAll}
       <button class="btn plain" onclick={() => (showAll = !showAll)}>{showAll ? 'Show fewer ports' : 'Show all ports'}</button>
     {/if}
+  </div>
+{:else if device?.kind === 'router' && router}
+  <h3>Routing table</h3>
+  {#if router.routes.length === 0}
+    <p class="empty">Empty. Give an interface an address, with a working cable on it, and its network appears here.</p>
+  {:else}
+    <table class="data">
+      <thead><tr><th>Type</th><th>Network</th><th>Next hop</th><th>Port</th><th>Cost</th></tr></thead>
+      <tbody>
+        {#each router.routes as row (row.network + row.next_hop)}
+          <tr><td>{row.type}</td><td>{row.network}</td><td>{row.next_hop}</td><td>{row.port}</td><td>{row.cost}</td></tr>
+        {/each}
+      </tbody>
+    </table>
+    <p class="help">C is directly connected. S is a static route.</p>
+  {/if}
+
+  <h3>ARP table</h3>
+  {#if router.arp.length === 0}
+    <p class="empty">Empty. The router fills it when it forwards a packet or answers an ARP request.</p>
+  {:else}
+    <table class="data">
+      <thead><tr><th>Address</th><th>MAC</th><th>Port</th></tr></thead>
+      <tbody>
+        {#each router.arp as row (row.ip)}
+          <tr><td>{row.ip}</td><td>{row.mac}</td><td>{row.port}</td></tr>
+        {/each}
+      </tbody>
+    </table>
+  {/if}
+  <div class="row">
+    <button class="btn plain" onclick={() => void sim.clearArp(id)} disabled={router.arp.length === 0}>Clear ARP</button>
+    <button class="btn plain" onclick={() => void copyTables()}>{copied ? 'Copied' : 'Copy'}</button>
   </div>
 {:else}
   <p class="empty">Loading.</p>

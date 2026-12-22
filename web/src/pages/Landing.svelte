@@ -53,8 +53,10 @@
       { name: 'IPv4 addressing and subnetting', ready: true },
     ],
     [
-      { name: 'Static routes and RIP', ready: false },
-      { name: 'ICMP, ping and traceroute', ready: true },
+      { name: 'Routers and static routes', ready: true },
+      { name: 'RIP', ready: false },
+      { name: 'ICMP and ping', ready: true },
+      { name: 'Traceroute', ready: false },
       { name: 'TCP and UDP', ready: false },
       { name: 'DNS, HTTP and email', ready: false },
       { name: 'Hubs, bridges and collision domains', ready: true },

@@ -355,7 +355,7 @@ export class Scene {
 
   /** Hosts are named below. Switches are named to the left, unless a cable leaves that way. */
   private labelSide(d: LabDevice, model: SceneModel): 'below' | 'left' | 'right' {
-    if (isHost(d.kind)) return 'below';
+    if (isHost(d.kind) || d.kind === 'router') return 'below';
     let left = false;
     let right = false;
     for (const link of model.links) {

@@ -1,7 +1,7 @@
 import { baseName } from './kinds';
 import { portNames } from './ports';
-import { isHost, type DeviceKind, type IpSettings, type LabData, type LabDevice, type LabLink, type LabNote } from './types';
-import { emptyIp } from './types';
+import { isHost, type DeviceKind, type IpSettings, type LabData, type LabDevice, type LabLink, type LabNote, type RouterSettings } from './types';
+import { emptyIp, emptyRouter } from './types';
 
 const HISTORY_LIMIT = 100;
 
@@ -76,7 +76,7 @@ export class LabStore {
   /** Changes whenever something the engine knows about changes. Positions and notes do not count. */
   structureKey(): string {
     return JSON.stringify([
-      this.devices.map((d) => [d.id, d.kind, d.name, d.config ?? null]),
+      this.devices.map((d) => [d.id, d.kind, d.name, d.ports ?? null, d.config ?? null, d.router ?? null]),
       this.links.map((l) => [l.id, l.a, l.b, l.cable]),
     ]);
   }
@@ -122,6 +122,10 @@ export class LabStore {
     const device: LabDevice = { id: this.nextId++, kind, name: this.suggestName(kind), x, y };
     if (isHost(kind)) device.config = emptyIp();
     if (kind === 'hub') device.ports = ports ?? 6;
+    if (kind === 'router') {
+      device.ports = ports ?? 2;
+      device.router = emptyRouter(portNames('router', device.ports));
+    }
     this.devices.push(device);
     return device;
   }
@@ -150,6 +154,11 @@ export class LabStore {
   /** Whether another device already has this name, ignoring case. */
   nameTaken(name: string, except: number): boolean {
     return this.devices.some((d) => d.id !== except && d.name.toLowerCase() === name.toLowerCase());
+  }
+
+  setRouter(id: number, settings: RouterSettings) {
+    const d = this.device(id);
+    if (d) d.router = $state.snapshot(settings) as RouterSettings;
   }
 
   setConfig(id: number, config: IpSettings) {

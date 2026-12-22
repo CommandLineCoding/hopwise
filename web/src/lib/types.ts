@@ -1,4 +1,4 @@
-export type DeviceKind = 'pc' | 'laptop' | 'server' | 'switch' | 'bridge' | 'hub';
+export type DeviceKind = 'pc' | 'laptop' | 'server' | 'switch' | 'bridge' | 'hub' | 'router';
 
 /** Devices with an IP address of their own: they run the PC stack and have a terminal. */
 export const isHost = (kind: DeviceKind): boolean => kind === 'pc' || kind === 'laptop' || kind === 'server';
@@ -14,6 +14,30 @@ export interface IpSettings {
   dns: string;
 }
 
+export interface RouterInterface {
+  ip: string;
+  mask: string;
+  /** False when the interface is switched off. */
+  up: boolean;
+}
+
+export interface StaticRouteSetting {
+  network: string;
+  mask: string;
+  nextHop: string;
+}
+
+export interface RouterSettings {
+  /** Keyed by port name, such as g0/0. */
+  interfaces: Record<string, RouterInterface>;
+  routes: StaticRouteSetting[];
+}
+
+export const emptyRouter = (ports: string[]): RouterSettings => ({
+  interfaces: Object.fromEntries(ports.map((p) => [p, { ip: '', mask: '', up: true }])),
+  routes: [],
+});
+
 export interface Endpoint {
   device: number;
   port: string;
@@ -28,8 +52,10 @@ export interface LabDevice {
   y: number;
   /** Address settings. Only hosts have them. */
   config?: IpSettings;
-  /** Port count, for devices that come in more than one size, such as hubs. */
+  /** Port count, for devices that come in more than one size, such as hubs and routers. */
   ports?: number;
+  /** Interface addresses and static routes. Only routers have them. */
+  router?: RouterSettings;
 }
 
 export interface LabLink {
