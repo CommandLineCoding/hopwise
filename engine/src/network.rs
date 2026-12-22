@@ -12,6 +12,7 @@ use crate::event::{
 use crate::frame::{Frame, FrameInfo, Proto};
 use crate::hub::Hub;
 use crate::pc::{ArpRow, Pc, RouteRow};
+use crate::router::{InterfaceRow, Router, RouterArpRow, RoutingRow, StaticRow};
 use crate::switch::{MacRow, Switch};
 
 /// Time a frame spends on a cable, in microseconds.
@@ -150,6 +151,14 @@ pub enum Snapshot {
         ports: Vec<PortRow>,
         traffic: Vec<TrafficRow>,
     },
+    Router {
+        name: String,
+        interfaces: Vec<InterfaceRow>,
+        routes: Vec<RoutingRow>,
+        static_routes: Vec<StaticRow>,
+        arp: Vec<RouterArpRow>,
+        traffic: Vec<TrafficRow>,
+    },
     Hub {
         name: String,
         ports: Vec<HubPortRow>,
@@ -200,6 +209,7 @@ impl Network {
             Kind::Switch => Device::Switch(Switch::new(name)),
             Kind::Bridge => Device::Switch(Switch::bridge(name)),
             Kind::Hub => Device::Hub(Hub::new(name, ports.unwrap_or(6))),
+            Kind::Router => Device::Router(Box::new(Router::new(id, name, ports.unwrap_or(2)))),
         };
         self.devices.insert(id, device);
         Ok(())
@@ -259,7 +269,9 @@ impl Network {
         } else {
             cable
         };
-        let up = cable == right_cable(kind_a, kind_b);
+        let up = cable == right_cable(kind_a, kind_b)
+            && self.devices[&a.0].port_enabled(port_a)
+            && self.devices[&b.0].port_enabled(port_b);
         self.links.insert(
             link,
             Link {
@@ -288,6 +300,36 @@ impl Network {
             self.tell_link_changed(l.b.0, l.b.1, false);
         }
         Ok(())
+    }
+
+    /// Works out again whether a link is up, after a port was switched on or off.
+    fn refresh_links_of(&mut self, device: DeviceId) {
+        let touching: Vec<LinkId> = self
+            .links
+            .iter()
+            .filter(|(_, l)| l.a.0 == device || l.b.0 == device)
+            .map(|(k, _)| *k)
+            .collect();
+        for id in touching {
+            let l = &self.links[&id];
+            let (a, b, cable, was) = (l.a, l.b, l.cable, l.up);
+            let kind_a = self.devices[&a.0].kind();
+            let kind_b = self.devices[&b.0].kind();
+            let now_up = cable == right_cable(kind_a, kind_b)
+                && self.devices[&a.0].port_enabled(a.1)
+                && self.devices[&b.0].port_enabled(b.1);
+            if now_up != was {
+                if let Some(l) = self.links.get_mut(&id) {
+                    l.up = now_up;
+                }
+                self.events.push(SimEvent::LinkState {
+                    link: id,
+                    up: now_up,
+                });
+                self.tell_link_changed(a.0, a.1, now_up);
+                self.tell_link_changed(b.0, b.1, now_up);
+            }
+        }
     }
 
     fn resolve_port(&self, device: DeviceId, port: &str) -> Result<(Kind, usize), String> {
@@ -717,6 +759,7 @@ impl Network {
         let dst_name = dst_device.name().to_string();
         let dst_ip = match dst_device {
             Device::Pc(pc) => pc.config().ip,
+            Device::Router(r) => r.first_address(),
             Device::Switch(_) | Device::Hub(_) => None,
         };
         match self.devices.get(&src) {
@@ -803,7 +846,54 @@ impl Network {
                 pc.clear_arp();
                 Ok(())
             }
+            Some(Device::Router(r)) => {
+                r.clear_arp();
+                Ok(())
+            }
             _ => Err("this device has no ARP cache".to_string()),
+        }
+    }
+
+    /// Sets the address of one router interface and switches it on or off.
+    pub fn set_interface(
+        &mut self,
+        id: DeviceId,
+        port: &str,
+        addr: Option<(std::net::Ipv4Addr, std::net::Ipv4Addr)>,
+        admin_up: bool,
+    ) -> Result<(), String> {
+        let index = {
+            let d = self.devices.get(&id).ok_or(format!("no device {id}"))?;
+            d.port_index(port)
+                .ok_or(format!("{} has no port {port}", d.name()))?
+        };
+        match self.devices.get_mut(&id) {
+            Some(Device::Router(r)) => r.set_interface(index, addr, admin_up),
+            _ => return Err("only a router has interface settings".to_string()),
+        }
+        self.refresh_links_of(id);
+        Ok(())
+    }
+
+    pub fn add_static_route(
+        &mut self,
+        id: DeviceId,
+        network: std::net::Ipv4Addr,
+        mask: std::net::Ipv4Addr,
+        next_hop: std::net::Ipv4Addr,
+    ) -> Result<(), String> {
+        match self.devices.get_mut(&id) {
+            Some(Device::Router(r)) => r.add_static(network, mask, next_hop),
+            Some(_) => Err("only a router has static routes".to_string()),
+            None => Err(format!("no device {id}")),
+        }
+    }
+
+    pub fn remove_static_route(&mut self, id: DeviceId, index: usize) -> Result<(), String> {
+        match self.devices.get_mut(&id) {
+            Some(Device::Router(r)) => r.remove_static(index),
+            Some(_) => Err("only a router has static routes".to_string()),
+            None => Err(format!("no device {id}")),
         }
     }
 
@@ -822,6 +912,7 @@ impl Network {
             Some(Device::Pc(pc)) => pc.clear_traffic(),
             Some(Device::Switch(s)) => s.clear_traffic(),
             Some(Device::Hub(h)) => h.clear_traffic(),
+            Some(Device::Router(r)) => r.clear_traffic(),
             None => return Err(format!("no device {id}")),
         }
         Ok(())
@@ -885,6 +976,14 @@ impl Network {
                     traffic: s.traffic(),
                 }
             }
+            Device::Router(r) => Snapshot::Router {
+                name: r.name.clone(),
+                interfaces: r.interface_rows(),
+                routes: r.routing_rows(),
+                static_routes: r.static_rows(),
+                arp: r.arp_rows(self.now),
+                traffic: r.traffic(),
+            },
             Device::Hub(h) => {
                 let ports = h
                     .port_names()

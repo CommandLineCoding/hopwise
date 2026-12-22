@@ -10,7 +10,7 @@ use std::net::Ipv4Addr;
 use crate::addr::{Mac, network_address, parse_cidr, prefix_len, same_subnet};
 use crate::device::{Ctx, Kind, Timer, TrafficLog};
 use crate::event::{DeviceId, PduStatus, SimEvent, Time, TrafficRow};
-use crate::frame::{Arp, ArpOp, Frame, Icmp, IpBody, Ipv4Packet, Payload};
+use crate::frame::{Arp, ArpOp, Frame, Icmp, IpBody, Ipv4Packet, Payload, Unreachable};
 
 const SECOND: Time = 1_000_000;
 /// Cache entries are dropped after four minutes, which is what the ARP panel tells students.
@@ -322,6 +322,40 @@ impl Pc {
             IpBody::Icmp(Icmp::EchoReply { id, seq }) => {
                 self.on_echo_reply(ctx, packet.src, packet.ttl, id, seq)
             }
+            IpBody::Icmp(Icmp::Unreachable { why, id, seq }) => {
+                let text = match why {
+                    Unreachable::Net => "Destination Net Unreachable",
+                    Unreachable::Host => "Destination Host Unreachable",
+                };
+                ctx.note(format!(
+                    "ICMP: {} says the destination is unreachable. It could not deliver sequence {seq}.",
+                    packet.src
+                ));
+                self.on_icmp_error(ctx, packet.src, text, id, seq);
+            }
+            IpBody::Icmp(Icmp::TimeExceeded { id, seq }) => {
+                ctx.note(format!(
+                    "ICMP: {} says the time to live ran out before sequence {seq} arrived.",
+                    packet.src
+                ));
+                self.on_icmp_error(ctx, packet.src, "Time to live exceeded", id, seq);
+            }
+        }
+    }
+
+    /// An error came back for something this PC sent. It ends that ping or PDU.
+    fn on_icmp_error(&mut self, ctx: &mut Ctx, from: Ipv4Addr, text: &str, id: u16, seq: u16) {
+        if let Some(job) = self.ping.as_mut() {
+            if job.id == id {
+                if job.outstanding.remove(&seq).is_some() {
+                    ctx.terminal(format!("From {from}: seq={seq} {text}\r\n"));
+                    self.ping_check_done(ctx);
+                }
+                return;
+            }
+        }
+        if let Some(pdu) = self.echo_pdus.remove(&(id, seq)) {
+            ctx.pdu(pdu, PduStatus::Failed);
         }
     }
 

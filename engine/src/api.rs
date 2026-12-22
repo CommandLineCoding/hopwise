@@ -53,6 +53,24 @@ pub enum Command {
         gateway: String,
         dns: String,
     },
+    /// Sets the address of one router interface. An empty address clears it.
+    SetInterface {
+        device: DeviceId,
+        port: String,
+        ip: String,
+        mask: String,
+        admin_up: bool,
+    },
+    AddStaticRoute {
+        device: DeviceId,
+        network: String,
+        mask: String,
+        next_hop: String,
+    },
+    RemoveStaticRoute {
+        device: DeviceId,
+        index: usize,
+    },
     Terminal {
         device: DeviceId,
         line: String,
@@ -202,6 +220,50 @@ impl Network {
                     dns: parse_optional("The DNS server", &dns)?,
                 };
                 self.set_pc_config(device, cfg)?;
+                self.apply(Command::Snapshot { device })
+            }
+            Command::SetInterface {
+                device,
+                port,
+                ip,
+                mask,
+                admin_up,
+            } => {
+                let ip = parse_optional("The address", &ip)?;
+                let mask = parse_optional("The subnet mask", &mask)?;
+                let addr = match (ip, mask) {
+                    (None, _) => None,
+                    (Some(ip), mask) => {
+                        let mask = mask.unwrap_or_else(|| default_mask(ip));
+                        if prefix_len(mask).is_none() {
+                            return Err(
+                                "The subnet mask must be a run of 1 bits followed by 0 bits"
+                                    .to_string(),
+                            );
+                        }
+                        Some((ip, mask))
+                    }
+                };
+                self.set_interface(device, &port, addr, admin_up)?;
+                self.apply(Command::Snapshot { device })
+            }
+            Command::AddStaticRoute {
+                device,
+                network,
+                mask,
+                next_hop,
+            } => {
+                let need = |label: &str, text: &str| {
+                    parse_optional(label, text)?.ok_or(format!("{label} is empty"))
+                };
+                let network = need("The network", &network)?;
+                let mask = need("The subnet mask", &mask)?;
+                let next_hop = need("The next hop", &next_hop)?;
+                self.add_static_route(device, network, mask, next_hop)?;
+                self.apply(Command::Snapshot { device })
+            }
+            Command::RemoveStaticRoute { device, index } => {
+                self.remove_static_route(device, index)?;
                 self.apply(Command::Snapshot { device })
             }
             Command::Terminal { device, line } => {

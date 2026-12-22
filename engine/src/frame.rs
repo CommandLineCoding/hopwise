@@ -56,8 +56,49 @@ pub enum IpBody {
 /// Echo messages carry 56 bytes of data in every ping, so the size is not stored.
 #[derive(Clone, Copy, Debug)]
 pub enum Icmp {
-    EchoRequest { id: u16, seq: u16 },
-    EchoReply { id: u16, seq: u16 },
+    EchoRequest {
+        id: u16,
+        seq: u16,
+    },
+    EchoReply {
+        id: u16,
+        seq: u16,
+    },
+    /// Type 3. The identifier and sequence belong to the echo request that could not be delivered,
+    /// so the sender can match the error to its ping.
+    Unreachable {
+        why: Unreachable,
+        id: u16,
+        seq: u16,
+    },
+    /// Type 11, code 0: the TTL reached zero on the way.
+    TimeExceeded {
+        id: u16,
+        seq: u16,
+    },
+}
+
+/// The code of a destination unreachable message.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Unreachable {
+    /// Code 0: the router has no route to the network.
+    Net,
+    /// Code 1: the router has the network but the host did not answer ARP.
+    Host,
+}
+
+impl Icmp {
+    /// The echo that an error message is about, as (identifier, sequence).
+    pub fn about(&self) -> Option<(u16, u16)> {
+        match *self {
+            Icmp::Unreachable { id, seq, .. } | Icmp::TimeExceeded { id, seq } => Some((id, seq)),
+            _ => None,
+        }
+    }
+
+    pub fn is_error(&self) -> bool {
+        self.about().is_some()
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
@@ -160,6 +201,21 @@ impl Frame {
                         identifier: format!("0x{id:04x}"),
                         sequence: seq,
                     },
+                    Icmp::Unreachable { why, id, seq } => IcmpInfo {
+                        kind: "3 (destination unreachable)".to_string(),
+                        code: match why {
+                            Unreachable::Net => 0,
+                            Unreachable::Host => 1,
+                        },
+                        identifier: format!("0x{id:04x}"),
+                        sequence: seq,
+                    },
+                    Icmp::TimeExceeded { id, seq } => IcmpInfo {
+                        kind: "11 (time exceeded)".to_string(),
+                        code: 0,
+                        identifier: format!("0x{id:04x}"),
+                        sequence: seq,
+                    },
                 });
             }
         }
@@ -192,6 +248,13 @@ impl Frame {
             Payload::Ipv4(p) => match p.body {
                 IpBody::Icmp(Icmp::EchoRequest { .. }) => format!("Echo request to {}", p.dst),
                 IpBody::Icmp(Icmp::EchoReply { .. }) => format!("Echo reply from {}", p.src),
+                IpBody::Icmp(Icmp::Unreachable { why, .. }) => match why {
+                    Unreachable::Net => format!("Net unreachable from {}", p.src),
+                    Unreachable::Host => format!("Host unreachable from {}", p.src),
+                },
+                IpBody::Icmp(Icmp::TimeExceeded { .. }) => {
+                    format!("Time exceeded from {}", p.src)
+                }
             },
         }
     }
