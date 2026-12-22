@@ -51,7 +51,33 @@ pub struct Ipv4Packet {
 #[derive(Clone, Debug)]
 pub enum IpBody {
     Icmp(Icmp),
+    /// RIP rides in UDP, from and to port 520.
+    Rip(Rip),
 }
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum RipCommand {
+    Request,
+    Response,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct RipEntry {
+    pub network: Ipv4Addr,
+    pub mask: Ipv4Addr,
+    /// Hops, with 16 meaning unreachable.
+    pub metric: u8,
+}
+
+#[derive(Clone, Debug)]
+pub struct Rip {
+    pub command: RipCommand,
+    pub entries: Vec<RipEntry>,
+}
+
+/// RIP version 2 sends to this group address.
+pub const RIP_GROUP: Ipv4Addr = Ipv4Addr::new(224, 0, 0, 9);
+pub const RIP_PORT: u16 = 520;
 
 /// Echo messages carry 56 bytes of data in every ping, so the size is not stored.
 #[derive(Clone, Copy, Debug)]
@@ -106,6 +132,7 @@ impl Icmp {
 pub enum Proto {
     Arp,
     Icmp,
+    Udp,
 }
 
 /// The headers of a frame as fields of text, for the layer view and for captures.
@@ -115,6 +142,28 @@ pub struct FrameInfo {
     pub arp: Option<ArpInfo>,
     pub ipv4: Option<Ipv4Info>,
     pub icmp: Option<IcmpInfo>,
+    pub udp: Option<UdpInfo>,
+    pub rip: Option<RipInfo>,
+}
+
+#[derive(Clone, Debug, Serialize)]
+pub struct UdpInfo {
+    pub src_port: u16,
+    pub dst_port: u16,
+}
+
+#[derive(Clone, Debug, Serialize)]
+pub struct RipInfo {
+    pub command: String,
+    pub version: u8,
+    pub entries: Vec<RipEntryInfo>,
+}
+
+#[derive(Clone, Debug, Serialize)]
+pub struct RipEntryInfo {
+    pub network: String,
+    pub mask: String,
+    pub metric: u8,
 }
 
 #[derive(Clone, Debug, Serialize)]
@@ -165,6 +214,8 @@ impl Frame {
             arp: None,
             ipv4: None,
             icmp: None,
+            udp: None,
+            rip: None,
         };
         match &self.payload {
             Payload::Arp(a) => {
@@ -183,11 +234,39 @@ impl Frame {
                 info.ipv4 = Some(Ipv4Info {
                     version: 4,
                     ttl: p.ttl,
-                    protocol: "1 (ICMP)".to_string(),
+                    protocol: match p.body {
+                        IpBody::Icmp(_) => "1 (ICMP)".to_string(),
+                        IpBody::Rip(_) => "17 (UDP)".to_string(),
+                    },
                     src: p.src.to_string(),
                     dst: p.dst.to_string(),
                 });
-                let IpBody::Icmp(icmp) = &p.body;
+                let icmp = match &p.body {
+                    IpBody::Icmp(icmp) => icmp,
+                    IpBody::Rip(rip) => {
+                        info.udp = Some(UdpInfo {
+                            src_port: RIP_PORT,
+                            dst_port: RIP_PORT,
+                        });
+                        info.rip = Some(RipInfo {
+                            command: match rip.command {
+                                RipCommand::Request => "1 (request)".to_string(),
+                                RipCommand::Response => "2 (response)".to_string(),
+                            },
+                            version: 2,
+                            entries: rip
+                                .entries
+                                .iter()
+                                .map(|e| RipEntryInfo {
+                                    network: e.network.to_string(),
+                                    mask: e.mask.to_string(),
+                                    metric: e.metric,
+                                })
+                                .collect(),
+                        });
+                        return info;
+                    }
+                };
                 info.icmp = Some(match *icmp {
                     Icmp::EchoRequest { id, seq } => IcmpInfo {
                         kind: "8 (echo request)".to_string(),
@@ -234,6 +313,10 @@ impl Frame {
     pub fn proto(&self) -> Proto {
         match self.payload {
             Payload::Arp(_) => Proto::Arp,
+            Payload::Ipv4(Ipv4Packet {
+                body: IpBody::Rip(_),
+                ..
+            }) => Proto::Udp,
             Payload::Ipv4(_) => Proto::Icmp,
         }
     }
@@ -246,6 +329,12 @@ impl Frame {
                 ArpOp::Reply => format!("{} is at {}", a.sender_ip, a.sender_mac.cisco()),
             },
             Payload::Ipv4(p) => match p.body {
+                IpBody::Rip(ref rip) => match rip.command {
+                    RipCommand::Request => "RIP request for the routing table".to_string(),
+                    RipCommand::Response => {
+                        format!("RIP response with {} routes", rip.entries.len())
+                    }
+                },
                 IpBody::Icmp(Icmp::EchoRequest { .. }) => format!("Echo request to {}", p.dst),
                 IpBody::Icmp(Icmp::EchoReply { .. }) => format!("Echo reply from {}", p.src),
                 IpBody::Icmp(Icmp::Unreachable { why, .. }) => match why {

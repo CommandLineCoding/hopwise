@@ -322,6 +322,9 @@ impl Pc {
             IpBody::Icmp(Icmp::EchoReply { id, seq }) => {
                 self.on_echo_reply(ctx, packet.src, packet.ttl, id, seq)
             }
+            IpBody::Rip(_) => {
+                ctx.note("RIP: a PC does not run a routing protocol, so it ignores the message.")
+            }
             IpBody::Icmp(Icmp::Unreachable { why, id, seq }) => {
                 let text = match why {
                     Unreachable::Net => "Destination Net Unreachable",
@@ -519,6 +522,7 @@ impl Pc {
                     self.ping_check_done(ctx);
                 }
             }
+            Timer::RipTick => {}
             Timer::PduTimeout(pdu) => {
                 let before = self.echo_pdus.len();
                 self.echo_pdus.retain(|_, v| *v != pdu);

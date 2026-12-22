@@ -10,6 +10,8 @@ pub struct Mac(pub [u8; 6]);
 impl Mac {
     pub const BROADCAST: Mac = Mac([0xff; 6]);
     pub const ZERO: Mac = Mac([0; 6]);
+    /// The MAC address that goes with the group address 224.0.0.9, which RIP uses.
+    pub const RIP_GROUP: Mac = Mac([0x01, 0x00, 0x5e, 0x00, 0x00, 0x09]);
 
     pub fn is_broadcast(&self) -> bool {
         *self == Self::BROADCAST
