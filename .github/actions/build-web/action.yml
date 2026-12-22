@@ -1,0 +1,57 @@
+name: Build the web app
+description: Builds the engine to WebAssembly, then checks, tests and builds the web app.
+
+runs:
+  using: composite
+  steps:
+    - uses: dtolnay/rust-toolchain@stable
+      with:
+        targets: wasm32-unknown-unknown
+
+    - uses: Swatinem/rust-cache@v2
+
+    # Must be the same version as the wasm-bindgen crate in engine-wasm/Cargo.toml.
+    - name: Install wasm-bindgen-cli
+      shell: bash
+      run: |
+        if ! command -v wasm-bindgen >/dev/null || [ "$(wasm-bindgen --version)" != "wasm-bindgen 0.2.120" ]; then
+          cargo install wasm-bindgen-cli --version 0.2.120 --locked
+        fi
+
+    - name: Install binaryen
+      shell: bash
+      run: sudo apt-get update && sudo apt-get install -y binaryen
+
+    - uses: pnpm/action-setup@v6
+      with:
+        version: 12
+
+    - uses: actions/setup-node@v7
+      with:
+        node-version: 22
+        cache: pnpm
+        cache-dependency-path: web/pnpm-lock.yaml
+
+    - name: Build the engine
+      shell: bash
+      run: ./scripts/build-wasm.sh release
+
+    - name: Install web dependencies
+      shell: bash
+      working-directory: web
+      run: pnpm install --frozen-lockfile
+
+    - name: Type check
+      shell: bash
+      working-directory: web
+      run: pnpm check
+
+    - name: Test
+      shell: bash
+      working-directory: web
+      run: pnpm test
+
+    - name: Build
+      shell: bash
+      working-directory: web
+      run: pnpm build
