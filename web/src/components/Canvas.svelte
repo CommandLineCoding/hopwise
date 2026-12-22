@@ -1,0 +1,440 @@
+<script lang="ts">
+  import { onMount, tick } from 'svelte';
+  import { Scene, type SceneModel } from '../lib/canvas/scene';
+  import { ws } from '../lib/app';
+  import { sim } from '../lib/sim.svelte';
+  import { settings } from '../lib/settings.svelte';
+  import type { DeviceKind, LabDevice, LabLink, LabNote } from '../lib/types';
+
+  let host: HTMLDivElement;
+  let scene = $state<Scene>();
+  let menu = $state<{ id: number; x: number; y: number } | null>(null);
+  let editing = $state<{ kind: 'note' | 'device'; id: number; x: number; y: number; value: string; error: string } | null>(null);
+  let failed = $state('');
+
+  onMount(() => {
+    const s = new Scene(host, {
+      device(id, action, at) {
+        menu = null;
+        if (action === 'context') {
+          ws.selected = id;
+          ws.selectedLink = null;
+          ws.selectedNote = null;
+          menu = { id, x: at.x, y: at.y };
+          return;
+        }
+        if (ws.connection !== 'none') void ws.clickForCable(id, at.x, at.y);
+        else if (ws.tool === 'delete') void ws.deleteDevice(id);
+        else if (ws.tool === 'pdu') void ws.clickForPdu(id);
+        else if (ws.tool === 'inspect') ws.openPanel(id, 'tables');
+        else if (ws.placing) placeAtPointer();
+      },
+      deviceClick(id) {
+        ws.selectedLink = null;
+        ws.selectedNote = null;
+        ws.openPanel(id);
+      },
+      deviceDragStart(id) {
+        ws.lab.checkpoint();
+        ws.selected = id;
+        ws.selectedLink = null;
+        ws.selectedNote = null;
+      },
+      deviceMoved(id, x, y) {
+        ws.lab.moveDevice(id, x, y);
+      },
+      link(id) {
+        menu = null;
+        if (ws.tool === 'delete') void ws.deleteLink(id);
+        else {
+          ws.selectedLink = id;
+          ws.selected = null;
+          ws.selectedNote = null;
+        }
+      },
+      note(id, action) {
+        menu = null;
+        if (action === 'click') {
+          if (ws.tool === 'delete') {
+            ws.lab.checkpoint();
+            ws.lab.removeNote(id);
+            return;
+          }
+          ws.selectedNote = id;
+          ws.selected = null;
+          ws.selectedLink = null;
+        } else if (action === 'edit') startEditNote(id);
+        else ws.lab.checkpoint();
+      },
+      noteMoved(id, x, y) {
+        ws.lab.moveNote(id, x, y);
+      },
+      empty(world, at) {
+        menu = null;
+        if (ws.placing) {
+          const p = s.snap(world);
+          void ws.placeDevice(ws.placing.kind, p.x, p.y);
+          ws.choosePlacing(null);
+          return;
+        }
+        if (ws.tool === 'note') {
+          ws.lab.checkpoint();
+          const note = ws.lab.addNote(world.x, world.y, 'Note');
+          ws.selectedNote = note.id;
+          ws.setTool('select');
+          void tick().then(() => startEditNote(note.id, true));
+          return;
+        }
+        if (ws.connection !== 'none' && ws.cableFrom) ws.cancelCable();
+        ws.selected = null;
+        ws.selectedLink = null;
+        ws.selectedNote = null;
+        void at;
+      },
+      zoomChanged(zoom) {
+        ws.zoom = zoom;
+      },
+    });
+    s.getTransits = () => sim.transits;
+    s.getCaptions = () => sim.captions;
+    s.getNowUs = () => {
+      const now = sim.currentUs();
+      sim.pruneTransits(now);
+      return now;
+    };
+    ws.canvas = {
+      setZoom: (z) => s.setZoom(z),
+      fit: () => s.fit(),
+      centre: () => s.centre(),
+      exportPng: () => s.exportPng(),
+    };
+    s.init().then(
+      () => {
+        scene = s;
+      },
+      (error) => {
+        failed = error instanceof Error ? error.message : String(error);
+      },
+    );
+    const scheme = window.matchMedia('(prefers-color-scheme: dark)');
+    const onScheme = () => void s.retheme();
+    scheme.addEventListener('change', onScheme);
+    return () => {
+      scheme.removeEventListener('change', onScheme);
+      ws.canvas = null;
+      s.destroy();
+    };
+  });
+
+  $effect(() => {
+    const s = scene;
+    if (!s) return;
+    const model: SceneModel = {
+      devices: $state.snapshot(ws.lab.devices) as LabDevice[],
+      links: $state.snapshot(ws.lab.links) as LabLink[],
+      notes: $state.snapshot(ws.lab.notes) as LabNote[],
+      linkUp: $state.snapshot(sim.linkUp),
+      selected: ws.selected,
+      selectedLink: ws.selectedLink,
+      selectedNote: ws.selectedNote,
+      showPortNames: settings.portNames,
+      grid: settings.grid,
+      snap: settings.snap,
+      cableFrom: ws.cableFrom ? { ...ws.cableFrom } : null,
+      pduFrom: ws.pduFrom,
+      draggable: ws.tool === 'select' && ws.connection === 'none' && !ws.placing && !ws.lab.readOnly,
+    };
+    void s.draw(model);
+  });
+
+  $effect(() => {
+    void ws.fitRequest;
+    scene?.fit();
+  });
+
+  $effect(() => {
+    void settings.theme;
+    if (scene) void tick().then(() => scene?.retheme());
+  });
+
+  $effect(() => {
+    const s = scene;
+    if (!s) return;
+    if (ws.placing) s.setCursor('copy');
+    else if (ws.connection !== 'none') s.setCursor('crosshair');
+    else if (ws.tool === 'delete') s.setCursor('not-allowed');
+    else if (ws.tool === 'note' || ws.tool === 'pdu') s.setCursor('crosshair');
+    else s.setCursor('default');
+  });
+
+  function placeAtPointer() {
+    if (!ws.placing || !scene) return;
+    const p = scene.centre();
+    void ws.placeDevice(ws.placing.kind, p.x, p.y);
+    ws.choosePlacing(null);
+  }
+
+  function onDragOver(event: DragEvent) {
+    if (event.dataTransfer?.types.includes('application/x-hopwise-kind')) {
+      event.preventDefault();
+      event.dataTransfer.dropEffect = 'copy';
+    }
+  }
+
+  function onDrop(event: DragEvent) {
+    const kind = event.dataTransfer?.getData('application/x-hopwise-kind') as DeviceKind | undefined;
+    if (!kind || !scene) return;
+    event.preventDefault();
+    const p = scene.snap(scene.hostPoint(event.clientX, event.clientY));
+    void ws.placeDevice(kind, p.x, p.y);
+  }
+
+  function hostOffset(): { left: number; top: number } {
+    const rect = host.getBoundingClientRect();
+    return { left: rect.left, top: rect.top };
+  }
+
+  function startEditNote(id: number, selectAll = false) {
+    const note = ws.lab.notes.find((n) => n.id === id);
+    if (!note || !scene) return;
+    const page = scene.pageOf({ x: note.x, y: note.y });
+    const off = hostOffset();
+    editing = { kind: 'note', id, x: page.x - off.left, y: page.y - off.top, value: note.text, error: '' };
+    void tick().then(() => {
+      const input = host.querySelector<HTMLInputElement>('.editor input');
+      input?.focus();
+      if (selectAll) input?.select();
+    });
+  }
+
+  function startRename(id: number) {
+    const device = ws.lab.device(id);
+    if (!device || !scene) return;
+    const page = scene.pageOf({ x: device.x, y: device.y + 34 });
+    const off = hostOffset();
+    editing = { kind: 'device', id, x: page.x - off.left - 60, y: page.y - off.top, value: device.name, error: '' };
+    void tick().then(() => {
+      const input = host.querySelector<HTMLInputElement>('.editor input');
+      input?.focus();
+      input?.select();
+    });
+  }
+
+  $effect(() => {
+    if (ws.renaming !== null) {
+      startRename(ws.renaming);
+      ws.renaming = null;
+    }
+  });
+
+  async function commitEdit() {
+    const e = editing;
+    if (!e) return;
+    if (e.kind === 'note') {
+      const text = e.value.trim();
+      ws.lab.checkpoint();
+      if (text) ws.lab.editNote(e.id, text.slice(0, 60));
+      else ws.lab.removeNote(e.id);
+      editing = null;
+      return;
+    }
+    const problem = await ws.renameDevice(e.id, e.value);
+    if (problem) {
+      editing = { ...e, error: problem };
+      return;
+    }
+    editing = null;
+  }
+
+  function onEditorKey(event: KeyboardEvent) {
+    if (event.key === 'Enter') {
+      event.preventDefault();
+      void commitEdit();
+    } else if (event.key === 'Escape') {
+      event.stopPropagation();
+      editing = null;
+    }
+  }
+
+  function closeMenu() {
+    menu = null;
+  }
+
+  const menuDevice = $derived(menu ? ws.lab.device(menu.id) : undefined);
+</script>
+
+<svelte:window onpointerdown={(e) => { if (e.button !== 2 && menu && !(e.target as HTMLElement).closest('.menu')) closeMenu(); }} />
+
+<div
+  class="stage"
+  bind:this={host}
+  role="application"
+  aria-label="Network canvas"
+  ondragover={onDragOver}
+  ondrop={onDrop}
+>
+  {#if failed}
+    <p class="failed">The canvas could not start: {failed}</p>
+  {/if}
+
+  {#if editing}
+    <div class="editor" style:left="{editing.x}px" style:top="{editing.y}px">
+      <input
+        class="field"
+        style:width={editing.kind === 'device' ? '120px' : '180px'}
+        style:font-family="var(--font-ui)"
+        bind:value={editing.value}
+        onkeydown={onEditorKey}
+        onblur={() => void commitEdit()}
+        maxlength={editing.kind === 'device' ? 24 : 60}
+        aria-label={editing.kind === 'device' ? 'Device name' : 'Note text'}
+      />
+      {#if editing.error}<p class="error" role="alert">{editing.error}</p>{/if}
+    </div>
+  {/if}
+</div>
+
+{#if menu && menuDevice}
+  <ul class="menu island" style:left="{menu.x}px" style:top="{menu.y}px" role="menu">
+    {#if menuDevice.kind === 'pc'}
+      <li role="none"><button role="menuitem" onclick={() => { ws.openPanel(menuDevice.id, 'terminal'); closeMenu(); }}>Open terminal</button></li>
+      <li role="none"><button role="menuitem" onclick={() => { ws.setTool('pdu'); ws.pduFrom = menuDevice.id; closeMenu(); }}>Ping from {menuDevice.name}…</button></li>
+    {:else}
+      <li role="none"><button role="menuitem" onclick={() => { ws.openPanel(menuDevice.id, 'tables'); closeMenu(); }}>Open MAC table</button></li>
+    {/if}
+    <li role="none"><button role="menuitem" onclick={() => { ws.renaming = menuDevice.id; closeMenu(); }}>Rename</button></li>
+    <li class="rule" role="separator"></li>
+    <li role="none"><button role="menuitem" class="danger" onclick={() => { void ws.deleteDevice(menuDevice.id); closeMenu(); }}><span>Delete</span><span class="hint">Del</span></button></li>
+  </ul>
+{/if}
+
+{#if ws.portPrompt}
+  {@const prompt = ws.portPrompt}
+  {@const device = ws.lab.device(prompt.device)}
+  <div class="ports island" style:left="{Math.min(prompt.x + 12, window.innerWidth - 220)}px" style:top="{Math.min(prompt.y, window.innerHeight - 280)}px" role="dialog" aria-label="Choose a port">
+    <h2>{device?.name} port</h2>
+    <ul>
+      {#each prompt.ports as port (port.name)}
+        <li>
+          <button class="mono" disabled={port.usedBy !== null} onclick={() => void ws.pickPort(prompt.device, port.name)}>
+            <span>{port.name}</span>
+            <span class="status" class:free={port.usedBy === null}>{port.usedBy ? `Used by ${port.usedBy}` : 'Free'}</span>
+          </button>
+        </li>
+      {/each}
+    </ul>
+  </div>
+{/if}
+
+<style>
+  .stage {
+    position: absolute;
+    inset: 0;
+    overflow: hidden;
+  }
+  .failed {
+    position: absolute;
+    top: 80px;
+    left: 50%;
+    transform: translateX(-50%);
+    color: var(--bad);
+  }
+  .editor {
+    position: absolute;
+    z-index: 5;
+  }
+  .editor .error {
+    margin-top: 4px;
+    padding: 4px 8px;
+    border: 1px solid var(--bad);
+    border-radius: var(--radius-control);
+    background: var(--surface);
+    color: var(--bad);
+    font-size: 12.5px;
+    width: max-content;
+    max-width: 240px;
+  }
+  .menu {
+    position: fixed;
+    z-index: 20;
+    min-width: 184px;
+    margin: 0;
+    padding: 3px;
+    list-style: none;
+    border-radius: var(--radius-card);
+    box-shadow: var(--shadow-menu);
+  }
+  .menu button {
+    display: flex;
+    justify-content: space-between;
+    width: 100%;
+    height: 26px;
+    padding: 0 10px;
+    border: 0;
+    border-radius: var(--radius-key);
+    background: transparent;
+    font-size: 13.5px;
+    text-align: left;
+    align-items: center;
+  }
+  .menu button:hover,
+  .menu button:focus-visible {
+    background: var(--surface-2);
+  }
+  .menu .danger {
+    color: var(--bad);
+  }
+  .menu .hint {
+    font-size: 12px;
+    color: var(--text-2);
+  }
+  .menu .rule {
+    height: 1px;
+    margin: 4px 4px;
+    background: var(--border);
+  }
+  .ports {
+    position: fixed;
+    z-index: 20;
+    width: 200px;
+    max-height: 272px;
+    overflow: auto;
+    padding: 8px 4px;
+    box-shadow: var(--shadow-menu);
+  }
+  .ports h2 {
+    padding: 0 10px 6px;
+    font-size: 12.5px;
+    font-weight: 600;
+  }
+  .ports ul {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+  .ports button {
+    display: flex;
+    justify-content: space-between;
+    width: 100%;
+    height: 28px;
+    padding: 0 10px;
+    border: 0;
+    border-radius: var(--radius-key);
+    background: transparent;
+    font-size: 12.5px;
+    align-items: center;
+  }
+  .ports button:hover:not(:disabled) {
+    background: var(--surface-3);
+  }
+  .ports button:disabled {
+    color: var(--text-2);
+  }
+  .ports .status {
+    font-family: var(--font-ui);
+    color: var(--text-2);
+  }
+  .ports .status.free {
+    color: var(--accent);
+  }
+</style>

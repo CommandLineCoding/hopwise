@@ -1,0 +1,117 @@
+<script lang="ts">
+  import { ws } from '../lib/app';
+  import { formatAge } from '../lib/format';
+  import { sim } from '../lib/sim.svelte';
+
+  let { id }: { id: number } = $props();
+
+  const device = $derived(ws.lab.device(id));
+  const pc = $derived(sim.pcSnapshot(id));
+  const sw = $derived(sim.switchSnapshot(id));
+  let showAll = $state(false);
+
+  $effect(() => {
+    void sim.refresh(id);
+    const timer = setInterval(() => void sim.refresh(id), 500);
+    return () => clearInterval(timer);
+  });
+
+  const ports = $derived.by(() => {
+    if (!sw) return [];
+    if (showAll) return sw.ports;
+    const used = sw.ports.filter((p) => p.connected_to !== null);
+    const free = sw.ports.filter((p) => p.connected_to === null).slice(0, 2);
+    return [...used, ...free].sort((a, b) => sw.ports.indexOf(a) - sw.ports.indexOf(b));
+  });
+</script>
+
+{#if device?.kind === 'pc' && pc}
+  <h3>ARP cache</h3>
+  {#if pc.arp.length === 0}
+    <p class="empty">Empty. A ping to a neighbour fills it with an ARP request and reply.</p>
+  {:else}
+    <table class="data">
+      <thead><tr><th>Address</th><th>MAC address</th><th>Age</th></tr></thead>
+      <tbody>
+        {#each pc.arp as row (row.ip)}
+          <tr><td>{row.ip}</td><td>{row.mac.toLowerCase()}</td><td>{formatAge(row.age_s)}</td></tr>
+        {/each}
+      </tbody>
+    </table>
+  {/if}
+
+  <h3>Routes</h3>
+  {#if pc.routes.length === 0}
+    <p class="empty">No routes until the PC has an address.</p>
+  {:else}
+    <table class="data">
+      <thead><tr><th>Destination</th><th>Via</th><th>Port</th></tr></thead>
+      <tbody>
+        {#each pc.routes as row (row.destination)}
+          <tr><td>{row.destination}</td><td>{row.via}</td><td>{row.port}</td></tr>
+        {/each}
+      </tbody>
+    </table>
+  {/if}
+  <p class="help">Entries in the ARP cache expire after 4 minutes, so the next ping sends a new ARP request.</p>
+  <button class="btn plain" onclick={() => void sim.clearArp(id)} disabled={pc.arp.length === 0}>Clear ARP cache</button>
+{:else if device?.kind === 'switch' && sw}
+  <h3>MAC address table</h3>
+  {#if sw.mac_table.length === 0}
+    <p class="empty">Empty. The switch fills it as frames arrive.</p>
+  {:else}
+    <table class="data">
+      <thead><tr><th>MAC</th><th>Port</th><th>Learned</th></tr></thead>
+      <tbody>
+        {#each sw.mac_table as row (row.mac)}
+          <tr><td>{row.mac}</td><td>{row.port}</td><td>{formatAge(row.age_s)} ago</td></tr>
+        {/each}
+      </tbody>
+    </table>
+  {/if}
+  <p class="help">The switch learns each sender's MAC from the port its frame came in on. Frames for an unknown MAC go out of every other port.</p>
+
+  <h3>Ports</h3>
+  <table class="data">
+    <thead><tr><th>Port</th><th>Connected to</th><th>Status</th></tr></thead>
+    <tbody>
+      {#each ports as row (row.port)}
+        <tr>
+          <td>{row.port}</td>
+          <td>{row.connected_to ?? 'none'}</td>
+          <td class:muted={row.connected_to === null}>{row.connected_to === null ? 'Not connected' : row.up ? 'Up' : 'Down'}</td>
+        </tr>
+      {/each}
+    </tbody>
+  </table>
+  <div class="row">
+    <button class="btn plain" onclick={() => void sim.clearMacTable(id)} disabled={sw.mac_table.length === 0}>Clear MAC table</button>
+    <button class="btn plain" onclick={() => (showAll = !showAll)}>{showAll ? 'Show fewer ports' : 'Show all ports'}</button>
+  </div>
+{:else}
+  <p class="empty">Loading.</p>
+{/if}
+
+<style>
+  h3 {
+    margin: 14px 0 6px;
+    font-size: 14px;
+  }
+  h3:first-child {
+    margin-top: 0;
+  }
+  .help {
+    margin: 10px 0 12px;
+    font-size: 12.5px;
+    color: var(--text-2);
+  }
+  .empty {
+    font-size: 12.5px;
+    color: var(--text-2);
+  }
+  .row {
+    display: flex;
+    gap: 8px;
+    margin-top: 12px;
+  }
+</style>

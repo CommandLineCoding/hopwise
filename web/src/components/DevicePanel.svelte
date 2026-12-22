@@ -1,0 +1,117 @@
+<script lang="ts">
+  import { ws, } from '../lib/app';
+  import { kindSummary } from '../lib/kinds';
+  import type { PanelTab } from '../lib/workspace.svelte';
+  import Icon from './Icon.svelte';
+  import PcConfig from './PcConfig.svelte';
+  import SwitchConfig from './SwitchConfig.svelte';
+  import TablesView from './TablesView.svelte';
+  import TerminalView from './TerminalView.svelte';
+  import TrafficView from './TrafficView.svelte';
+
+  const device = $derived(ws.panelDevice !== null ? ws.lab.device(ws.panelDevice) : undefined);
+
+  const tabs = $derived<{ id: PanelTab; label: string }[]>(
+    device?.kind === 'pc'
+      ? [
+          { id: 'config', label: 'Config' },
+          { id: 'terminal', label: 'Terminal' },
+          { id: 'tables', label: 'Tables' },
+          { id: 'traffic', label: 'Traffic' },
+        ]
+      : [
+          { id: 'config', label: 'Config' },
+          { id: 'tables', label: 'Tables' },
+          { id: 'traffic', label: 'Traffic' },
+        ],
+  );
+
+  function onKey(event: KeyboardEvent) {
+    const i = tabs.findIndex((t) => t.id === ws.panelTab);
+    if (event.key === 'ArrowRight') ws.panelTab = tabs[(i + 1) % tabs.length].id;
+    else if (event.key === 'ArrowLeft') ws.panelTab = tabs[(i + tabs.length - 1) % tabs.length].id;
+    else return;
+    event.preventDefault();
+  }
+</script>
+
+{#if device}
+  <aside class="panel island" aria-label="{device.name} settings">
+    <header>
+      <h2>{device.name}</h2>
+      <span class="kind">{kindSummary[device.kind]}</span>
+      <button class="close" onclick={() => ws.closePanel()} aria-label="Close panel"><Icon name="close" /></button>
+    </header>
+
+    <div class="seg tabs" role="tablist" tabindex="-1" onkeydown={onKey}>
+      {#each tabs as tab (tab.id)}
+        <button role="tab" aria-selected={ws.panelTab === tab.id} tabindex={ws.panelTab === tab.id ? 0 : -1} onclick={() => (ws.panelTab = tab.id)}>{tab.label}</button>
+      {/each}
+    </div>
+
+    <div class="body" role="tabpanel">
+      {#key `${device.id}:${ws.panelTab}`}
+        {#if ws.panelTab === 'config'}
+          {#if device.kind === 'pc'}<PcConfig id={device.id} />{:else}<SwitchConfig id={device.id} />{/if}
+        {:else if ws.panelTab === 'terminal' && device.kind === 'pc'}
+          <TerminalView id={device.id} />
+        {:else if ws.panelTab === 'tables'}
+          <TablesView id={device.id} />
+        {:else if ws.panelTab === 'traffic'}
+          <TrafficView id={device.id} />
+        {/if}
+      {/key}
+    </div>
+  </aside>
+{/if}
+
+<style>
+  .panel {
+    position: absolute;
+    top: 72px;
+    right: 16px;
+    z-index: 4;
+    display: flex;
+    flex-direction: column;
+    width: 356px;
+    max-height: calc(100% - 72px - 232px - 16px);
+    min-height: 120px;
+    padding: 14px 15px 15px;
+  }
+  header {
+    display: flex;
+    align-items: baseline;
+    gap: 8px;
+    margin-bottom: 12px;
+  }
+  h2 {
+    font-size: 18px;
+    font-weight: 700;
+  }
+  .kind {
+    font-size: 13px;
+    color: var(--text-2);
+  }
+  .close {
+    display: inline-flex;
+    margin-left: auto;
+    padding: 0;
+    border: 0;
+    background: transparent;
+    color: var(--text);
+    align-self: center;
+  }
+  .tabs {
+    display: flex;
+    width: 100%;
+    margin-bottom: 12px;
+  }
+  .tabs button {
+    height: 28px;
+    padding: 0 6px;
+  }
+  .body {
+    min-height: 0;
+    overflow: auto;
+  }
+</style>

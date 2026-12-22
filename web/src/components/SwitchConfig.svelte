@@ -1,0 +1,53 @@
+<script lang="ts">
+  import { ws } from '../lib/app';
+
+  let { id }: { id: number } = $props();
+
+  const device = $derived(ws.lab.device(id));
+  let name = $state('');
+  let problem = $state('');
+  let loadedFor = $state(-1);
+
+  $effect(() => {
+    if (loadedFor !== id) {
+      name = device?.name ?? '';
+      loadedFor = id;
+      problem = '';
+    }
+  });
+
+  async function save() {
+    problem = (await ws.renameDevice(id, name)) ?? '';
+  }
+</script>
+
+<form onsubmit={(e) => { e.preventDefault(); void save(); }}>
+  <label class="label" for="switch-name">Name</label>
+  <input id="switch-name" class="field" style:font-family="var(--font-ui)" bind:value={name} maxlength="24" />
+  {#if problem}<p class="problem" role="alert">{problem}</p>{/if}
+
+  <p class="facts">24 Fast Ethernet ports (fa0/1 to fa0/24) and 2 Gigabit ports (g0/1, g0/2).</p>
+  <p class="facts">A switch has no address to set. It works out where each device is by reading the source MAC of every frame, and the Tables tab shows what it has learned so far.</p>
+
+  <div class="actions">
+    <button type="submit" class="btn primary" disabled={name.trim() === device?.name || ws.lab.readOnly}>Rename</button>
+  </div>
+</form>
+
+<style>
+  .problem {
+    margin-top: 4px;
+    font-size: 12.5px;
+    color: var(--bad);
+  }
+  .facts {
+    margin-top: 12px;
+    font-size: 12.5px;
+    color: var(--text-2);
+  }
+  .actions {
+    display: flex;
+    justify-content: flex-end;
+    margin-top: 16px;
+  }
+</style>
