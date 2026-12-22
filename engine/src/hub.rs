@@ -2,7 +2,7 @@
 //!
 //! A hub has one shared medium. If a second frame arrives while the first is
 //! still being repeated, the two collide. The simulator counts the collision
-//! and drops the second frame, and its sender tries again later.
+//! and drops the second frame. A protocol that retries, such as ARP, sends it again.
 
 use serde::Serialize;
 
@@ -76,7 +76,7 @@ impl Hub {
             if self.collisions.len() > COLLISION_LIMIT {
                 self.collisions.remove(0);
             }
-            ctx.note("Layer 1: another frame is still on the shared medium, so the two collide. The hub drops this frame and its sender will try again.");
+            ctx.note("Layer 1: another frame is still on the shared medium, so the two collide. The hub drops this frame, so it is lost unless its sender sends it again.");
             return;
         }
         if frame.hops >= MAX_HOPS {
