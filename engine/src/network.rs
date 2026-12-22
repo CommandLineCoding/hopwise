@@ -10,6 +10,7 @@ use crate::event::{
     Time, TrafficRow, Update,
 };
 use crate::frame::{Frame, FrameInfo, Proto};
+use crate::hub::Hub;
 use crate::pc::{ArpRow, Pc, RouteRow};
 use crate::switch::{MacRow, Switch};
 
@@ -149,6 +150,22 @@ pub enum Snapshot {
         ports: Vec<PortRow>,
         traffic: Vec<TrafficRow>,
     },
+    Hub {
+        name: String,
+        ports: Vec<HubPortRow>,
+        /// Times of recent collisions, in microseconds.
+        collisions: Vec<Time>,
+        traffic: Vec<TrafficRow>,
+    },
+}
+
+#[derive(Serialize)]
+pub struct HubPortRow {
+    pub port: String,
+    pub connected_to: Option<String>,
+    pub up: bool,
+    pub last_in_us: Option<Time>,
+    pub last_out_us: Option<Time>,
 }
 
 impl Network {
@@ -163,12 +180,26 @@ impl Network {
     // Building the topology
 
     pub fn add_device(&mut self, id: DeviceId, kind: Kind, name: String) -> Result<(), String> {
+        self.add_device_sized(id, kind, name, None)
+    }
+
+    pub fn add_device_sized(
+        &mut self,
+        id: DeviceId,
+        kind: Kind,
+        name: String,
+        ports: Option<usize>,
+    ) -> Result<(), String> {
         if self.devices.contains_key(&id) {
             return Err(format!("device {id} already exists"));
         }
         let device = match kind {
-            Kind::Pc => Device::Pc(Box::new(Pc::new(id, name))),
+            Kind::Pc | Kind::Laptop | Kind::Server => {
+                Device::Pc(Box::new(Pc::new(id, name).with_kind(kind)))
+            }
             Kind::Switch => Device::Switch(Switch::new(name)),
+            Kind::Bridge => Device::Switch(Switch::bridge(name)),
+            Kind::Hub => Device::Hub(Hub::new(name, ports.unwrap_or(6))),
         };
         self.devices.insert(id, device);
         Ok(())
@@ -686,7 +717,7 @@ impl Network {
         let dst_name = dst_device.name().to_string();
         let dst_ip = match dst_device {
             Device::Pc(pc) => pc.config().ip,
-            Device::Switch(_) => None,
+            Device::Switch(_) | Device::Hub(_) => None,
         };
         match self.devices.get(&src) {
             Some(Device::Pc(_)) => {}
@@ -790,6 +821,7 @@ impl Network {
         match self.devices.get_mut(&id) {
             Some(Device::Pc(pc)) => pc.clear_traffic(),
             Some(Device::Switch(s)) => s.clear_traffic(),
+            Some(Device::Hub(h)) => h.clear_traffic(),
             None => return Err(format!("no device {id}")),
         }
         Ok(())
@@ -851,6 +883,29 @@ impl Network {
                     mac_table: s.mac_rows(self.now),
                     ports,
                     traffic: s.traffic(),
+                }
+            }
+            Device::Hub(h) => {
+                let ports = h
+                    .port_names()
+                    .into_iter()
+                    .enumerate()
+                    .map(|(i, port)| {
+                        let activity = h.activity(i);
+                        HubPortRow {
+                            port,
+                            connected_to: self.peer_label(id, i),
+                            up: h.port_up(i),
+                            last_in_us: activity.last_in_us,
+                            last_out_us: activity.last_out_us,
+                        }
+                    })
+                    .collect();
+                Snapshot::Hub {
+                    name: h.name.clone(),
+                    ports,
+                    collisions: h.collisions().to_vec(),
+                    traffic: h.traffic(),
                 }
             }
         })

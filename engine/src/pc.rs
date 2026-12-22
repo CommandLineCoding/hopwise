@@ -8,7 +8,7 @@ use std::collections::HashMap;
 use std::net::Ipv4Addr;
 
 use crate::addr::{Mac, network_address, parse_cidr, prefix_len, same_subnet};
-use crate::device::{Ctx, Timer, TrafficLog};
+use crate::device::{Ctx, Kind, Timer, TrafficLog};
 use crate::event::{DeviceId, PduStatus, SimEvent, Time, TrafficRow};
 use crate::frame::{Arp, ArpOp, Frame, Icmp, IpBody, Ipv4Packet, Payload};
 
@@ -89,6 +89,7 @@ pub struct RouteRow {
 #[derive(Clone)]
 pub struct Pc {
     pub name: String,
+    kind: Kind,
     mac: Mac,
     cfg: IpConfig,
     link_up: bool,
@@ -106,6 +107,7 @@ impl Pc {
     pub fn new(id: DeviceId, name: String) -> Self {
         Pc {
             name,
+            kind: Kind::Pc,
             mac: Mac::for_port(0x01, id, 0),
             cfg: IpConfig::default(),
             link_up: false,
@@ -117,6 +119,16 @@ impl Pc {
             ident: (id as u16).wrapping_mul(257).wrapping_add(1),
             traffic: TrafficLog::default(),
         }
+    }
+
+    /// A laptop or a server uses the same stack as a PC. Only the kind differs.
+    pub fn with_kind(mut self, kind: Kind) -> Self {
+        self.kind = kind;
+        self
+    }
+
+    pub fn kind(&self) -> Kind {
+        self.kind
     }
 
     pub fn mac(&self) -> Mac {

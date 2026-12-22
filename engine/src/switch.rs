@@ -9,7 +9,7 @@ use serde::Serialize;
 use std::collections::HashMap;
 
 use crate::addr::Mac;
-use crate::device::{Ctx, TrafficLog};
+use crate::device::{Ctx, Kind, TrafficLog};
 use crate::event::{SimEvent, Time, TrafficRow};
 use crate::frame::Frame;
 
@@ -30,6 +30,8 @@ struct MacEntry {
 #[derive(Clone)]
 pub struct Switch {
     pub name: String,
+    kind: Kind,
+    ports: Vec<String>,
     table: HashMap<Mac, MacEntry>,
     up: Vec<bool>,
     traffic: TrafficLog,
@@ -43,26 +45,45 @@ pub struct MacRow {
 }
 
 impl Switch {
+    /// A 24 port Fast Ethernet switch with two Gigabit uplinks.
     pub fn new(name: String) -> Self {
-        let total = FAST_ETHERNET_PORTS + GIGABIT_PORTS;
+        let mut ports: Vec<String> = (1..=FAST_ETHERNET_PORTS)
+            .map(|i| format!("fa0/{i}"))
+            .collect();
+        ports.extend((1..=GIGABIT_PORTS).map(|i| format!("g0/{i}")));
+        Self::with_ports(name, Kind::Switch, ports)
+    }
+
+    /// A bridge joins two LAN segments. It learns and forwards like a switch, with two ports.
+    pub fn bridge(name: String) -> Self {
+        Self::with_ports(
+            name,
+            Kind::Bridge,
+            vec!["port 1".to_string(), "port 2".to_string()],
+        )
+    }
+
+    fn with_ports(name: String, kind: Kind, ports: Vec<String>) -> Self {
         Switch {
             name,
+            kind,
+            up: vec![false; ports.len()],
+            ports,
             table: HashMap::new(),
-            up: vec![false; total],
             traffic: TrafficLog::default(),
         }
     }
 
+    pub fn kind(&self) -> Kind {
+        self.kind
+    }
+
     pub fn port_names(&self) -> Vec<String> {
-        let mut names: Vec<String> = (1..=FAST_ETHERNET_PORTS)
-            .map(|i| format!("fa0/{i}"))
-            .collect();
-        names.extend((1..=GIGABIT_PORTS).map(|i| format!("g0/{i}")));
-        names
+        self.ports.clone()
     }
 
     fn port_name(&self, port: usize) -> String {
-        self.port_names().swap_remove(port)
+        self.ports[port].clone()
     }
 
     pub fn receive(&mut self, ctx: &mut Ctx, port: usize, frame: Frame) {
