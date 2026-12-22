@@ -1,0 +1,22 @@
+{
+  "format": "hopwise-lab",
+  "version": 1,
+  "name": "mac-learning-across-two-switches",
+  "devices": [
+    { "id": 1, "kind": "pc", "name": "PC0", "x": 120, "y": 168, "config": { "ip": "192.168.1.10", "mask": "255.255.255.0", "gateway": "", "dns": "" } },
+    { "id": 2, "kind": "pc", "name": "PC1", "x": 120, "y": 384, "config": { "ip": "192.168.1.11", "mask": "255.255.255.0", "gateway": "", "dns": "" } },
+    { "id": 3, "kind": "switch", "name": "Switch0", "x": 360, "y": 276 },
+    { "id": 4, "kind": "switch", "name": "Switch1", "x": 648, "y": 276 },
+    { "id": 5, "kind": "pc", "name": "PC2", "x": 888, "y": 168, "config": { "ip": "192.168.1.12", "mask": "255.255.255.0", "gateway": "", "dns": "" } },
+    { "id": 6, "kind": "pc", "name": "PC3", "x": 888, "y": 384, "config": { "ip": "192.168.1.13", "mask": "255.255.255.0", "gateway": "", "dns": "" } }
+  ],
+  "links": [
+    { "id": 7, "a": { "device": 1, "port": "eth0" }, "b": { "device": 3, "port": "fa0/1" }, "cable": "straight" },
+    { "id": 8, "a": { "device": 2, "port": "eth0" }, "b": { "device": 3, "port": "fa0/2" }, "cable": "straight" },
+    { "id": 9, "a": { "device": 3, "port": "g0/1" }, "b": { "device": 4, "port": "g0/1" }, "cable": "cross" },
+    { "id": 10, "a": { "device": 5, "port": "eth0" }, "b": { "device": 4, "port": "fa0/1" }, "cable": "straight" },
+    { "id": 11, "a": { "device": 6, "port": "eth0" }, "b": { "device": 4, "port": "fa0/2" }, "cable": "straight" }
+  ],
+  "notes": [{ "id": 12, "x": 456, "y": 360, "text": "192.168.1.0/24" }],
+  "nextId": 13
+}
