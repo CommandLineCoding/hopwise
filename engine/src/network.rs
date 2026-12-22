@@ -600,9 +600,16 @@ impl Network {
                 break;
             }
             budget -= cost;
+            // Playing in simulation mode keeps a snapshot before each event, so Back works afterwards.
+            // It is taken before the task leaves the queue, or Back would lose that task.
+            self.push_history();
+            let before = self.event_count();
             let entry = self.queue.pop().expect("peeked entry");
             self.now = self.now.max(entry.at);
             self.handle(entry.task);
+            if self.event_count() == before {
+                self.drop_history_entry();
+            }
         }
         if self.queue.is_empty() && budget > 0.0 {
             self.now += budget as Time;
