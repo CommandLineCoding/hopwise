@@ -2,6 +2,38 @@
 
 export type Proto = 'arp' | 'icmp';
 
+export interface FrameInfo {
+  ethernet: { dst: string; src: string; ethertype: string };
+  arp: { operation: string; sender_mac: string; sender_ip: string; target_mac: string; target_ip: string } | null;
+  ipv4: { version: number; ttl: number; protocol: string; src: string; dst: string } | null;
+  icmp: { kind: string; code: number; identifier: string; sequence: number } | null;
+}
+
+export interface OutFrame {
+  port: string;
+  proto: Proto;
+  summary: string;
+  info: FrameInfo;
+}
+
+/** The short form of an event, as listed in the simulation panel. */
+export interface EventRow {
+  index: number;
+  time_us: number;
+  last_device: number | null;
+  at_device: number;
+  proto: Proto;
+  summary: string;
+}
+
+export interface FrameEvent extends EventRow {
+  port: string;
+  link: number | null;
+  inbound: FrameInfo | null;
+  outbound: OutFrame[];
+  steps: string[];
+}
+
 export type SimEvent =
   | {
       type: 'transit';
@@ -14,12 +46,15 @@ export type SimEvent =
       end_us: number;
       proto: Proto;
       summary: string;
+      frame: FrameInfo;
     }
   | { type: 'mac_learned'; time_us: number; device: number; mac: string; port: string; moved: boolean }
   | { type: 'arp_learned'; time_us: number; device: number; ip: string; mac: string }
   | { type: 'link_state'; link: number; up: boolean }
   | { type: 'config_changed'; device: number }
-  | { type: 'notice'; time_us: number; text: string };
+  | { type: 'notice'; time_us: number; text: string }
+  | { type: 'frame_event'; index: number }
+  | { type: 'rewound'; events: number };
 
 export type PduStatus = 'in_progress' | 'successful' | 'failed';
 

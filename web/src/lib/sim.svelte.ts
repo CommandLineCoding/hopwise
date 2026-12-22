@@ -1,5 +1,5 @@
 import { EngineClient, EngineError } from './engine/client';
-import type { PcSnapshot, PduView, Proto, SimEvent, Snapshot, SwitchSnapshot, Update } from './engine/protocol';
+import type { EventRow, FrameEvent, FrameInfo, PcSnapshot, PduView, Proto, SimEvent, Snapshot, SwitchSnapshot, Update } from './engine/protocol';
 import { SPEED_FACTOR, settings } from './settings.svelte';
 import type { CableKind, IpSettings, LabData } from './types';
 
@@ -21,7 +21,30 @@ export interface Caption {
   until: number;
 }
 
+/** One frame seen by a capture on a cable. */
+export interface CaptureRow {
+  no: number;
+  timeUs: number;
+  source: string;
+  destination: string;
+  proto: Proto;
+  info: string;
+  frame: FrameInfo;
+}
+
+export type SimMode = 'realtime' | 'simulation';
+
+/** Shown after a PDU ends while stepping through events. */
+export interface Finished {
+  pdu: PduView;
+  /** How many events the run took, counted from the event the PDU started at. */
+  events: number;
+  startIndex: number;
+  arpFirst: boolean;
+}
+
 const CAPTION_MS = 4000;
+const CAPTURE_LIMIT = 2000;
 const TERMINAL_LIMIT = 100_000;
 
 /** Everything the page knows about the running simulation. */
@@ -33,7 +56,31 @@ export class SimStore {
   linkUp = $state<Record<number, boolean>>({});
   snapshots = $state<Record<number, Snapshot>>({});
   /** The newest notice from the engine, for the page to show. */
-  notice = $state<{ id: number; text: string } | null>(null);
+  notice = $state<{ id: number; text: string; kind: 'info' | 'error' } | null>(null);
+
+  // Simulation mode
+  mode = $state<SimMode>('realtime');
+  /** True while the clock is stopped, which is always the case in simulation mode unless Play is on. */
+  paused = $state(false);
+  playing = $state(false);
+  eventRows = $state<EventRow[]>([]);
+  eventCount = $state(0);
+  /** The most events seen in this run. It stays while the person steps back, so the panel can say "of 14". */
+  peak = $state(0);
+  selected = $state<number | null>(null);
+  detail = $state<FrameEvent | null>(null);
+  filters = $state<Record<Proto, boolean>>({ arp: true, icmp: true });
+  finished = $state<Finished | null>(null);
+  /** The clock when simulation mode began. Times in simulation mode count from here. */
+  origin = $state(0);
+  /** Whether the PDU details window is open for the selected event. */
+  detailsOpen = $state(false);
+
+  // Captures on cables
+  captureLinks = $state<number[]>([]);
+  captureRows = $state<Record<number, CaptureRow[]>>({});
+  /** The cable whose capture is open in the panel. */
+  captureOpen = $state<number | null>(null);
 
   /** Read every frame by the canvas, so these are plain values. */
   transits: Transit[] = [];
@@ -44,6 +91,10 @@ export class SimStore {
   private terminals = new Map<number, string>();
   private terminalListeners = new Map<number, Set<(text: string) => void>>();
   private noticeId = 0;
+  private refreshTimer: ReturnType<typeof setTimeout> | null = null;
+  private refreshToken = 0;
+  private pduStarts = new Map<number, number>();
+  private seenPdus = new Set<number>();
 
   /** Set by the page. Called when a command inside the engine changed a device's address settings. */
   onConfigChanged: (device: number) => void = () => {};
@@ -80,14 +131,21 @@ export class SimStore {
     if (update.pdus) {
       this.pdus = update.pdus;
       this.onPdusChanged(update.pdus);
+      if (this.mode === 'simulation') this.checkFinished(update.pdus);
     }
     for (const chunk of update.terminal) this.appendTerminal(chunk.device, chunk.text);
     for (const event of update.events) this.handleEvent(event);
+    if (this.mode === 'simulation' && this.playing && !update.busy) {
+      this.playing = false;
+      this.client?.setPaused(true);
+      this.paused = true;
+    }
   }
 
   private handleEvent(event: SimEvent) {
     switch (event.type) {
       case 'transit':
+        this.capture(event);
         this.transits.push({
           link: event.link,
           fromDevice: event.from_device,
@@ -110,9 +168,212 @@ export class SimStore {
         this.onConfigChanged(event.device);
         break;
       case 'notice':
-        this.notice = { id: ++this.noticeId, text: event.text };
+        this.notice = { id: ++this.noticeId, text: event.text, kind: 'error' };
+        break;
+      case 'frame_event':
+        this.refreshSoon();
+        break;
+      case 'rewound':
+        this.transits = [];
+        this.refreshSoon();
         break;
     }
+  }
+
+  // Captures
+
+  private capture(event: Extract<SimEvent, { type: 'transit' }>) {
+    if (!this.captureLinks.includes(event.link)) return;
+    const rows = this.captureRows[event.link] ?? [];
+    const f = event.frame;
+    const ip = f.ipv4;
+    rows.push({
+      no: rows.length + 1,
+      timeUs: event.start_us,
+      source: ip ? ip.src : f.arp ? f.arp.sender_ip : f.ethernet.src,
+      destination: ip ? ip.dst : f.arp && f.arp.operation.startsWith('1') ? 'broadcast' : f.arp ? f.arp.target_ip : f.ethernet.dst,
+      proto: event.proto,
+      info: event.summary,
+      frame: f,
+    });
+    if (rows.length > CAPTURE_LIMIT) rows.shift();
+    this.captureRows[event.link] = rows;
+  }
+
+  startCapture(link: number) {
+    if (!this.captureLinks.includes(link)) this.captureLinks = [...this.captureLinks, link];
+    this.captureRows[link] ??= [];
+    this.captureOpen = link;
+  }
+
+  stopCapture(link: number) {
+    this.captureLinks = this.captureLinks.filter((l) => l !== link);
+    if (this.captureOpen === link) this.captureOpen = null;
+  }
+
+  clearCapture(link: number) {
+    this.captureRows[link] = [];
+  }
+
+  // Simulation mode
+
+  private refreshSoon() {
+    if (this.refreshTimer) return;
+    this.refreshTimer = setTimeout(() => {
+      this.refreshTimer = null;
+      void this.refreshEvents();
+    }, 30);
+  }
+
+  async refreshEvents() {
+    const token = ++this.refreshToken;
+    const reply = await this.call<{ rows: EventRow[]; events: number }>({ cmd: 'event_log' });
+    if (token !== this.refreshToken) return;
+    this.eventRows = reply.rows;
+    this.eventCount = reply.events;
+    this.peak = Math.max(this.peak, reply.events);
+    const last = reply.rows.at(-1)?.index ?? null;
+    if (this.selected !== null && !reply.rows.some((r) => r.index === this.selected)) this.selected = null;
+    if (this.mode === 'simulation' && last !== null && (this.playing || this.followLatest)) await this.select(last);
+    else if (this.selected !== null) await this.select(this.selected);
+  }
+
+  /** When true the panel follows the newest event, as it does after Next. */
+  followLatest = true;
+
+  async select(index: number | null) {
+    this.selected = index;
+    if (index === null) {
+      this.detail = null;
+      return;
+    }
+    try {
+      const { event } = await this.call<{ event: FrameEvent }>({ cmd: 'event_detail', index });
+      if (this.selected === index) this.detail = event;
+    } catch {
+      this.detail = null;
+    }
+  }
+
+  clickRow(index: number) {
+    this.followLatest = false;
+    this.detailsOpen = true;
+    void this.select(index);
+  }
+
+  async setMode(mode: SimMode) {
+    if (mode === this.mode) return;
+    this.mode = mode;
+    this.playing = false;
+    this.detailsOpen = false;
+    this.finished = null;
+    this.selected = null;
+    this.detail = null;
+    if (mode === 'simulation') {
+      await this.call({ cmd: 'record', on: true });
+      this.origin = this.timeUs;
+      this.client?.setPaused(true);
+      this.paused = true;
+      this.followLatest = true;
+      this.pduStarts.clear();
+      this.seenPdus = new Set(this.pdus.filter((p) => p.status !== 'in_progress').map((p) => p.id));
+      await this.refreshEvents();
+      this.peak = this.eventCount;
+    } else {
+      await this.call({ cmd: 'record', on: false });
+      this.client?.setPaused(false);
+      this.paused = false;
+    }
+  }
+
+  play() {
+    this.playing = true;
+    this.paused = false;
+    this.followLatest = true;
+    this.client?.setPaused(false);
+  }
+
+  pause() {
+    this.playing = false;
+    this.paused = true;
+    this.client?.setPaused(true);
+  }
+
+  togglePlay() {
+    if (this.playing) this.pause();
+    else this.play();
+  }
+
+  async next() {
+    if (this.playing) this.pause();
+    this.followLatest = true;
+    const reply = await this.call<{ stepped: boolean }>({ cmd: 'step' });
+    if (!reply.stepped) this.notice = { id: ++this.noticeId, text: 'Nothing else is waiting to happen.', kind: 'info' };
+  }
+
+  async back() {
+    if (this.playing) this.pause();
+    this.followLatest = true;
+    const reply = await this.call<{ rewound: boolean }>({ cmd: 'back' });
+    if (!reply.rewound) this.notice = { id: ++this.noticeId, text: 'This is where simulation mode started.', kind: 'info' };
+    this.finished = null;
+  }
+
+  /** Goes back to the moment simulation mode began. */
+  async reset() {
+    if (this.playing) this.pause();
+    for (let i = 0; i < 500; i++) {
+      const reply = await this.call<{ rewound: boolean; events: number }>({ cmd: 'back' });
+      if (!reply.rewound || reply.events === 0) break;
+    }
+    this.finished = null;
+    this.peak = 0;
+    this.followLatest = true;
+    this.transits = [];
+    await this.refreshEvents();
+    this.peak = this.eventCount;
+  }
+
+  private checkFinished(pdus: PduView[]) {
+    for (const pdu of pdus) {
+      if (pdu.status === 'in_progress' || this.seenPdus.has(pdu.id)) continue;
+      this.seenPdus.add(pdu.id);
+      // A failed PDU is explained by the message the workspace shows for it.
+      if (pdu.status !== 'successful') continue;
+      const startIndex = this.pduStarts.get(pdu.id) ?? 0;
+      const first = this.eventRows.find((r) => r.index >= startIndex);
+      this.finished = {
+        pdu,
+        startIndex,
+        events: Math.max(0, this.eventCount - startIndex),
+        arpFirst: first?.proto === 'arp',
+      };
+    }
+  }
+
+  /** Plays a finished PDU again from its first event. */
+  async replay() {
+    // Stop right after the PDU was sent: its first frame exists, and nothing has been delivered yet.
+    const keep = (this.finished?.startIndex ?? 0) + 1;
+    this.finished = null;
+    this.followLatest = true;
+    let events = this.eventCount;
+    for (let i = 0; i < 500 && events > keep; i++) {
+      const reply = await this.call<{ rewound: boolean; events: number }>({ cmd: 'back' });
+      if (!reply.rewound) break;
+      events = reply.events;
+    }
+    this.transits = [];
+    await this.refreshEvents();
+  }
+
+  /** A time for display: counted from the start of simulation mode while it is on. */
+  rel(us: number): number {
+    return this.mode === 'simulation' ? Math.max(0, us - this.origin) : us;
+  }
+
+  visibleRows(): EventRow[] {
+    return this.eventRows.filter((r) => this.filters[r.proto]);
   }
 
   private caption(device: number, text: string) {
@@ -122,7 +383,7 @@ export class SimStore {
 
   /** The simulated time right now, counting the part of a tick that has not been reported yet. */
   currentUs(): number {
-    if (!this.busy || this.transits.length === 0) return this.timeUs;
+    if (this.paused || !this.busy || this.transits.length === 0) return this.timeUs;
     const realMs = performance.now() - this.updatedAt;
     // One simulated millisecond takes `slow` real milliseconds to play.
     return this.timeUs + (realMs * 1000) / SPEED_FACTOR[settings.speed];
@@ -196,6 +457,7 @@ export class SimStore {
 
   async terminalInput(device: number, line: string) {
     await this.call({ cmd: 'terminal', device, line });
+    this.peak = this.eventCount;
   }
 
   async interrupt(device: number) {
@@ -203,7 +465,10 @@ export class SimStore {
   }
 
   async sendPdu(src: number, dst: number) {
-    await this.call({ cmd: 'send_pdu', src, dst });
+    const start = this.eventCount;
+    const reply = await this.call<{ pdu: number }>({ cmd: 'send_pdu', src, dst });
+    this.pduStarts.set(reply.pdu, start);
+    this.peak = this.eventCount;
   }
 
   async clearPdus() {
@@ -254,6 +519,16 @@ export class SimStore {
     this.captions = [];
     this.terminals.clear();
     this.pdus = [];
+    this.eventRows = [];
+    this.eventCount = 0;
+    this.peak = 0;
+    this.selected = null;
+    this.detail = null;
+    this.finished = null;
+    this.captureRows = {};
+    this.captureLinks = [];
+    this.captureOpen = null;
+    if (this.mode === 'simulation') await this.call({ cmd: 'record', on: true });
     for (const d of lab.devices) {
       await this.addDevice(d.id, d.kind, d.name);
       if (d.config) await this.setIp(d.id, d.config).catch(() => undefined);
