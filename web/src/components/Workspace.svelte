@@ -1,0 +1,564 @@
+<script lang="ts">
+  import { onMount } from 'svelte';
+  import { afterDiscardCheck, chooseAndOpenFile, goToStart, startNewLab } from '../lib/actions';
+  import { ws } from '../lib/app';
+  import { settings } from '../lib/settings.svelte';
+  import { sim } from '../lib/sim.svelte';
+  import { ui } from '../lib/ui.svelte';
+  import type { Tool } from '../lib/workspace.svelte';
+  import Canvas from './Canvas.svelte';
+  import DevicePanel from './DevicePanel.svelte';
+  import DevicePicker from './DevicePicker.svelte';
+  import Dialogs from './Dialogs.svelte';
+  import Icon from './Icon.svelte';
+  import PduPanel from './PduPanel.svelte';
+  import type { UiIconName } from '../lib/uiicons';
+
+  const tools: { id: Tool | 'draw' | 'complex'; icon: UiIconName; label: string; key?: string; disabled?: boolean }[] = [
+    { id: 'select', icon: 'select', label: 'Select', key: 'V' },
+    { id: 'inspect', icon: 'inspect', label: 'Inspect', key: 'I' },
+    { id: 'delete', icon: 'delete', label: 'Delete', key: 'Del' },
+    { id: 'note', icon: 'note', label: 'Add a note', key: 'N' },
+    { id: 'draw', icon: 'draw', label: 'Draw shapes (not in this version yet)', disabled: true },
+    { id: 'pdu', icon: 'simple-pdu', label: 'Send a simple PDU' },
+    { id: 'complex', icon: 'complex-pdu', label: 'Complex PDU (not in this version yet)', disabled: true },
+  ];
+
+  let menu: HTMLDivElement;
+
+  onMount(() => {
+    const onBeforeUnload = (event: BeforeUnloadEvent) => {
+      if (ws.lab.unsaved && ws.lab.devices.length > 0) {
+        event.preventDefault();
+        event.returnValue = '';
+      }
+    };
+    window.addEventListener('beforeunload', onBeforeUnload);
+    return () => window.removeEventListener('beforeunload', onBeforeUnload);
+  });
+
+  // Keep a copy in the browser a moment after the last change.
+  $effect(() => {
+    void JSON.stringify(ws.lab.data());
+    const timer = setTimeout(() => ws.autosave(), 800);
+    return () => clearTimeout(timer);
+  });
+
+  $effect(() => {
+    const notice = sim.notice;
+    if (notice) ws.toast(notice.text, 'error');
+  });
+
+  function typing(target: EventTarget | null): boolean {
+    const el = target as HTMLElement | null;
+    return !!el && (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.tagName === 'SELECT' || el.isContentEditable);
+  }
+
+  function onKey(event: KeyboardEvent) {
+    if (ui.dialog || typing(event.target)) return;
+    const mod = event.ctrlKey || event.metaKey;
+    const key = event.key.toLowerCase();
+    if (mod && key === 'z') {
+      event.preventDefault();
+      void (event.shiftKey ? ws.redo() : ws.undo());
+    } else if (mod && key === 'y') {
+      event.preventDefault();
+      void ws.redo();
+    } else if (mod && key === 's') {
+      event.preventDefault();
+      ui.open({ kind: 'save' });
+    } else if (mod && key === 'k') {
+      event.preventDefault();
+      window.dispatchEvent(new CustomEvent('hopwise:search'));
+    } else if (mod && key === '0') {
+      event.preventDefault();
+      ws.fit();
+    } else if (mod || event.altKey) {
+      return;
+    } else if (key === 'escape') {
+      ui.menuOpen = false;
+      if (ws.cableFrom || ws.portPrompt) ws.cancelCable();
+      else if (ws.placing || ws.connection !== 'none' || ws.tool !== 'select') ws.setTool('select');
+      else ws.resetSelection();
+    } else if (key === 'v') ws.setTool('select');
+    else if (key === 'i') ws.setTool('inspect');
+    else if (key === 'n') ws.setTool('note');
+    else if (key === 'c') ws.chooseConnection('auto');
+    else if (key === 'delete' || key === 'backspace') ws.deleteSelection();
+    else if (event.key === '?') ui.open({ kind: 'shortcuts' });
+  }
+
+  function onWindowClick(event: MouseEvent) {
+    if (ui.menuOpen && menu && !menu.contains(event.target as Node)) ui.menuOpen = false;
+  }
+
+  function chooseTool(id: string) {
+    if (id === 'draw' || id === 'complex') return;
+    ws.setTool(ws.tool === id && id !== 'select' ? 'select' : (id as Tool));
+  }
+
+  const status = $derived(ws.lab.readOnly ? 'Read only' : ws.lab.unsaved ? 'Not saved' : 'Saved');
+  const empty = $derived(ws.lab.devices.length === 0 && ws.lab.notes.length === 0);
+
+  function openPanelConfig(device: number) {
+    ws.openPanel(device, 'config');
+    ws.diagnosis = null;
+  }
+</script>
+
+<svelte:window onkeydown={onKey} onclick={onWindowClick} />
+
+<main class="workspace">
+  <Canvas />
+
+  <div class="menu-island island" bind:this={menu}>
+    <button class="burger" onclick={() => (ui.menuOpen = !ui.menuOpen)} aria-label="Main menu" aria-expanded={ui.menuOpen} aria-haspopup="menu"><Icon name="menu" /></button>
+    <span class="file mono" title={ws.lab.name}>{ws.lab.name}.clc</span>
+    <span class="saved" class:unsaved={ws.lab.unsaved}>{status}</span>
+
+    {#if ui.menuOpen}
+      <ul class="dropdown island" role="menu" onclick={() => (ui.menuOpen = false)}>
+        <li role="none"><button role="menuitem" onclick={() => afterDiscardCheck(() => void startNewLab())}>New lab</button></li>
+        <li role="none"><button role="menuitem" onclick={() => afterDiscardCheck(() => void chooseAndOpenFile())}>Open file…</button></li>
+        <li role="none"><button role="menuitem" onclick={() => ui.open({ kind: 'save' })}><span>Save or export…</span><span class="hint">Ctrl S</span></button></li>
+        <li class="rule" role="separator"></li>
+        <li role="none"><button role="menuitem" onclick={() => ui.open({ kind: 'settings' })}>Settings</button></li>
+        <li role="none"><button role="menuitem" onclick={() => ui.open({ kind: 'shortcuts' })}><span>Keyboard shortcuts</span><span class="hint">?</span></button></li>
+        <li class="rule" role="separator"></li>
+        <li role="none"><button role="menuitem" onclick={() => { ui.menuOpen = false; goToStart(); }}>Labs</button></li>
+      </ul>
+    {/if}
+  </div>
+
+  <div class="mode island" role="group" aria-label="View">
+    <button class="on" aria-pressed="true">Logical</button>
+    <button aria-pressed="false" disabled title="The floor plan view is not in this version yet">Physical</button>
+  </div>
+
+  <div class="save island">
+    <button class="plain" onclick={() => ui.open({ kind: 'save' })}>Save</button>
+    <button class="share" onclick={() => ui.open({ kind: 'share' })} disabled={ws.lab.devices.length === 0}>Share link</button>
+  </div>
+
+  <div class="tools island" role="toolbar" aria-label="Tools" aria-orientation="vertical">
+    {#each tools as t (t.id)}
+      <button
+        class="tool"
+        class:on={t.id === ws.tool && ws.connection === 'none' && !ws.placing}
+        disabled={t.disabled}
+        aria-pressed={t.id === ws.tool && ws.connection === 'none' && !ws.placing}
+        aria-label={t.label}
+        title={t.key ? `${t.label} (${t.key})` : t.label}
+        onclick={() => chooseTool(t.id)}
+      ><Icon name={t.icon} /></button>
+    {/each}
+  </div>
+
+  <div class="zoom island">
+    <button class="icon" onclick={() => void ws.undo()} disabled={!ws.lab.canUndo} aria-label="Undo" title="Undo (Ctrl Z)"><Icon name="undo" /></button>
+    <button class="icon" onclick={() => void ws.redo()} disabled={!ws.lab.canRedo} aria-label="Redo" title="Redo (Ctrl Shift Z)"><Icon name="redo" /></button>
+    <span class="bar"></span>
+    <button class="step" onclick={() => ws.canvas?.setZoom(ws.zoom / 1.2)} aria-label="Zoom out">−</button>
+    <span class="pct" aria-live="polite">{Math.round(ws.zoom * 100)}%</span>
+    <button class="step" onclick={() => ws.canvas?.setZoom(ws.zoom * 1.2)} aria-label="Zoom in">+</button>
+    <button class="fit" onclick={() => ws.fit()} title="Fit to screen (Ctrl 0)">Fit</button>
+  </div>
+
+  {#if ws.lab.readOnly}
+    <div class="banner island" role="status">
+      <span>This is a read-only copy from a link.</span>
+      <button class="btn" onclick={() => (ws.lab.readOnly = false)}>Edit a copy</button>
+    </div>
+  {/if}
+
+  {#if empty && settings.tips && !ws.lab.readOnly}
+    <section class="tips island" aria-label="Tips">
+      <h2>Build your first lab</h2>
+      <ol>
+        <li><b>1</b><span>Drag a PC and a switch from the bottom bar onto the canvas.</span></li>
+        <li><b>2</b><span>Pick Connections, then click one device and then the other.</span></li>
+        <li><b>3</b><span>Click a PC, set its address in Config, then ping from Terminal.</span></li>
+      </ol>
+      <div class="row">
+        <button class="btn" onclick={() => { settings.tips = false; settings.save(); }}>Hide tips</button>
+      </div>
+    </section>
+  {/if}
+
+  {#if ws.diagnosis}
+    {@const d = ws.diagnosis}
+    <section class="diagnosis" role="alert">
+      <div class="text">
+        <h2>{d.title}</h2>
+        <p>{d.body}</p>
+      </div>
+      <div class="buttons">
+        {#if d.openConfigFor !== undefined}
+          <button class="btn primary" onclick={() => openPanelConfig(d.openConfigFor as number)}>Open {ws.lab.device(d.openConfigFor)?.name} config</button>
+        {/if}
+        <button class="btn" onclick={() => (ws.diagnosis = null)}>Dismiss</button>
+      </div>
+    </section>
+  {/if}
+
+  <DevicePanel />
+
+  <div class="bottom">
+    <DevicePicker />
+    <PduPanel />
+  </div>
+
+  <div class="toasts" aria-live="polite">
+    {#each ws.toasts as toast (toast.id)}
+      <div class="toast island" class:error={toast.kind === 'error'} role={toast.kind === 'error' ? 'alert' : 'status'}>
+        <span>{toast.text}</span>
+        <button onclick={() => ws.dismissToast(toast.id)} aria-label="Dismiss"><Icon name="close" size={16} /></button>
+      </div>
+    {/each}
+  </div>
+</main>
+
+<Dialogs />
+
+<style>
+  .workspace {
+    position: fixed;
+    inset: 0;
+    overflow: hidden;
+    background: var(--canvas);
+  }
+  .menu-island {
+    position: absolute;
+    top: 16px;
+    left: 16px;
+    z-index: 6;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    height: 40px;
+    padding: 0 12px 0 9px;
+  }
+  .burger {
+    display: inline-flex;
+    padding: 0;
+    border: 0;
+    background: transparent;
+    color: var(--text);
+  }
+  .file {
+    max-width: 220px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-family: var(--font-ui);
+    font-size: 14px;
+    font-weight: 600;
+  }
+  .saved {
+    margin-left: 6px;
+    font-size: 13px;
+    color: var(--text-2);
+  }
+  .saved.unsaved {
+    color: var(--warn);
+  }
+  .dropdown {
+    position: absolute;
+    top: 46px;
+    left: 0;
+    z-index: 30;
+    min-width: 220px;
+    margin: 0;
+    padding: 3px;
+    list-style: none;
+    box-shadow: var(--shadow-menu);
+  }
+  .dropdown button {
+    display: flex;
+    justify-content: space-between;
+    width: 100%;
+    height: 30px;
+    padding: 0 10px;
+    border: 0;
+    border-radius: var(--radius-key);
+    background: transparent;
+    text-align: left;
+    font-size: 13.5px;
+    align-items: center;
+  }
+  .dropdown button:hover {
+    background: var(--surface-2);
+  }
+  .dropdown .hint {
+    font-size: 12px;
+    color: var(--text-2);
+  }
+  .dropdown .rule {
+    height: 1px;
+    margin: 4px;
+    background: var(--border);
+  }
+  .mode {
+    position: absolute;
+    top: 16px;
+    left: 50%;
+    z-index: 5;
+    display: flex;
+    gap: 2px;
+    width: 220px;
+    height: 40px;
+    padding: 3px;
+    transform: translateX(-50%);
+  }
+  .mode button {
+    flex: 1;
+    border: 0;
+    border-radius: 7px;
+    background: transparent;
+    font-size: 14px;
+    color: var(--text-2);
+  }
+  .mode button.on {
+    background: var(--surface-3);
+    color: var(--accent);
+    font-weight: 600;
+  }
+  .mode button:disabled {
+    opacity: 0.6;
+  }
+  .save {
+    position: absolute;
+    top: 16px;
+    right: 16px;
+    z-index: 5;
+    display: flex;
+    gap: 4px;
+    height: 40px;
+    padding: 3px;
+  }
+  .save button {
+    height: 32px;
+    padding: 0 16px;
+    border: 0;
+    border-radius: 7px;
+    background: transparent;
+    font-size: 14px;
+    font-weight: 600;
+  }
+  .save .share {
+    background: var(--accent);
+    color: var(--on-accent);
+  }
+  .save button:disabled {
+    opacity: 0.55;
+  }
+  .tools {
+    position: absolute;
+    top: 120px;
+    right: 384px;
+    z-index: 4;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    width: 48px;
+    padding: 5px;
+  }
+  .tool {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 36px;
+    height: 36px;
+    padding: 0;
+    border: 0;
+    border-radius: 7px;
+    background: transparent;
+    color: var(--text);
+  }
+  .tool:hover:not(:disabled) {
+    background: var(--surface-2);
+  }
+  .tool.on {
+    background: var(--surface-3);
+    color: var(--accent);
+  }
+  .tool:disabled {
+    opacity: 0.4;
+  }
+  .zoom {
+    position: absolute;
+    left: 16px;
+    bottom: 248px;
+    z-index: 4;
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    height: 40px;
+    padding: 0 8px;
+  }
+  .zoom button {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 28px;
+    height: 28px;
+    padding: 0;
+    border: 0;
+    border-radius: 6px;
+    background: transparent;
+    color: var(--text);
+  }
+  .zoom button:hover:not(:disabled) {
+    background: var(--surface-2);
+  }
+  .zoom button:disabled {
+    opacity: 0.4;
+  }
+  .zoom .bar {
+    width: 1px;
+    height: 24px;
+    margin: 0 6px;
+    background: var(--border);
+  }
+  .zoom .step {
+    font-size: 17px;
+  }
+  .zoom .pct {
+    min-width: 44px;
+    text-align: center;
+    font-size: 14px;
+    font-weight: 600;
+  }
+  .zoom .fit {
+    padding: 0 8px;
+    font-size: 14px;
+    color: var(--text-2);
+  }
+  .banner {
+    position: absolute;
+    top: 66px;
+    left: 50%;
+    z-index: 5;
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 6px 8px 6px 14px;
+    transform: translateX(-50%);
+    font-size: 13.5px;
+  }
+  .tips {
+    position: absolute;
+    top: 24%;
+    left: 22%;
+    z-index: 3;
+    width: 440px;
+    max-width: calc(100% - 32px);
+    padding: 22px 24px;
+    box-shadow: var(--shadow-menu);
+  }
+  .tips h2 {
+    font-size: 20px;
+    font-weight: 700;
+  }
+  .tips ol {
+    margin: 16px 0 14px;
+    padding: 0;
+    list-style: none;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+  .tips li {
+    display: flex;
+    gap: 12px;
+    align-items: flex-start;
+    font-size: 14px;
+  }
+  .tips li b {
+    display: inline-flex;
+    flex: none;
+    align-items: center;
+    justify-content: center;
+    width: 24px;
+    height: 24px;
+    border-radius: 50%;
+    background: var(--surface-3);
+    color: var(--accent);
+    font-size: 12.5px;
+  }
+  .diagnosis {
+    position: absolute;
+    left: 300px;
+    bottom: 248px;
+    z-index: 5;
+    display: flex;
+    gap: 16px;
+    align-items: center;
+    width: 600px;
+    max-width: calc(100% - 32px);
+    padding: 12px 16px;
+    border: 1px solid var(--bad);
+    border-radius: var(--radius-float);
+    background: var(--surface);
+    box-shadow: var(--shadow-menu);
+  }
+  .diagnosis .text {
+    flex: 1;
+  }
+  .diagnosis h2 {
+    font-size: 14px;
+    font-weight: 700;
+  }
+  .diagnosis p {
+    margin-top: 2px;
+    font-size: 13px;
+    color: var(--text-2);
+  }
+  .diagnosis .buttons {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+  .bottom {
+    position: absolute;
+    left: 16px;
+    right: 16px;
+    bottom: 16px;
+    z-index: 4;
+    display: flex;
+    gap: 16px;
+    height: 216px;
+  }
+  .toasts {
+    position: absolute;
+    top: 66px;
+    left: 50%;
+    z-index: 40;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    align-items: center;
+    transform: translateX(-50%);
+    pointer-events: none;
+  }
+  .toast {
+    display: flex;
+    gap: 12px;
+    align-items: center;
+    max-width: 520px;
+    padding: 8px 8px 8px 14px;
+    font-size: 13.5px;
+    pointer-events: auto;
+    box-shadow: var(--shadow-menu);
+  }
+  .toast.error {
+    border-color: var(--bad);
+  }
+  .toast button {
+    display: inline-flex;
+    padding: 2px;
+    border: 0;
+    background: transparent;
+    color: var(--text-2);
+  }
+</style>
