@@ -7,6 +7,7 @@ use std::net::Ipv4Addr;
 
 use crate::event::{DeviceId, PduStatus, SimEvent, Time, TrafficRow};
 use crate::frame::Frame;
+use crate::hub::Hub;
 use crate::pc::Pc;
 use crate::switch::Switch;
 
@@ -14,7 +15,11 @@ use crate::switch::Switch;
 #[serde(rename_all = "snake_case")]
 pub enum Kind {
     Pc,
+    Laptop,
+    Server,
     Switch,
+    Bridge,
+    Hub,
 }
 
 /// Cable types. `Auto` is resolved when the link is made.
@@ -37,8 +42,8 @@ enum Wiring {
 impl Kind {
     fn wiring(self) -> Wiring {
         match self {
-            Kind::Pc => Wiring::Host,
-            Kind::Switch => Wiring::Network,
+            Kind::Pc | Kind::Laptop | Kind::Server => Wiring::Host,
+            Kind::Switch | Kind::Bridge | Kind::Hub => Wiring::Network,
         }
     }
 }
@@ -154,13 +159,15 @@ impl TrafficLog {
 pub enum Device {
     Pc(Box<Pc>),
     Switch(Switch),
+    Hub(Hub),
 }
 
 impl Device {
     pub fn kind(&self) -> Kind {
         match self {
-            Device::Pc(_) => Kind::Pc,
-            Device::Switch(_) => Kind::Switch,
+            Device::Pc(d) => d.kind(),
+            Device::Switch(d) => d.kind(),
+            Device::Hub(_) => Kind::Hub,
         }
     }
 
@@ -168,6 +175,7 @@ impl Device {
         match self {
             Device::Pc(d) => &d.name,
             Device::Switch(d) => &d.name,
+            Device::Hub(d) => &d.name,
         }
     }
 
@@ -175,6 +183,7 @@ impl Device {
         match self {
             Device::Pc(d) => d.name = name,
             Device::Switch(d) => d.name = name,
+            Device::Hub(d) => d.name = name,
         }
     }
 
@@ -182,6 +191,7 @@ impl Device {
         match self {
             Device::Pc(_) => vec!["eth0".to_string()],
             Device::Switch(d) => d.port_names(),
+            Device::Hub(d) => d.port_names(),
         }
     }
 
@@ -197,6 +207,7 @@ impl Device {
         match self {
             Device::Pc(d) => d.receive(ctx, port, frame),
             Device::Switch(d) => d.receive(ctx, port, frame),
+            Device::Hub(d) => d.receive(ctx, port, frame),
         }
     }
 
@@ -210,6 +221,7 @@ impl Device {
         match self {
             Device::Pc(d) => d.link_changed(up),
             Device::Switch(d) => d.link_changed(ctx, port, up),
+            Device::Hub(d) => d.link_changed(port, up),
         }
     }
 }

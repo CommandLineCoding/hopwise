@@ -9,6 +9,7 @@ pub mod api;
 pub mod device;
 pub mod event;
 pub mod frame;
+pub mod hub;
 pub mod network;
 pub mod pc;
 pub mod switch;

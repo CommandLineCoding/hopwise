@@ -25,6 +25,9 @@ pub enum Command {
         id: DeviceId,
         kind: Kind,
         name: String,
+        /// Port count, for devices that come in more than one size, such as hubs.
+        #[serde(default)]
+        ports: Option<usize>,
     },
     RemoveDevice {
         id: DeviceId,
@@ -148,8 +151,13 @@ impl Network {
                 *self = Network::new();
                 Ok(json!({}))
             }
-            Command::AddDevice { id, kind, name } => {
-                self.add_device(id, kind, name)?;
+            Command::AddDevice {
+                id,
+                kind,
+                name,
+                ports,
+            } => {
+                self.add_device_sized(id, kind, name, ports)?;
                 Ok(json!({}))
             }
             Command::RemoveDevice { id } => {
