@@ -775,28 +775,46 @@ impl Network {
 
     pub fn terminal_input(&mut self, id: DeviceId, line: &str) -> Result<(), String> {
         match self.devices.get(&id) {
-            Some(Device::Pc(_)) => {}
+            Some(Device::Pc(_) | Device::Router(_)) => {}
             Some(_) => return Err("this device has no terminal in this version".to_string()),
             None => return Err(format!("no device {id}")),
         }
         self.storming = false;
         self.push_history();
-        let recorded = self.run(id, |d, ctx| {
-            if let Device::Pc(pc) = d {
-                pc.exec(ctx, line);
-            }
+        let recorded = self.run(id, |d, ctx| match d {
+            Device::Pc(pc) => pc.exec(ctx, line),
+            Device::Router(r) => r.exec(ctx, line),
+            _ => {}
         })?;
+        self.after_router_command(id)?;
         if !self.log_origination(id, recorded) {
             self.drop_history_entry();
         }
         Ok(())
     }
 
+    /// A command line change to a router's ports can take links up or down, and RIP has to hear of it.
+    fn after_router_command(&mut self, id: DeviceId) -> Result<(), String> {
+        let dirty = match self.devices.get_mut(&id) {
+            Some(Device::Router(r)) => r.take_dirty(),
+            _ => false,
+        };
+        if dirty {
+            self.refresh_links_of(id);
+            self.run(id, |d, ctx| {
+                if let Device::Router(r) = d {
+                    r.rip_refresh(ctx);
+                }
+            })?;
+        }
+        Ok(())
+    }
+
     pub fn terminal_interrupt(&mut self, id: DeviceId) -> Result<(), String> {
-        self.run(id, |d, ctx| {
-            if let Device::Pc(pc) = d {
-                pc.interrupt(ctx);
-            }
+        self.run(id, |d, ctx| match d {
+            Device::Pc(pc) => pc.interrupt(ctx),
+            Device::Router(r) => r.interrupt(ctx),
+            _ => {}
         })
         .map(|_| ())
     }
@@ -804,6 +822,7 @@ impl Network {
     pub fn prompt(&self, id: DeviceId) -> Result<String, String> {
         match self.devices.get(&id) {
             Some(Device::Pc(pc)) => Ok(pc.prompt_text()),
+            Some(Device::Router(r)) => Ok(r.prompt_text()),
             Some(_) => Err("this device has no terminal in this version".to_string()),
             None => Err(format!("no device {id}")),
         }
