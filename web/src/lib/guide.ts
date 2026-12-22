@@ -1,0 +1,490 @@
+import figConfig from '../assets/guide/fig-config.webp';
+import figFrames from '../assets/guide/fig-frames.webp';
+import figPicker from '../assets/guide/fig-picker.webp';
+import figPorts from '../assets/guide/fig-ports.webp';
+import figShare from '../assets/guide/fig-share.webp';
+import figSwitchTables from '../assets/guide/fig-switch-tables.webp';
+import figTerminal from '../assets/guide/fig-terminal.webp';
+import figTraffic from '../assets/guide/fig-traffic.webp';
+import figWorkspace from '../assets/guide/fig-workspace.webp';
+
+/** Text between backticks is shown as code. */
+export type Block =
+  | { t: 'p'; text: string }
+  | { t: 'figure'; src: string; alt: string; label: string; caption: string; width?: number }
+  | { t: 'steps'; items: string[] }
+  | { t: 'code'; text: string }
+  | { t: 'table'; head: string[]; rows: string[][] };
+
+export interface Section {
+  id: string;
+  num: string;
+  title: string;
+  blocks: Block[];
+}
+
+export interface Chapter {
+  n: number;
+  title: string;
+  lead: string;
+  sections: Section[];
+  summary: string[];
+}
+
+export const chapters: Chapter[] = [
+  {
+    n: 1,
+    title: 'Getting started',
+    lead: 'This chapter describes what Hopwise simulates, how to open it, and the parts of the workspace.',
+    sections: [
+      {
+        id: '1.1',
+        num: '1.1',
+        title: 'What Hopwise simulates',
+        blocks: [
+          {
+            t: 'p',
+            text: 'Hopwise is a network simulator that runs in a web browser. A simulator models the behaviour of network devices in software, so that a network can be built and tested without physical equipment. This version models PCs, switches and the cables between them. It implements Ethernet framing, ARP and ICMP echo, which is the message that `ping` sends.',
+          },
+          {
+            t: 'p',
+            text: 'Hopwise does not model the electrical or optical signal on a link. Line coding, CRC calculation, sliding window flow control and congestion control are therefore studied on paper and are not simulated.',
+          },
+          {
+            t: 'p',
+            text: 'Routers, hubs, bridges, wireless devices and servers are planned and are not in this version. The same holds for the protocols that need them, such as RIP, OSPF, DHCP, DNS and HTTP. Controls for these show as disabled, so you can see where they will go.',
+          },
+        ],
+      },
+      {
+        id: '1.2',
+        num: '1.2',
+        title: 'Opening Hopwise',
+        blocks: [
+          {
+            t: 'p',
+            text: 'Hopwise requires no installation and no account. Open hopwise.commandlinecoding.in in a recent version of Chrome, Firefox, Edge or Safari. The browser must allow JavaScript and must support WebAssembly and Web Workers.',
+          },
+          {
+            t: 'p',
+            text: 'The first visit downloads the program. After that, Hopwise opens without a network connection. The start page lists recent labs and the example labs. Select New lab to begin with an empty workspace.',
+          },
+        ],
+      },
+      {
+        id: '1.3',
+        num: '1.3',
+        title: 'The workspace',
+        blocks: [
+          {
+            t: 'p',
+            text: 'The workspace consists of five regions, shown in Figure 1.1. The canvas holds the devices and cables. The top bar holds the lab file name and its save state, the Logical and Physical views, and the Save and Share link commands. Only the Logical view exists in this version. The tools sit in a column beside the canvas: Select, Inspect, Delete, Add a note and Send a simple PDU.',
+          },
+          {
+            t: 'p',
+            text: 'The device picker, at the bottom left, lists device categories, types and models. The packet panel, at the bottom right, shows the simulated time and the list of PDUs that have been sent. The device panel opens on the right when a device is selected.',
+          },
+          {
+            t: 'figure',
+            src: figWorkspace,
+            alt: 'The Hopwise workspace with two PCs and a switch, and the terminal of PC0 open on the right.',
+            label: 'Figure 1.1',
+            caption: 'The workspace with a ping in progress and the terminal of PC0 open.',
+            width: 1100,
+          },
+        ],
+      },
+    ],
+    summary: [
+      'Hopwise simulates devices and protocols, not physical signals.',
+      'It runs in the browser without installation or an account.',
+      'The workspace consists of the canvas, top bar, tools, device picker, packet panel and device panel.',
+    ],
+  },
+  {
+    n: 2,
+    title: 'Building a topology',
+    lead: 'This chapter shows how to place devices, join them with cables and give PCs their addresses.',
+    sections: [
+      {
+        id: '2.1',
+        num: '2.1',
+        title: 'Placing devices',
+        blocks: [
+          {
+            t: 'p',
+            text: 'Open a category in the device picker, then a type. For a PC, choose End devices and PCs. For a switch, choose Network devices and Switches. Drag the model onto the canvas, or click it and then click the place where it should go. Press Esc to cancel a placement that you have started.',
+          },
+          {
+            t: 'figure',
+            src: figPicker,
+            alt: 'The device picker with Network devices and the Switches type selected.',
+            label: 'Figure 2.1',
+            caption: 'The device picker with the Switches type open.',
+            width: 780,
+          },
+          {
+            t: 'p',
+            text: 'Each device gets the next free name of its kind: PC0, PC1, Switch0, and so on. To change a name, right-click the device and choose Rename. Names must be different from each other, ignoring capitals. To move a device, drag it. Devices snap to a grid of 24 units, and this can be turned off in Settings.',
+          },
+        ],
+      },
+      {
+        id: '2.2',
+        num: '2.2',
+        title: 'Connecting devices',
+        blocks: [
+          {
+            t: 'p',
+            text: 'Choose Connections in the device picker. Auto, the default, picks the cable that works for the two devices. Straight and Cross-over let you choose the cable yourself. Click the first device, then the second. A PC has one port, so it is used at once. A switch shows a list of its ports, as in Figure 2.2, and you pick a free one.',
+          },
+          {
+            t: 'figure',
+            src: figPorts,
+            alt: 'A list of the ports of Switch0, with fa0/1 to fa0/8 marked Free, while a cable is drawn from PC0.',
+            label: 'Figure 2.2',
+            caption: 'Choosing a port on the switch while a cable from PC0 is being drawn.',
+            width: 560,
+          },
+          {
+            t: 'p',
+            text: 'Copper cables come in two kinds. A straight-through cable joins unlike ends, and a cross-over cable joins like ends. Table 2.1 lists the pairs that this version has.',
+          },
+          {
+            t: 'table',
+            head: ['Devices joined', 'Cable'],
+            rows: [
+              ['PC to switch', 'Straight-through'],
+              ['PC to PC', 'Cross-over'],
+              ['Switch to switch', 'Cross-over'],
+            ],
+          },
+          {
+            t: 'p',
+            text: 'If the cable is the wrong kind, Hopwise draws the link as a red dashed line with red lights and tells you which cable to use. The link stays down and no frames cross it. To remove a cable, choose the Delete tool and click the cable. Cables are drawn with right angles, and a host leaves sideways while a switch is entered from above or below.',
+          },
+        ],
+      },
+      {
+        id: '2.3',
+        num: '2.3',
+        title: 'Assigning addresses',
+        blocks: [
+          {
+            t: 'p',
+            text: 'Click a PC to open its panel, then choose the Config tab, shown in Figure 2.3. Enter an IPv4 address and a subnet mask. The prefix length appears beside the mask. A default gateway is optional. It has to be in the same subnet as the PC, or traffic to other networks has nowhere to go. Select Apply to use the settings.',
+          },
+          {
+            t: 'figure',
+            src: figConfig,
+            alt: 'The Config tab of PC0 with the address 192.168.1.10 and the mask 255.255.255.0.',
+            label: 'Figure 2.3',
+            caption: 'The Config tab of a PC.',
+            width: 356,
+          },
+          {
+            t: 'p',
+            text: 'Hopwise checks the entries as you type. An address needs four numbers from 0 to 255. A mask has to be a run of 1 bits followed by 0 bits. If you give an address and leave the mask empty, the classful mask for that address is used. Addresses are static in this version. DHCP is planned.',
+          },
+        ],
+      },
+    ],
+    summary: [
+      'Drag a model from the picker onto the canvas, or click it and then click the canvas.',
+      'Use a straight-through cable between unlike devices and a cross-over cable between like devices. Auto chooses for you.',
+      'A PC needs an address and a mask before it can send. The gateway has to be in the same subnet.',
+    ],
+  },
+  {
+    n: 3,
+    title: 'Configuring devices',
+    lead: 'This chapter describes the panel that opens for each device, the commands a PC accepts, and the tables that devices keep.',
+    sections: [
+      {
+        id: '3.1',
+        num: '3.1',
+        title: 'Device panels',
+        blocks: [
+          {
+            t: 'p',
+            text: 'Clicking a device opens its panel on the right. A PC has four tabs: Config, Terminal, Tables and Traffic. A switch has Config, Tables and Traffic. The Config tab of a switch holds its name. A switch has no address to set. It learns where devices are from the frames it sees. Close the panel with the cross at its top right.',
+          },
+        ],
+      },
+      {
+        id: '3.2',
+        num: '3.2',
+        title: 'The PC command line',
+        blocks: [
+          {
+            t: 'p',
+            text: 'The Terminal tab of a PC is a Linux-style shell. Type `help` to list the commands. Table 3.1 shows them. Press Tab to complete a command name, the up arrow to bring back an earlier command, and Ctrl+C to stop a command that is running.',
+          },
+          {
+            t: 'table',
+            head: ['Command', 'What it does'],
+            rows: [
+              ['`ip addr`', 'Shows the address of eth0.'],
+              ['`ip addr add 10.0.0.5/24 dev eth0`', 'Sets the address and the mask.'],
+              ['`ip route`', 'Shows the connected route and the default route.'],
+              ['`ip route add default via 10.0.0.1`', 'Sets the default gateway.'],
+              ['`ip neigh` or `arp -a`', 'Shows the ARP cache.'],
+              ['`arp -d 10.0.0.2`', 'Removes one entry from the ARP cache.'],
+              ['`ip link`', 'Shows whether the link is up.'],
+              ['`ping -c 4 10.0.0.2`', 'Sends echo requests. Four are sent when -c is left out.'],
+              ['`hostname`, `clear`, `help`', 'Show the host name, clear the screen, list the commands.'],
+            ],
+          },
+          {
+            t: 'p',
+            text: 'A change made with `ip addr add` also appears in the Config tab, and the other way round. Commands that need routers or servers, such as `traceroute`, `nslookup` and `curl`, print a message that they are not available yet.',
+          },
+          {
+            t: 'figure',
+            src: figTerminal,
+            alt: 'The terminal of PC0 after a ping of three echo requests, with three replies and a summary line.',
+            label: 'Figure 3.1',
+            caption: 'A ping of three echo requests. The first reply takes longer because ARP runs first.',
+            width: 356,
+          },
+        ],
+      },
+      {
+        id: '3.3',
+        num: '3.3',
+        title: 'Tables',
+        blocks: [
+          {
+            t: 'p',
+            text: 'The Tables tab shows what a device has learned, and it updates while traffic moves. A PC shows its ARP cache and its routes. Entries leave the ARP cache after four minutes. A switch shows its MAC address table and its ports, as in Figure 3.2. An entry in the MAC address table leaves after five minutes without a frame from that address.',
+          },
+          {
+            t: 'figure',
+            src: figSwitchTables,
+            alt: 'The Tables tab of Switch0 with two MAC addresses, each with its port and age, and a list of ports.',
+            label: 'Figure 3.2',
+            caption: 'The MAC address table and the ports of a switch.',
+            width: 356,
+          },
+          {
+            t: 'p',
+            text: 'Use Clear ARP cache or Clear MAC table to start again. The next ping then needs ARP again, and the switch floods the first frame once more.',
+          },
+        ],
+      },
+    ],
+    summary: [
+      'A PC has Config, Terminal, Tables and Traffic tabs. A switch has Config, Tables and Traffic.',
+      'The PC terminal accepts ip, arp, ping, hostname, clear and help.',
+      'The ARP cache and the MAC address table fill as traffic moves, and old entries expire.',
+    ],
+  },
+  {
+    n: 4,
+    title: 'Observing traffic',
+    lead: 'This chapter describes how time runs in Hopwise, how to follow a frame along its cables, and where to read what each device handled.',
+    sections: [
+      {
+        id: '4.1',
+        num: '4.1',
+        title: 'Realtime mode',
+        blocks: [
+          {
+            t: 'p',
+            text: 'Hopwise runs in Realtime mode. The simulated clock appears beside the packet list as hours, minutes and seconds. While frames are on cables, the clock runs slowly so that they can be followed. At the Normal speed, a frame takes about a quarter of a second to cross a cable. Change the speed in Settings, under Simulation.',
+          },
+          {
+            t: 'p',
+            text: 'When no frame is on a cable, the clock jumps to the next timer. The second between two pings costs no waiting, and the ARP retries are not slow. A Simulation mode that pauses time and steps from one event to the next is planned.',
+          },
+        ],
+      },
+      {
+        id: '4.2',
+        num: '4.2',
+        title: 'Following a frame',
+        blocks: [
+          {
+            t: 'p',
+            text: 'A frame on a cable is a dot. ARP frames are yellow and ICMP frames are blue. When a switch stores the source address of a frame, a note appears above it, such as "Learned 0001.4A00.0001 on fa0/1". When a PC stores an address in its ARP cache, a note appears above the PC.',
+          },
+          {
+            t: 'figure',
+            src: figFrames,
+            alt: 'PC0, Switch0 and PC1 with notes about learned MAC addresses and ARP entries, and one blue dot on the cable to PC1.',
+            label: 'Figure 4.1',
+            caption: 'A ping between two PCs. The notes show what the switch and the PCs have just learned.',
+            width: 1000,
+          },
+          {
+            t: 'p',
+            text: 'The order of events in a first ping is always the same. PC0 sends an ARP request to the broadcast address. The switch has not seen the destination yet, so it sends the request out of every other port. PC1 answers with a unicast reply, and the switch learns where PC1 is. PC0 then sends the echo request, which goes out of one port only, and the echo reply returns.',
+          },
+        ],
+      },
+      {
+        id: '4.3',
+        num: '4.3',
+        title: 'The packet list',
+        blocks: [
+          {
+            t: 'p',
+            text: 'The envelope tool sends one echo request without a terminal. Choose the tool, click the source PC and then the destination PC. A row appears in the packet list with the status In progress. It changes to Successful when the reply returns, or to Failed when ARP gets no answer or the cable is down. Each row also lists the source, the destination, the type and the time at which the PDU was sent.',
+          },
+          {
+            t: 'p',
+            text: 'When a PDU fails, a message at the bottom of the workspace names the most likely cause. It checks, in order, whether the source has a cable, whether the cable is the right kind, whether both PCs have addresses, and whether they are in the same subnet. Delete all clears the list.',
+          },
+        ],
+      },
+      {
+        id: '4.4',
+        num: '4.4',
+        title: 'Reading traffic on a device',
+        blocks: [
+          {
+            t: 'p',
+            text: 'The Traffic tab lists the frames that a device received and sent. Each entry has a time, a direction, a port, a type and one line that describes the frame, for example "Who has 192.168.1.11? Tell 192.168.1.10". A switch lists the ports a flooded frame left by. Pause freezes the list, Export capture saves it as a CSV file, and Clear empties it.',
+          },
+          {
+            t: 'figure',
+            src: figTraffic,
+            alt: 'The Traffic tab of PC0 listing an ARP request, an ARP reply, and echo requests and replies.',
+            label: 'Figure 4.2',
+            caption: 'The Traffic tab of PC0 after a ping.',
+            width: 356,
+          },
+        ],
+      },
+    ],
+    summary: [
+      'Time runs slowly while frames are on cables and skips ahead when nothing is moving.',
+      'Yellow dots are ARP frames and blue dots are ICMP frames. Notes show what was learned.',
+      'The packet list shows each PDU and its result. The Traffic tab shows every frame a device handled.',
+    ],
+  },
+  {
+    n: 5,
+    title: 'Saving and sharing',
+    lead: 'This chapter describes how to keep a lab, how to send it to someone, and how to add one to the library.',
+    sections: [
+      {
+        id: '5.1',
+        num: '5.1',
+        title: 'Lab files',
+        blocks: [
+          {
+            t: 'p',
+            text: 'Choose Save, then keep the lab file option, to download the lab as a `.clc` file. The file holds every device, cable, address and note. Open it again with Open file on the start page or in the main menu, or drop it onto the start page. The other option in the Save dialog writes a picture of the canvas as a PNG file, which is meant for lab reports. A picture cannot be opened again as a lab.',
+          },
+          {
+            t: 'p',
+            text: 'A lab stays in the browser until you save it. Hopwise also keeps a copy of the lab you are working on. If the tab closes before you save, the next visit offers to restore it.',
+          },
+        ],
+      },
+      {
+        id: '5.2',
+        num: '5.2',
+        title: 'Share links',
+        blocks: [
+          {
+            t: 'p',
+            text: 'Select Share link to get a link that holds the whole lab. The lab is compressed and written after the `#` sign of the address. Browsers do not send that part to a server, so nothing is uploaded. Whoever opens the link gets their own copy to change, and your copy stays as it is.',
+          },
+          {
+            t: 'figure',
+            src: figShare,
+            alt: 'The Share this lab dialog with a link, a Copy link button and two switches.',
+            label: 'Figure 5.1',
+            caption: 'The Share this lab dialog.',
+            width: 560,
+          },
+          {
+            t: 'p',
+            text: 'Two switches change the link. Include notes adds the notes from the canvas. Open in read-only mode makes the link open a copy that cannot be edited until the reader chooses to. A link that grows past about 8 000 characters is too long for many chat programs. In that case Hopwise suggests saving the lab as a file.',
+          },
+        ],
+      },
+      {
+        id: '5.3',
+        num: '5.3',
+        title: 'The lab library',
+        blocks: [
+          {
+            t: 'p',
+            text: 'The lab library lists ready-made labs for each unit of the course. Each lab has a short description of what it covers and a list of tasks. Open starts the lab in Hopwise, Copy link copies a share link for it, and Save as .clc downloads the file. Labs that need devices from a later version are listed too, and they say what they need.',
+          },
+        ],
+      },
+      {
+        id: '5.4',
+        num: '5.4',
+        title: 'Contributing a lab',
+        blocks: [
+          {
+            t: 'p',
+            text: 'The library is a folder of `.clc` files in the Hopwise repository on GitHub. Hopwise has no server, so there is no upload button. To add a lab, open a pull request.',
+          },
+          {
+            t: 'steps',
+            items: [
+              'Save your lab as a `.clc` file.',
+              'Fork the Hopwise repository on GitHub.',
+              'Add the file to the `labs/community` folder, and add an entry for it at the end of `labs/community/labs.toml`.',
+              'Run the tests in the `web` folder. They open every lab file and check the entries.',
+              'Open a pull request with one line on what the lab teaches.',
+            ],
+          },
+          {
+            t: 'code',
+            text: '[[lab]]\nfile   = "college-lan.clc"\ntitle  = "Three-floor college LAN"\nunit   = 2\nauthor = "your-github-name"',
+          },
+        ],
+      },
+    ],
+    summary: [
+      'A .clc file holds a whole lab. A PNG is only a picture.',
+      'A share link holds the lab after the # sign, so nothing is uploaded.',
+      'Labs for the library are added to the repository with a pull request.',
+    ],
+  },
+];
+
+export interface GuideHit {
+  chapter: number;
+  section: string;
+  title: string;
+  snippet: string;
+}
+
+const plain = (text: string) => text.replace(/`/g, '');
+
+function sectionText(section: Section): string {
+  const parts: string[] = [section.title];
+  for (const b of section.blocks) {
+    if (b.t === 'p') parts.push(plain(b.text));
+    else if (b.t === 'steps') parts.push(...b.items.map(plain));
+    else if (b.t === 'table') parts.push(...b.rows.flat().map(plain));
+    else if (b.t === 'figure') parts.push(b.caption);
+  }
+  return parts.join(' ');
+}
+
+/** Finds sections that contain every word of the query. */
+export function searchGuide(query: string): GuideHit[] {
+  const words = query.toLowerCase().split(/\s+/).filter(Boolean);
+  if (words.length === 0) return [];
+  const hits: GuideHit[] = [];
+  for (const chapter of chapters) {
+    for (const section of chapter.sections) {
+      const text = sectionText(section);
+      const lower = text.toLowerCase();
+      if (!words.every((w) => lower.includes(w))) continue;
+      const at = Math.max(0, lower.indexOf(words[0]) - 40);
+      const snippet = (at > 0 ? '…' : '') + text.slice(at, at + 120).trim() + (at + 120 < text.length ? '…' : '');
+      hits.push({ chapter: chapter.n, section: section.id, title: `${section.num} ${section.title}`, snippet });
+    }
+  }
+  return hits.slice(0, 8);
+}
