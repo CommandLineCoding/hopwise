@@ -43,7 +43,7 @@ describe('lab files', () => {
 
   it('names the device it cannot open', () => {
     const data = JSON.parse(serialize(sample()));
-    data.devices[1].kind = 'router';
+    data.devices[1].kind = 'access-point';
     const result = parse(JSON.stringify(data));
     expect(result.ok).toBe(false);
     if (!result.ok) expect(result.detail).toContain('Switch0');
@@ -98,5 +98,41 @@ describe('lab files with more devices', () => {
     const text = JSON.stringify({ format: 'hopwise-lab', version: 1, devices: [{ id: 1, kind: 'hub', name: 'Hub0', x: 0, y: 0, ports: 999 }], links: [] });
     const result = parse(text);
     expect(result.ok && result.lab.devices[0].ports).toBe(6);
+  });
+});
+
+describe('router settings in lab files', () => {
+  it('round trips interfaces and static routes', () => {
+    const lab: LabData = {
+      name: 'routed',
+      devices: [
+        {
+          id: 1,
+          kind: 'router',
+          name: 'R1',
+          x: 0,
+          y: 0,
+          ports: 2,
+          router: {
+            interfaces: {
+              'g0/0': { ip: '192.168.1.1', mask: '255.255.255.0', up: true },
+              'g0/1': { ip: '', mask: '', up: false },
+            },
+            routes: [{ network: '192.168.3.0', mask: '255.255.255.0', nextHop: '10.0.0.2' }],
+          },
+        },
+      ],
+      links: [],
+      notes: [],
+      nextId: 2,
+    };
+    const result = parse(serialize(lab));
+    expect(result.ok && result.lab).toEqual(lab);
+  });
+
+  it('fills in interfaces a damaged file leaves out', () => {
+    const text = JSON.stringify({ format: 'hopwise-lab', version: 1, devices: [{ id: 1, kind: 'router', name: 'R1', x: 0, y: 0, ports: 4 }], links: [] });
+    const result = parse(text);
+    expect(result.ok && Object.keys(result.lab.devices[0].router!.interfaces)).toEqual(['g0/0', 'g0/1', 'g0/2', 'g0/3']);
   });
 });

@@ -92,3 +92,21 @@ describe('new device kinds', () => {
     expect(lab.addDevice('bridge', 0, 0).config).toBeUndefined();
   });
 });
+
+describe('routers in the lab store', () => {
+  it('names a router and gives it one empty interface per port', () => {
+    const lab = new LabStore();
+    const r = lab.addDevice('router', 0, 0, 4);
+    expect(r.name).toBe('Router0');
+    expect(Object.keys(r.router!.interfaces)).toEqual(['g0/0', 'g0/1', 'g0/2', 'g0/3']);
+    expect(lab.freePorts(r)).toHaveLength(4);
+  });
+
+  it('counts a router setting as something the engine must hear about', () => {
+    const lab = new LabStore();
+    const r = lab.addDevice('router', 0, 0);
+    const before = lab.structureKey();
+    lab.setRouter(r.id, { interfaces: { 'g0/0': { ip: '10.0.0.1', mask: '255.255.255.0', up: true }, 'g0/1': { ip: '', mask: '', up: true } }, routes: [] });
+    expect(lab.structureKey()).not.toBe(before);
+  });
+});

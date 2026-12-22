@@ -110,7 +110,17 @@ export interface HubSnapshot {
   traffic: TrafficRow[];
 }
 
-export type Snapshot = PcSnapshot | SwitchSnapshot | HubSnapshot;
+export interface RouterSnapshot {
+  kind: 'router';
+  name: string;
+  interfaces: { port: string; ip: string; mask: string; prefix: number | null; admin_up: boolean; link_up: boolean; mac: string }[];
+  routes: { type: 'C' | 'S'; network: string; next_hop: string; port: string; cost: number }[];
+  static_routes: { network: string; mask: string; prefix: number | null; next_hop: string; active: boolean }[];
+  arp: { ip: string; mac: string; port: string; age_s: number }[];
+  traffic: TrafficRow[];
+}
+
+export type Snapshot = PcSnapshot | SwitchSnapshot | HubSnapshot | RouterSnapshot;
 
 export type Reply = { ok: true; [key: string]: unknown } | { ok: false; error: string };
 

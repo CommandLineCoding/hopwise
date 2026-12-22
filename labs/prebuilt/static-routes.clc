@@ -1,0 +1,138 @@
+{
+  "format": "hopwise-lab",
+  "version": 1,
+  "name": "static-routes",
+  "devices": [
+    {
+      "id": 1,
+      "kind": "pc",
+      "name": "PC0",
+      "x": 96,
+      "y": 240,
+      "config": {
+        "ip": "192.168.1.10",
+        "mask": "255.255.255.0",
+        "gateway": "192.168.1.1",
+        "dns": ""
+      }
+    },
+    {
+      "id": 2,
+      "kind": "router",
+      "name": "R1",
+      "x": 288,
+      "y": 240,
+      "ports": 2,
+      "router": {
+        "interfaces": {
+          "g0/0": {
+            "ip": "192.168.1.1",
+            "mask": "255.255.255.0",
+            "up": true
+          },
+          "g0/1": {
+            "ip": "10.0.0.1",
+            "mask": "255.255.255.252",
+            "up": true
+          }
+        },
+        "routes": []
+      }
+    },
+    {
+      "id": 3,
+      "kind": "router",
+      "name": "R2",
+      "x": 528,
+      "y": 240,
+      "ports": 2,
+      "router": {
+        "interfaces": {
+          "g0/0": {
+            "ip": "10.0.0.2",
+            "mask": "255.255.255.252",
+            "up": true
+          },
+          "g0/1": {
+            "ip": "192.168.3.1",
+            "mask": "255.255.255.0",
+            "up": true
+          }
+        },
+        "routes": []
+      }
+    },
+    {
+      "id": 4,
+      "kind": "pc",
+      "name": "PC1",
+      "x": 720,
+      "y": 240,
+      "config": {
+        "ip": "192.168.3.10",
+        "mask": "255.255.255.0",
+        "gateway": "192.168.3.1",
+        "dns": ""
+      }
+    }
+  ],
+  "links": [
+    {
+      "id": 5,
+      "a": {
+        "device": 1,
+        "port": "eth0"
+      },
+      "b": {
+        "device": 2,
+        "port": "g0/0"
+      },
+      "cable": "cross"
+    },
+    {
+      "id": 6,
+      "a": {
+        "device": 2,
+        "port": "g0/1"
+      },
+      "b": {
+        "device": 3,
+        "port": "g0/0"
+      },
+      "cable": "cross"
+    },
+    {
+      "id": 7,
+      "a": {
+        "device": 3,
+        "port": "g0/1"
+      },
+      "b": {
+        "device": 4,
+        "port": "eth0"
+      },
+      "cable": "cross"
+    }
+  ],
+  "notes": [
+    {
+      "id": 8,
+      "x": 160,
+      "y": 336,
+      "text": "192.168.1.0/24"
+    },
+    {
+      "id": 9,
+      "x": 408,
+      "y": 168,
+      "text": "10.0.0.0/30"
+    },
+    {
+      "id": 10,
+      "x": 624,
+      "y": 336,
+      "text": "192.168.3.0/24"
+    }
+  ],
+  "nextId": 11
+}

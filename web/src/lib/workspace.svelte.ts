@@ -5,10 +5,10 @@ import { LabStore } from './lab.svelte';
 import { fileNameFor, labNameFromFile, parse, serialize } from './labfile';
 import { sim } from './sim.svelte';
 import { clearAutosave, rememberLab, writeAutosave } from './storage';
-import { isHost, type CableKind, type DeviceKind, type IpSettings, type LabData } from './types';
+import { isHost, type RouterSettings, type CableKind, type DeviceKind, type IpSettings, type LabData } from './types';
 
 export type Tool = 'select' | 'inspect' | 'delete' | 'note' | 'pdu';
-export type PanelTab = 'config' | 'services' | 'terminal' | 'tables' | 'traffic' | 'info';
+export type PanelTab = 'config' | 'cli' | 'services' | 'terminal' | 'tables' | 'traffic' | 'info';
 
 /** The tabs a device's panel has, in order. */
 export function tabsFor(kind: DeviceKind): PanelTab[] {
@@ -20,6 +20,8 @@ export function tabsFor(kind: DeviceKind): PanelTab[] {
       return ['config', 'services', 'terminal', 'traffic'];
     case 'hub':
       return ['info', 'traffic'];
+    case 'router':
+      return ['config', 'cli', 'tables', 'traffic'];
     default:
       return ['config', 'tables', 'traffic'];
   }
@@ -83,6 +85,9 @@ export class Workspace {
   }
 
   toast(text: string, kind: Toast['kind'] = 'info') {
+    // The same message twice in a row, such as from a held key, shows once.
+    const same = this.toasts.find((t) => t.text === text && t.kind === kind);
+    if (same) this.dismissToast(same.id);
     const id = ++this.toastId;
     this.toasts = [...this.toasts, { id, text, kind }];
     setTimeout(() => this.dismissToast(id), kind === 'error' ? 7000 : 4000);
@@ -251,6 +256,20 @@ export class Workspace {
       return null;
     } catch (error) {
       this.lab.undo();
+      return error instanceof EngineError ? error.message : 'The settings could not be applied.';
+    }
+  }
+
+  async applyRouter(id: number, settings: RouterSettings): Promise<string | null> {
+    try {
+      this.lab.checkpoint();
+      await sim.setRouter(id, settings);
+      this.lab.setRouter(id, settings);
+      return null;
+    } catch (error) {
+      this.lab.undo();
+      // The engine may have applied part of it, so bring it back in line with the lab.
+      await this.guard(() => sim.syncLab(this.lab.data()));
       return error instanceof EngineError ? error.message : 'The settings could not be applied.';
     }
   }

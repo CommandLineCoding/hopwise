@@ -8,8 +8,9 @@ Site: https://hopwise.commandlinecoding.in
 
 ## What works now
 
-- PCs, laptops and servers, a switch (24 Fast Ethernet and 2 Gigabit ports), a two-port bridge and hubs of 6 or 12 ports, joined with straight-through or cross-over cables. A cable of the wrong type leaves the link down, as it would on real hardware.
+- PCs, laptops and servers, a switch (24 Fast Ethernet and 2 Gigabit ports), a two-port bridge, hubs of 6 or 12 ports and routers with 2 or 4 Gigabit ports, joined with straight-through or cross-over cables. A cable of the wrong type leaves the link down, as it would on real hardware.
 - IPv4 address, mask and default gateway on each PC.
+- Routers: an address on each interface, connected and static routes, TTL, and the ICMP errors a router sends back.
 - A terminal on each PC with `ip`, `ping` and `arp`.
 - Ethernet, ARP and ICMP echo. Frames move along the cables, a switch shows when it learns a MAC address, and each device has a table view and a list of the frames it handled.
 - Simple PDUs: click a source and a destination and watch one ping go.
@@ -20,7 +21,7 @@ Site: https://hopwise.commandlinecoding.in
 
 ## Not built yet
 
-Routers, wireless devices, routing protocols, DHCP, DNS, HTTP and mail. Also the floor plan view, the guided lab with its task checks, and the printable lab report. The design has all of them. Their controls show as disabled until they exist.
+Wireless devices, RIP and OSPF, the router command line, other routing protocols, DHCP, DNS, HTTP and mail. Also the floor plan view, the guided lab with its task checks, and the printable lab report. The design has all of them. Their controls show as disabled until they exist.
 
 ## Running it
 

@@ -44,7 +44,7 @@ export const chapters: Chapter[] = [
         blocks: [
           {
             t: 'p',
-            text: 'Hopwise is a network simulator that runs in a web browser. A simulator models the behaviour of network devices in software, so that a network can be built and tested without physical equipment. This version models PCs, laptops, servers, switches, bridges and hubs, and the cables between them. It implements Ethernet framing, ARP and ICMP echo, which is the message that `ping` sends.',
+            text: 'Hopwise is a network simulator that runs in a web browser. A simulator models the behaviour of network devices in software, so that a network can be built and tested without physical equipment. This version models PCs, laptops, servers, switches, bridges, hubs and routers, and the cables between them. It implements Ethernet framing, ARP and ICMP echo, which is the message that `ping` sends.',
           },
           {
             t: 'p',
@@ -52,7 +52,7 @@ export const chapters: Chapter[] = [
           },
           {
             t: 'p',
-            text: 'Routers and wireless devices are planned and are not in this version. The same holds for the protocols that need them, such as RIP, OSPF, DHCP, DNS and HTTP. A server is a PC for now: its Services tab is there, but the switches stay off. A laptop has its Ethernet port only. Controls for these show as disabled, so you can see where they will go.',
+            text: 'Wireless devices are planned and are not in this version. A router carries connected networks and static routes. The routing protocols RIP and OSPF, and DHCP, DNS and HTTP, are planned too. A server is a PC for now: its Services tab is there, but the switches stay off. A laptop has its Ethernet port only. Controls for these show as disabled, so you can see where they will go.',
           },
         ],
       },
@@ -154,8 +154,8 @@ export const chapters: Chapter[] = [
             t: 'table',
             head: ['Devices joined', 'Cable'],
             rows: [
-              ['PC, laptop or server to switch, bridge or hub', 'Straight-through'],
-              ['PC, laptop or server to another of these', 'Cross-over'],
+              ['PC, laptop, server or router to switch, bridge or hub', 'Straight-through'],
+              ['PC, laptop, server or router to another of these', 'Cross-over'],
               ['Switch, bridge or hub to another of these', 'Cross-over'],
             ],
           },
@@ -207,7 +207,7 @@ export const chapters: Chapter[] = [
         blocks: [
           {
             t: 'p',
-            text: 'Clicking a device opens its panel on the right. A PC has four tabs: Config, Terminal, Tables and Traffic. A switch has Config, Tables and Traffic. The Config tab of a switch holds its name. A switch has no address to set. It learns where devices are from the frames it sees. Close the panel with the cross at its top right.',
+            text: 'Clicking a device opens its panel on the right. A PC has four tabs: Config, Terminal, Tables and Traffic. A switch has Config, Tables and Traffic. A hub has Info and Traffic. A router has Config, CLI, Tables and Traffic, and its CLI tab is not in this version yet. The Config tab of a switch holds its name. A switch has no address to set. It learns where devices are from the frames it sees. Close the panel with the cross at its top right.',
           },
         ],
       },
@@ -272,11 +272,35 @@ export const chapters: Chapter[] = [
           },
         ],
       },
+      {
+        id: '3.4',
+        num: '3.4',
+        title: 'Routers',
+        blocks: [
+          {
+            t: 'p',
+            text: 'A router has one interface for each port, named g0/0, g0/1 and so on. Each interface gets its own address, written with its prefix, such as 192.168.1.1/24. The address puts that port on a network. A PC on that network uses the interface address as its default gateway.',
+          },
+          {
+            t: 'p',
+            text: 'Open the Config tab of a router to set the addresses, switch an interface off, and add static routes. A static route names a network and a next hop. It goes into the routing table only when the next hop is on a network the router is connected to. Choose Apply to send the changes.',
+          },
+          {
+            t: 'p',
+            text: 'The Tables tab shows the routing table and the ARP table. A route marked C is a connected network and one marked S is a static route. When several routes match an address, the one with the longest prefix is used.',
+          },
+          {
+            t: 'p',
+            text: 'A router lowers the TTL of every packet it forwards by one and builds a new frame for each hop, with its own MAC address as the source. It never forwards a broadcast, so an ARP request stays on its own network. If it has no route it answers with Destination Net Unreachable. If the next host does not answer ARP it sends Destination Host Unreachable, and if the TTL runs out it sends Time to live exceeded. Simulation mode shows each of these decisions in the Layers tab.',
+          },
+        ],
+      },
     ],
     summary: [
       'A PC has Config, Terminal, Tables and Traffic tabs. A switch has Config, Tables and Traffic.',
       'The PC terminal accepts ip, arp, ping, hostname, clear and help.',
       'The ARP cache and the MAC address table fill as traffic moves, and old entries expire.',
+      'A router has an address on each port, a routing table, and static routes you add yourself.',
     ],
   },
   {

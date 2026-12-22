@@ -254,7 +254,7 @@
         <h2>Ping from {finished.pdu.source} to {finished.pdu.destination} worked</h2>
         <p>
           The reply came back after {finished.events} {finished.events === 1 ? 'event' : 'events'}.
-          {#if finished.arpFirst}ARP ran first, because {finished.pdu.source} did not yet know the address of {finished.pdu.destination}.{:else}No ARP was needed, because the address was already in the ARP cache.{/if}
+          {#if finished.arpFirst}ARP ran first, because {finished.pdu.source} had not yet learned the MAC address of the device it sends to next.{:else}No ARP was needed, because that MAC address was already in the ARP cache.{/if}
         </p>
       </div>
       <div class="buttons">

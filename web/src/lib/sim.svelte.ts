@@ -1,7 +1,7 @@
 import { EngineClient, EngineError } from './engine/client';
-import type { EventRow, FrameEvent, FrameInfo, HubSnapshot, PcSnapshot, PduView, Proto, SimEvent, Snapshot, SwitchSnapshot, Update } from './engine/protocol';
+import type { EventRow, FrameEvent, FrameInfo, HubSnapshot, PcSnapshot, RouterSnapshot, PduView, Proto, SimEvent, Snapshot, SwitchSnapshot, Update } from './engine/protocol';
 import { SPEED_FACTOR, settings } from './settings.svelte';
-import type { CableKind, IpSettings, LabData } from './types';
+import type { CableKind, IpSettings, LabData, RouterSettings } from './types';
 
 /** A frame on a cable. Times are simulated microseconds. */
 export interface Transit {
@@ -455,6 +455,23 @@ export class SimStore {
     return reply.snapshot;
   }
 
+  /** Sends a router's whole configuration: every interface, then the static routes. */
+  async setRouter(device: number, settings: RouterSettings) {
+    for (const [port, i] of Object.entries(settings.interfaces)) {
+      await this.call({ cmd: 'set_interface', device, port, ip: i.ip, mask: i.mask, admin_up: i.up });
+    }
+    const current = await this.refresh(device);
+    if (current?.kind === 'router') {
+      for (let index = current.static_routes.length - 1; index >= 0; index--) {
+        await this.call({ cmd: 'remove_static_route', device, index });
+      }
+    }
+    for (const r of settings.routes) {
+      await this.call({ cmd: 'add_static_route', device, network: r.network, mask: r.mask, next_hop: r.nextHop });
+    }
+    return this.refresh(device);
+  }
+
   async terminalInput(device: number, line: string) {
     await this.call({ cmd: 'terminal', device, line });
     this.peak = this.eventCount;
@@ -505,6 +522,11 @@ export class SimStore {
     return s?.kind === 'pc' ? s : null;
   }
 
+  routerSnapshot(device: number): RouterSnapshot | null {
+    const s = this.snapshots[device];
+    return s?.kind === 'router' ? s : null;
+  }
+
   hubSnapshot(device: number): HubSnapshot | null {
     const s = this.snapshots[device];
     return s?.kind === 'hub' ? s : null;
@@ -537,6 +559,7 @@ export class SimStore {
     for (const d of lab.devices) {
       await this.addDevice(d.id, d.kind, d.name, d.ports);
       if (d.config) await this.setIp(d.id, d.config).catch(() => undefined);
+      if (d.router) await this.setRouter(d.id, d.router).catch(() => undefined);
     }
     for (const l of lab.links) {
       await this.connect(l.id, l.a, l.b, l.cable).catch(() => undefined);
