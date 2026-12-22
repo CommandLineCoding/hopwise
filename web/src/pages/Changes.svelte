@@ -1,0 +1,48 @@
+<script lang="ts">
+  import Prose from '../components/site/Prose.svelte';
+  import SiteFooter from '../components/site/SiteFooter.svelte';
+  import SiteHeader from '../components/site/SiteHeader.svelte';
+</script>
+
+<div class="page">
+  <SiteHeader nav={[{ label: 'Guide', href: '/guide' }, { label: 'Lab library', href: '/library' }]} />
+  <Prose>
+    <h1>Changes</h1>
+    <p>This page lists what changed in each published version of Hopwise.</p>
+    <h2>Version 0.1</h2>
+    <table>
+      <thead><tr><th>Area</th><th>Included</th></tr></thead>
+      <tbody>
+        <tr><td>Devices</td><td>PCs, and a switch with 24 Fast Ethernet and 2 Gigabit ports. Straight-through and cross-over cables.</td></tr>
+        <tr><td>Protocols</td><td>Ethernet, ARP with retries and a four-minute cache, a learning switch with aging, ICMP echo.</td></tr>
+        <tr><td>Command line</td><td>A Linux-style shell on PCs with ip, arp, ping, hostname, clear and help.</td></tr>
+        <tr><td>Observing</td><td>Realtime mode with frames moving on the cables, notes for learned addresses, simple PDUs, tables and a traffic list on each device.</td></tr>
+        <tr><td>Sharing</td><td>.clc files, share links, a picture of the canvas, a lab library, and use without a network.</td></tr>
+      </tbody>
+    </table>
+    <h2>Planned</h2>
+    <table>
+      <thead><tr><th>Area</th><th>Next</th></tr></thead>
+      <tbody>
+        <tr><td>Devices</td><td>Hubs, bridges, routers, access points, home routers, laptops and servers.</td></tr>
+        <tr><td>Command lines</td><td>A subset of Cisco IOS on routers and switches.</td></tr>
+        <tr><td>Modes</td><td>Simulation mode with an event list, the layers of each PDU and a capture on a link.</td></tr>
+        <tr><td>Protocols</td><td>Static routes, RIP, OSPF in one area, TCP, UDP, DHCP, DNS, HTTP, SMTP and POP3, and Wi-Fi association.</td></tr>
+        <tr><td>Views</td><td>A physical view with a floor plan and a wiring closet rack.</td></tr>
+      </tbody>
+    </table>
+  </Prose>
+  <SiteFooter links={[
+    { label: 'Contribute', href: '/about/contribute' },
+    { label: 'Changes', href: '/about/changes' },
+    { label: 'Privacy', href: '/about/privacy' },
+  ]} />
+</div>
+
+<style>
+  .page {
+    display: flex;
+    flex-direction: column;
+    min-height: 100%;
+  }
+</style>

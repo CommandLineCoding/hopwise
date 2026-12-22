@@ -4,7 +4,7 @@
   import { ui } from '../lib/ui.svelte';
   import Dialog from './Dialog.svelte';
 
-  let page = $state<'general' | 'simulation'>('general');
+  let page = $state<'general' | 'canvas' | 'terminal' | 'simulation'>('general');
 
   function changed() {
     settings.save();
@@ -12,6 +12,12 @@
     sim.setSpeed();
   }
 
+  const pages: ['general' | 'canvas' | 'terminal' | 'simulation', string][] = [
+    ['general', 'General'],
+    ['canvas', 'Canvas'],
+    ['terminal', 'Terminal'],
+    ['simulation', 'Simulation'],
+  ];
   const themes: [Theme, string][] = [['light', 'Light'], ['dark', 'Dark'], ['system', 'System']];
   const grids: [Grid, string][] = [['dots', 'Dots'], ['lines', 'Lines'], ['off', 'Off']];
   const speeds: [Speed, string][] = [['slow', 'Slow'], ['normal', 'Normal'], ['fast', 'Fast']];
@@ -21,8 +27,9 @@
 <Dialog title="Settings" onclose={() => ui.close()} width={640}>
   <div class="layout">
     <nav aria-label="Settings sections">
-      <button class={[{ on: page === 'general' }]} onclick={() => (page = 'general')}>General</button>
-      <button class={[{ on: page === 'simulation' }]} onclick={() => (page = 'simulation')}>Simulation</button>
+      {#each pages as [id, label] (id)}
+        <button class={[{ on: page === id }]} onclick={() => (page = id)}>{label}</button>
+      {/each}
     </nav>
 
     <div class="page">
@@ -34,7 +41,9 @@
               <button aria-pressed={settings.theme === value} onclick={() => { settings.theme = value; changed(); }}>{label}</button>
             {/each}
           </div>
+          <p class="explain">System follows the setting of your device.</p>
         </div>
+      {:else if page === 'canvas'}
         <div class="item">
           <span class="label" id="grid-label">Canvas grid</span>
           <div class="seg" role="group" aria-labelledby="grid-label">
@@ -47,6 +56,11 @@
           <span id="snap-label" class="strong">Snap devices to the grid</span>
           <button class="toggle" role="switch" aria-checked={settings.snap} aria-labelledby="snap-label" onclick={() => { settings.snap = !settings.snap; changed(); }}></button>
         </div>
+        <div class="toggle-row">
+          <span id="ports-label" class="strong">Show interface names on cables</span>
+          <button class="toggle" role="switch" aria-checked={settings.portNames} aria-labelledby="ports-label" onclick={() => { settings.portNames = !settings.portNames; changed(); }}></button>
+        </div>
+      {:else if page === 'terminal'}
         <div class="item">
           <span class="label" id="size-label">Terminal text size</span>
           <div class="seg" role="group" aria-labelledby="size-label">
@@ -54,10 +68,7 @@
               <button aria-pressed={settings.termSize === size} onclick={() => { settings.termSize = size; changed(); }}>{size}</button>
             {/each}
           </div>
-        </div>
-        <div class="toggle-row">
-          <span id="ports-label" class="strong">Show interface names on cables</span>
-          <button class="toggle" role="switch" aria-checked={settings.portNames} aria-labelledby="ports-label" onclick={() => { settings.portNames = !settings.portNames; changed(); }}></button>
+          <p class="explain">The size applies to every PC terminal, in pixels.</p>
         </div>
       {:else}
         <div class="item">

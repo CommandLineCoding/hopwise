@@ -15,10 +15,11 @@ Site: https://hopwise.commandlinecoding.in
 - Simple PDUs: click a source and a destination and watch one ping go.
 - Undo and redo, notes on the canvas, save and open `.clc` files, share links, a picture of the canvas, and a copy kept in the browser in case the tab closes.
 - Light and dark themes, and use without a network.
+- A guide in five chapters, a lab library with three labs that run and the rest listed with what they need, and the information pages: about, changes, privacy and how to contribute.
 
 ## Not built yet
 
-Routers, hubs, bridges, wireless devices, servers, routing protocols, DHCP, DNS, HTTP and mail. Also the step-by-step simulation mode, the floor plan view, the lab library page, the guide and the printable lab report. The design has all of them. Their controls show as disabled until they exist.
+Routers, hubs, bridges, wireless devices, servers, routing protocols, DHCP, DNS, HTTP and mail. Also the step-by-step simulation mode, the floor plan view, the guided lab with its task checks, and the printable lab report. The design has all of them. Their controls show as disabled until they exist.
 
 ## Running it
 
@@ -56,9 +57,11 @@ cd web && pnpm check && pnpm test && pnpm build
 | `engine/` | The simulation, in Rust. A queue of timed events, Ethernet frames, a learning switch, ARP, ICMP, and the PC command line. It has no clock of its own. |
 | `engine-wasm/` | The WebAssembly entry point. It takes commands as JSON strings and returns JSON, so no engine types cross into JavaScript. |
 | `web/` | The app: Svelte for the panels and dialogs, PixiJS for the canvas, xterm.js for the terminal. |
-| `labs/prebuilt/` | Example labs shipped with the site. |
+| `labs/prebuilt/` | Labs shipped with the site. Each one has an entry in `web/src/lib/library.ts` with its description and tasks. |
 | `labs/community/` | Labs added by pull request. See the README in that folder. |
 | `scripts/` | The build script for the engine. |
+
+The site has these addresses: `/` is the app, `/about` the front page with `/about/project`, `/about/changes`, `/about/privacy` and `/about/contribute`, `/guide` the guide, and `/library` the lab library. The host has to serve `index.html` for any path, which Cloudflare Pages does when a project has no `404.html`.
 
 In the browser the engine runs in a Web Worker. The page sends it commands (add a device, connect a cable, type a line in a terminal) and the worker moves the simulated clock on a timer, posting back what happened. While frames are on cables the clock runs slowly so they can be followed. When nothing is on a cable it jumps ahead to the next timer, so the second between two pings costs no waiting.
 
