@@ -1,0 +1,765 @@
+import { Application, Container, Graphics, Rectangle, Sprite, Text, Texture, TilingSprite } from 'pixi.js';
+import type { FederatedPointerEvent } from 'pixi.js';
+import { iconSvg, kindIcon, themedSvg } from '../kinds';
+import {
+  distanceToPath,
+  ICON_H,
+  ICON_W,
+  insideIcon,
+  pointAlong,
+  portLabelPoint,
+  routeCable,
+  type Pt,
+} from '../geometry';
+import type { Caption, Transit } from '../sim.svelte';
+import type { Grid } from '../settings.svelte';
+import type { LabDevice, LabLink, LabNote } from '../types';
+
+export const GRID = 24;
+const MIN_ZOOM = 0.25;
+const MAX_ZOOM = 3;
+const DRAG_THRESHOLD = 4;
+const DOUBLE_CLICK_MS = 350;
+
+export interface SceneModel {
+  devices: LabDevice[];
+  links: LabLink[];
+  notes: LabNote[];
+  linkUp: Record<number, boolean>;
+  selected: number | null;
+  selectedLink: number | null;
+  selectedNote: number | null;
+  showPortNames: boolean;
+  grid: Grid;
+  snap: boolean;
+  cableFrom: { device: number; port: string } | null;
+  pduFrom: number | null;
+  /** True when a click on a device should start a drag rather than a cable or a delete. */
+  draggable: boolean;
+}
+
+export interface ScreenPoint {
+  x: number;
+  y: number;
+}
+
+export interface SceneHandlers {
+  device(id: number, action: 'down' | 'context', at: ScreenPoint): void;
+  deviceClick(id: number, at: ScreenPoint): void;
+  deviceDragStart(id: number): void;
+  deviceMoved(id: number, x: number, y: number): void;
+  link(id: number, at: ScreenPoint): void;
+  note(id: number, action: 'click' | 'edit' | 'dragStart'): void;
+  noteMoved(id: number, x: number, y: number): void;
+  empty(world: Pt, at: ScreenPoint): void;
+  zoomChanged(zoom: number): void;
+}
+
+interface Colors {
+  canvas: string;
+  surface: string;
+  border: string;
+  text: string;
+  text2: string;
+  accent: string;
+  good: string;
+  bad: string;
+  arp: string;
+  icmp: string;
+}
+
+function readColors(): Colors {
+  const style = getComputedStyle(document.documentElement);
+  const get = (name: string) => style.getPropertyValue(name).trim();
+  return {
+    canvas: get('--canvas'),
+    surface: get('--surface'),
+    border: get('--border'),
+    text: get('--text'),
+    text2: get('--text-2'),
+    accent: get('--accent'),
+    good: get('--good'),
+    bad: get('--bad'),
+    arp: get('--pdu-arp'),
+    icmp: get('--pdu-icmp'),
+  };
+}
+
+const FONT = '"Inter Variable", Inter, system-ui, sans-serif';
+
+function makeText(text: string, size: number, weight: 400 | 600, fill: string): Text {
+  return new Text({ text, style: { fontFamily: FONT, fontSize: size, fontWeight: String(weight) as '400' | '600', fill }, resolution: 2 });
+}
+
+/** Draws a dashed line along a path. Pixi has no dashed stroke, so the dashes are separate segments. */
+function dashed(g: Graphics, path: Pt[], dash: number, gap: number) {
+  let draw = true;
+  let left = dash;
+  for (let i = 1; i < path.length; i++) {
+    let { x, y } = path[i - 1];
+    const end = path[i];
+    let remaining = Math.hypot(end.x - x, end.y - y);
+    if (remaining === 0) continue;
+    const ux = (end.x - x) / remaining;
+    const uy = (end.y - y) / remaining;
+    while (remaining > 0) {
+      const step = Math.min(left, remaining);
+      const nx = x + ux * step;
+      const ny = y + uy * step;
+      if (draw) g.moveTo(x, y).lineTo(nx, ny);
+      x = nx;
+      y = ny;
+      remaining -= step;
+      left -= step;
+      if (left <= 0) {
+        draw = !draw;
+        left = draw ? dash : gap;
+      }
+    }
+  }
+}
+
+function svgToCanvas(svg: string, width: number, height: number, scale: number): Promise<HTMLCanvasElement> {
+  return new Promise((resolve, reject) => {
+    const img = new Image();
+    img.onload = () => {
+      const canvas = document.createElement('canvas');
+      canvas.width = Math.ceil(width * scale);
+      canvas.height = Math.ceil(height * scale);
+      const ctx = canvas.getContext('2d');
+      if (!ctx) return reject(new Error('No canvas'));
+      ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+      resolve(canvas);
+    };
+    img.onerror = () => reject(new Error('Icon could not be drawn'));
+    img.src = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;
+  });
+}
+
+interface DeviceView {
+  container: Container;
+  sprite: Sprite;
+  name: Text;
+  address: Text;
+  hit: Rectangle;
+}
+
+export class Scene {
+  private app = new Application();
+  private world = new Container();
+  private grid: TilingSprite | null = null;
+  private cables = new Graphics();
+  private overlay = new Graphics();
+  private dots = new Graphics();
+  private noteLayer = new Container();
+  private deviceLayer = new Container();
+  private captionLayer = new Container();
+  private labelLayer = new Container();
+  private colors: Colors = readColors();
+  private textures = new Map<string, Texture>();
+  private views = new Map<number, DeviceView>();
+  private noteViews = new Map<number, Container>();
+  private model: SceneModel | null = null;
+  private handlers: SceneHandlers;
+  private host: HTMLElement;
+  private pointerWorld: Pt = { x: 0, y: 0 };
+  private panning: { start: ScreenPoint; origin: Pt; moved: boolean } | null = null;
+  private dragging: { id: number; grab: Pt; started: boolean; start: ScreenPoint; kind: 'device' | 'note' } | null = null;
+  private lastClick = { id: -1, at: 0 };
+  private ready = false;
+  private drawId = 0;
+  getTransits: () => Transit[] = () => [];
+  getCaptions: () => Caption[] = () => [];
+  getNowUs: () => number = () => 0;
+  zoom = 1;
+
+  constructor(host: HTMLElement, handlers: SceneHandlers) {
+    this.host = host;
+    this.handlers = handlers;
+  }
+
+  async init() {
+    await Promise.all([
+      document.fonts.load(`600 15px ${FONT}`),
+      document.fonts.load(`400 13px ${FONT}`),
+    ]).catch(() => undefined);
+    await this.app.init({
+      resizeTo: this.host,
+      background: this.colors.canvas,
+      antialias: true,
+      autoDensity: true,
+      resolution: Math.min(window.devicePixelRatio || 1, 2),
+    });
+    this.host.appendChild(this.app.canvas);
+    this.app.canvas.style.display = 'block';
+    this.app.canvas.addEventListener('contextmenu', (e) => e.preventDefault());
+    this.app.canvas.addEventListener('wheel', (e) => this.onWheel(e), { passive: false });
+
+    const stage = this.app.stage;
+    stage.eventMode = 'static';
+    stage.hitArea = this.app.screen;
+    stage.on('pointerdown', (e) => this.onStageDown(e));
+    stage.on('globalpointermove', (e) => this.onMove(e));
+    stage.on('pointerup', (e) => this.onUp(e));
+    stage.on('pointerupoutside', (e) => this.onUp(e));
+
+    // These layers only draw. Left as they are, a Graphics drawn over a device swallows its clicks.
+    for (const layer of [this.cables, this.labelLayer, this.dots, this.overlay, this.captionLayer]) layer.eventMode = 'none';
+    this.world.addChild(this.cables, this.noteLayer, this.labelLayer, this.deviceLayer, this.dots, this.overlay, this.captionLayer);
+    stage.addChild(this.world);
+    await this.buildGrid();
+    this.app.ticker.add(() => this.frame());
+    this.ready = true;
+    if (this.model) await this.draw(this.model);
+  }
+
+  destroy() {
+    this.ready = false;
+    this.app.destroy({ removeView: true }, { children: true, texture: true, textureSource: true });
+  }
+
+  // Theme
+
+  async retheme() {
+    this.colors = readColors();
+    this.app.renderer.background.color = this.colors.canvas;
+    for (const t of this.textures.values()) t.destroy(true);
+    this.textures.clear();
+    for (const v of this.views.values()) v.container.destroy({ children: true });
+    this.views.clear();
+    for (const n of this.noteViews.values()) n.destroy({ children: true });
+    this.noteViews.clear();
+    await this.buildGrid();
+    if (this.model) await this.draw(this.model);
+  }
+
+  private async buildGrid() {
+    this.grid?.destroy();
+    this.grid = null;
+    const size = GRID;
+    const canvas = document.createElement('canvas');
+    canvas.width = size * 2;
+    canvas.height = size * 2;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return;
+    ctx.fillStyle = this.colors.border;
+    ctx.fillRect(0, 0, 4, 4);
+    const linesCanvas = document.createElement('canvas');
+    linesCanvas.width = size * 2;
+    linesCanvas.height = size * 2;
+    const lctx = linesCanvas.getContext('2d');
+    if (lctx) {
+      lctx.fillStyle = this.colors.border;
+      lctx.globalAlpha = 0.6;
+      lctx.fillRect(0, 0, 2, size * 2);
+      lctx.fillRect(0, 0, size * 2, 2);
+    }
+    this.dotTexture = Texture.from(canvas);
+    this.lineTexture = Texture.from(linesCanvas);
+    this.grid = new TilingSprite({ texture: this.dotTexture, width: this.app.screen.width, height: this.app.screen.height });
+    this.grid.tileScale.set(0.5);
+    this.app.stage.addChildAt(this.grid, 0);
+    this.updateGrid();
+  }
+
+  private dotTexture: Texture | null = null;
+  private lineTexture: Texture | null = null;
+
+  private updateGrid() {
+    if (!this.grid) return;
+    const mode = this.model?.grid ?? 'dots';
+    this.grid.visible = mode !== 'off';
+    this.grid.texture = (mode === 'lines' ? this.lineTexture : this.dotTexture) ?? this.grid.texture;
+    this.grid.width = this.app.screen.width;
+    this.grid.height = this.app.screen.height;
+    this.grid.tileScale.set(this.zoom * 0.5);
+    this.grid.tilePosition.set(this.world.x, this.world.y);
+  }
+
+  // Textures
+
+  private async iconTexture(kind: LabDevice['kind']): Promise<Texture> {
+    const key = `${kind}`;
+    const hit = this.textures.get(key);
+    if (hit) return hit;
+    const svg = themedSvg(iconSvg[kindIcon[kind]], this.colors.text);
+    const canvas = await svgToCanvas(svg, ICON_W, ICON_H, 3);
+    const texture = Texture.from(canvas);
+    this.textures.set(key, texture);
+    return texture;
+  }
+
+  // Drawing
+
+  async draw(model: SceneModel) {
+    this.model = model;
+    if (!this.ready) return;
+    // Another draw may start while icons load. Only the newest one paints.
+    const mine = ++this.drawId;
+    const textures = new Map<LabDevice['kind'], Texture>();
+    for (const kind of new Set(model.devices.map((d) => d.kind))) textures.set(kind, await this.iconTexture(kind));
+    if (mine !== this.drawId) return;
+
+    this.updateGrid();
+    this.syncDevices(model, textures);
+    this.syncNotes(model);
+    this.drawCables(model);
+    this.drawOverlay();
+  }
+
+  private syncDevices(model: SceneModel, textures: Map<LabDevice['kind'], Texture>) {
+    const live = new Set(model.devices.map((d) => d.id));
+    for (const [id, view] of this.views) {
+      if (!live.has(id)) {
+        view.container.destroy({ children: true });
+        this.views.delete(id);
+      }
+    }
+    for (const d of model.devices) {
+      let view = this.views.get(d.id);
+      if (!view) {
+        view = this.createDeviceView(d, textures.get(d.kind) as Texture);
+        this.views.set(d.id, view);
+      }
+      view.container.position.set(d.x, d.y);
+      view.name.text = d.name;
+      view.name.style.fill = this.colors.text;
+      const address = d.config?.ip ?? '';
+      view.address.text = address;
+      view.address.visible = address !== '';
+      view.address.style.fill = this.colors.text2;
+      const side = this.labelSide(d, model);
+      if (side === 'below') {
+        view.name.anchor.set(0.5, 0);
+        view.name.position.set(0, ICON_H / 2 + 6);
+        view.address.position.set(0, ICON_H / 2 + 6 + 20);
+      } else {
+        // Beside the icon, so a cable that enters from above or below does not run through the name.
+        view.name.anchor.set(side === 'left' ? 1 : 0, 0.5);
+        view.name.position.set(side === 'left' ? -ICON_W / 2 - 10 : ICON_W / 2 + 10, 0);
+        view.address.position.set(0, ICON_H / 2 + 6 + 20);
+      }
+      const waiting = model.pduFrom === d.id || model.cableFrom?.device === d.id;
+      view.container.alpha = waiting ? 0.7 : 1;
+    }
+  }
+
+  /** Hosts are named below. Switches are named to the left, unless a cable leaves that way. */
+  private labelSide(d: LabDevice, model: SceneModel): 'below' | 'left' | 'right' {
+    if (d.kind === 'pc') return 'below';
+    let left = false;
+    let right = false;
+    for (const link of model.links) {
+      const other = link.a.device === d.id ? link.b.device : link.b.device === d.id ? link.a.device : null;
+      const o = other === null ? undefined : model.devices.find((x) => x.id === other);
+      if (!o || Math.abs(o.y - d.y) > 4) continue;
+      if (o.x < d.x) left = true;
+      else right = true;
+    }
+    if (left && right) return 'below';
+    return left ? 'right' : 'left';
+  }
+
+  private createDeviceView(d: LabDevice, texture: Texture): DeviceView {
+    const container = new Container();
+    const sprite = new Sprite(texture);
+    sprite.anchor.set(0.5);
+    sprite.width = ICON_W;
+    sprite.height = ICON_H;
+    const name = makeText(d.name, 15, 600, this.colors.text);
+    name.anchor.set(0.5, 0);
+    const address = makeText('', 13, 400, this.colors.text2);
+    address.anchor.set(0.5, 0);
+    container.addChild(sprite, name, address);
+    const hit = new Rectangle(-ICON_W / 2 - 4, -ICON_H / 2 - 4, ICON_W + 8, ICON_H + 8);
+    container.hitArea = hit;
+    container.eventMode = 'static';
+    container.cursor = 'pointer';
+    container.on('pointerdown', (e: FederatedPointerEvent) => this.onDeviceDown(d.id, e));
+    container.on('rightdown', (e: FederatedPointerEvent) => {
+      e.stopPropagation();
+      this.handlers.device(d.id, 'context', this.screenOf(e));
+    });
+    this.deviceLayer.addChild(container);
+    return { container, sprite, name, address, hit };
+  }
+
+  private syncNotes(model: SceneModel) {
+    const live = new Set(model.notes.map((n) => n.id));
+    for (const [id, view] of this.noteViews) {
+      if (!live.has(id)) {
+        view.destroy({ children: true });
+        this.noteViews.delete(id);
+      }
+    }
+    for (const n of model.notes) {
+      let view = this.noteViews.get(n.id);
+      if (!view) {
+        view = new Container();
+        view.eventMode = 'static';
+        view.cursor = 'pointer';
+        view.on('pointerdown', (e: FederatedPointerEvent) => this.onNoteDown(n.id, e));
+        this.noteLayer.addChild(view);
+        this.noteViews.set(n.id, view);
+      }
+      view.removeChildren().forEach((c) => c.destroy());
+      const text = makeText(n.text || ' ', 14, 400, this.colors.text);
+      text.position.set(12, 8);
+      const w = Math.max(48, text.width + 24);
+      const h = text.height + 16;
+      const box = new Graphics().roundRect(0, 0, w, h, 4).fill(this.colors.surface);
+      box.stroke({ width: model.selectedNote === n.id ? 2 : 1, color: model.selectedNote === n.id ? this.colors.accent : this.colors.border });
+      view.addChild(box, text);
+      view.hitArea = new Rectangle(0, 0, w, h);
+      view.position.set(n.x, n.y);
+    }
+  }
+
+  private pathFor(link: LabLink, model: SceneModel): Pt[] | null {
+    const a = model.devices.find((d) => d.id === link.a.device);
+    const b = model.devices.find((d) => d.id === link.b.device);
+    return a && b ? routeCable(a, b) : null;
+  }
+
+  private drawCables(model: SceneModel) {
+    const g = this.cables;
+    g.clear();
+    this.labelLayer.removeChildren().forEach((c) => c.destroy());
+    for (const link of model.links) {
+      const path = this.pathFor(link, model);
+      if (!path) continue;
+      const up = model.linkUp[link.id] !== false;
+      const selected = model.selectedLink === link.id;
+      const color = selected ? this.colors.accent : up ? this.colors.text : this.colors.bad;
+      const width = selected ? 3 : 1.75;
+      if (!up) dashed(g, path, 6, 5);
+      else if (link.cable === 'cross') dashed(g, path, 6, 4);
+      else {
+        g.moveTo(path[0].x, path[0].y);
+        for (const p of path.slice(1)) g.lineTo(p.x, p.y);
+      }
+      g.stroke({ width, color });
+      for (const [index, atStart] of [[0, true], [path.length - 1, false]] as const) {
+        const p = path[index];
+        g.circle(p.x, p.y, 3.5).fill(up ? this.colors.good : this.colors.bad).stroke({ width: 1, color: this.colors.text });
+        if (model.showPortNames) {
+          const end = atStart ? link.a : link.b;
+          const at = portLabelPoint(path, atStart);
+          const label = makeText(end.port, 12, 400, this.colors.text2);
+          label.anchor.set(0.5);
+          const vertical = Math.abs((path[atStart ? 1 : path.length - 2].x - p.x)) < 1;
+          label.position.set(at.x + (vertical ? 18 : 0), at.y + (vertical ? 0 : -11));
+          this.labelLayer.addChild(label);
+        }
+      }
+    }
+  }
+
+  private drawOverlay() {
+    const model = this.model;
+    const g = this.overlay;
+    g.clear();
+    if (!model) return;
+    const box = (d: LabDevice) => {
+      const w = 80;
+      const h = 72;
+      const x = d.x - w / 2;
+      const y = d.y - h / 2 - 2;
+      dashed(g, [{ x, y }, { x: x + w, y }, { x: x + w, y: y + h }, { x, y: y + h }, { x, y }], 5, 3);
+      g.stroke({ width: 1.25, color: this.colors.accent });
+      for (const [hx, hy] of [[x, y], [x + w, y], [x, y + h], [x + w, y + h]]) {
+        g.roundRect(hx - 4, hy - 4, 8, 8, 2).fill(this.colors.surface).stroke({ width: 1.25, color: this.colors.accent });
+      }
+    };
+    const sel = model.devices.find((d) => d.id === model.selected);
+    if (sel) box(sel);
+    const from = model.cableFrom ? model.devices.find((d) => d.id === model.cableFrom?.device) : undefined;
+    const pdu = model.pduFrom !== null ? model.devices.find((d) => d.id === model.pduFrom) : undefined;
+    const start = from ?? pdu;
+    if (start) {
+      const to = this.pointerWorld;
+      dashed(g, [{ x: start.x, y: start.y }, { x: start.x, y: to.y }, to], 6, 4);
+      g.stroke({ width: 1.75, color: this.colors.accent });
+    }
+  }
+
+  // Each frame: moving frames, captions
+
+  private frame() {
+    const model = this.model;
+    if (!model) return;
+    const now = this.getNowUs();
+    const g = this.dots;
+    g.clear();
+    for (const t of this.getTransits()) {
+      if (now < t.startUs || now > t.endUs) continue;
+      const link = model.links.find((l) => l.id === t.link);
+      if (!link) continue;
+      const path = this.pathFor(link, model);
+      if (!path) continue;
+      const along = (now - t.startUs) / Math.max(1, t.endUs - t.startUs);
+      const forward = t.fromDevice === link.a.device;
+      const p = pointAlong(path, forward ? along : 1 - along);
+      g.circle(p.x, p.y, 4.5).fill(t.proto === 'arp' ? this.colors.arp : this.colors.icmp).stroke({ width: 0.9, color: this.colors.text });
+    }
+    this.drawCaptions(model);
+  }
+
+  private captionViews = new Map<string, Container>();
+
+  /** Short notes above the devices, such as "Learned 0001.4A00.0001 on fa0/1". Each sits on its own row. */
+  private drawCaptions(model: SceneModel) {
+    const nowMs = performance.now();
+    const shown = new Set<string>();
+    const top = model.devices.length ? Math.min(...model.devices.map((d) => d.y)) : 0;
+    let row = 0;
+    for (const c of this.getCaptions()) {
+      const d = model.devices.find((x) => x.id === c.device);
+      if (!d || c.until < nowMs) continue;
+      const key = `${c.device}|${c.text}|${c.until}`;
+      shown.add(key);
+      let view = this.captionViews.get(key);
+      if (!view) {
+        view = new Container();
+        const text = makeText(c.text, 12, 600, this.colors.text);
+        text.anchor.set(0.5);
+        const w = text.width + 16;
+        const h = text.height + 8;
+        const bg = new Graphics().roundRect(-w / 2, -h / 2, w, h, 4).fill(this.colors.surface).stroke({ width: 1, color: this.colors.border });
+        view.addChild(bg, text);
+        this.captionLayer.addChild(view);
+        this.captionViews.set(key, view);
+      }
+      view.position.set(d.x, top - ICON_H / 2 - 22 - row * 26);
+      view.alpha = Math.min(1, (c.until - nowMs) / 600);
+      row++;
+    }
+    for (const [key, view] of this.captionViews) {
+      if (!shown.has(key)) {
+        view.destroy({ children: true });
+        this.captionViews.delete(key);
+      }
+    }
+  }
+
+  // Coordinates
+
+  private screenOf(e: FederatedPointerEvent): ScreenPoint {
+    const rect = this.host.getBoundingClientRect();
+    return { x: e.global.x + rect.left, y: e.global.y + rect.top };
+  }
+
+  worldOf(screen: { x: number; y: number }): Pt {
+    return { x: (screen.x - this.world.x) / this.zoom, y: (screen.y - this.world.y) / this.zoom };
+  }
+
+  /** Screen position, in page coordinates, of a world point. */
+  pageOf(world: Pt): ScreenPoint {
+    const rect = this.host.getBoundingClientRect();
+    return { x: rect.left + world.x * this.zoom + this.world.x, y: rect.top + world.y * this.zoom + this.world.y };
+  }
+
+  hostPoint(clientX: number, clientY: number): Pt {
+    const rect = this.host.getBoundingClientRect();
+    return this.worldOf({ x: clientX - rect.left, y: clientY - rect.top });
+  }
+
+  snap(p: Pt): Pt {
+    return this.model?.snap ? { x: Math.round(p.x / GRID) * GRID, y: Math.round(p.y / GRID) * GRID } : p;
+  }
+
+  // Pointer handling
+
+  private onDeviceDown(id: number, e: FederatedPointerEvent) {
+    if (e.button === 2) return;
+    e.stopPropagation();
+    const d = this.model?.devices.find((x) => x.id === id);
+    if (!d) return;
+    const world = this.worldOf({ x: e.global.x, y: e.global.y });
+    if (this.model?.draggable) {
+      this.dragging = { id, grab: { x: world.x - d.x, y: world.y - d.y }, started: false, start: { x: e.global.x, y: e.global.y }, kind: 'device' };
+    }
+    this.handlers.device(id, 'down', this.screenOf(e));
+  }
+
+  private onNoteDown(id: number, e: FederatedPointerEvent) {
+    if (e.button === 2) return;
+    e.stopPropagation();
+    const n = this.model?.notes.find((x) => x.id === id);
+    if (!n) return;
+    const world = this.worldOf({ x: e.global.x, y: e.global.y });
+    const now = performance.now();
+    if (this.lastClick.id === id && now - this.lastClick.at < DOUBLE_CLICK_MS) {
+      this.handlers.note(id, 'edit');
+      this.lastClick = { id: -1, at: 0 };
+      return;
+    }
+    this.lastClick = { id, at: now };
+    this.dragging = { id, grab: { x: world.x - n.x, y: world.y - n.y }, started: false, start: { x: e.global.x, y: e.global.y }, kind: 'note' };
+    this.handlers.note(id, 'click');
+  }
+
+  private onStageDown(e: FederatedPointerEvent) {
+    if (e.button === 2) return;
+    const world = this.worldOf({ x: e.global.x, y: e.global.y });
+    const model = this.model;
+    if (model) {
+      for (const link of model.links) {
+        const path = this.pathFor(link, model);
+        if (path && distanceToPath(path, world) <= 6 / this.zoom + 2) {
+          this.handlers.link(link.id, this.screenOf(e));
+          return;
+        }
+      }
+    }
+    this.panning = { start: { x: e.global.x, y: e.global.y }, origin: { x: this.world.x, y: this.world.y }, moved: false };
+  }
+
+  private onMove(e: FederatedPointerEvent) {
+    const world = this.worldOf({ x: e.global.x, y: e.global.y });
+    this.pointerWorld = world;
+    const drag = this.dragging;
+    if (drag) {
+      const dx = e.global.x - drag.start.x;
+      const dy = e.global.y - drag.start.y;
+      if (!drag.started && Math.hypot(dx, dy) < DRAG_THRESHOLD) return;
+      if (!drag.started) {
+        drag.started = true;
+        if (drag.kind === 'device') this.handlers.deviceDragStart(drag.id);
+        else this.handlers.note(drag.id, 'dragStart');
+      }
+      const target = this.snap({ x: world.x - drag.grab.x, y: world.y - drag.grab.y });
+      if (drag.kind === 'device') this.handlers.deviceMoved(drag.id, target.x, target.y);
+      else this.handlers.noteMoved(drag.id, target.x, target.y);
+      return;
+    }
+    const pan = this.panning;
+    if (pan) {
+      const dx = e.global.x - pan.start.x;
+      const dy = e.global.y - pan.start.y;
+      if (!pan.moved && Math.hypot(dx, dy) < DRAG_THRESHOLD) return;
+      pan.moved = true;
+      this.world.position.set(pan.origin.x + dx, pan.origin.y + dy);
+      this.updateGrid();
+      return;
+    }
+    if (this.model && (this.model.cableFrom || this.model.pduFrom !== null)) this.drawOverlay();
+  }
+
+  private onUp(e: FederatedPointerEvent) {
+    const drag = this.dragging;
+    this.dragging = null;
+    if (drag) {
+      if (!drag.started && drag.kind === 'device') this.handlers.deviceClick(drag.id, this.screenOf(e));
+      return;
+    }
+    const pan = this.panning;
+    this.panning = null;
+    if (pan && !pan.moved) {
+      const world = this.worldOf({ x: e.global.x, y: e.global.y });
+      this.handlers.empty(world, this.screenOf(e));
+    }
+  }
+
+  private onWheel(e: WheelEvent) {
+    e.preventDefault();
+    const rect = this.host.getBoundingClientRect();
+    const at = { x: e.clientX - rect.left, y: e.clientY - rect.top };
+    if (e.ctrlKey || e.metaKey || Math.abs(e.deltaY) >= Math.abs(e.deltaX)) {
+      const factor = Math.exp(-e.deltaY * (e.ctrlKey ? 0.01 : 0.0015));
+      this.setZoom(this.zoom * factor, at);
+    } else {
+      this.world.x -= e.deltaX;
+      this.updateGrid();
+    }
+  }
+
+  /** Changes the zoom and keeps the point under `at` where it is. */
+  setZoom(zoom: number, at?: ScreenPoint) {
+    const next = Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, zoom));
+    const around = at ?? { x: this.app.screen.width / 2, y: this.app.screen.height / 2 };
+    const before = this.worldOf(around);
+    this.zoom = next;
+    this.world.scale.set(next);
+    this.world.position.set(around.x - before.x * next, around.y - before.y * next);
+    this.updateGrid();
+    this.handlers.zoomChanged(next);
+  }
+
+  /** Moves and zooms so every device is visible. */
+  fit() {
+    // Keep clear of the tool island and the device panel on the right, and the bars at the bottom.
+    const wide = this.app.screen.width >= 1100;
+    const margin = { top: 90, right: wide ? 440 : 100, bottom: 270, left: 90 };
+    const devices = this.model?.devices ?? [];
+    if (devices.length === 0) {
+      this.zoom = 1;
+      this.world.scale.set(1);
+      this.world.position.set(0, 0);
+      this.updateGrid();
+      this.handlers.zoomChanged(1);
+      return;
+    }
+    const xs = devices.map((d) => d.x);
+    const ys = devices.map((d) => d.y);
+    const minX = Math.min(...xs) - ICON_W;
+    const maxX = Math.max(...xs) + ICON_W;
+    const minY = Math.min(...ys) - ICON_H;
+    const maxY = Math.max(...ys) + ICON_H + 40;
+    const availW = this.app.screen.width - margin.left - margin.right;
+    const availH = this.app.screen.height - margin.top - margin.bottom;
+    const zoom = Math.min(1, Math.max(MIN_ZOOM, Math.min(availW / (maxX - minX), availH / (maxY - minY))));
+    this.zoom = zoom;
+    this.world.scale.set(zoom);
+    this.world.position.set(margin.left + (availW - (maxX - minX) * zoom) / 2 - minX * zoom, margin.top + (availH - (maxY - minY) * zoom) / 2 - minY * zoom);
+    this.updateGrid();
+    this.handlers.zoomChanged(zoom);
+  }
+
+  /** Where a new device should go when it is placed without a pointer position. */
+  centre(): Pt {
+    return this.snap(this.worldOf({ x: this.app.screen.width / 2, y: this.app.screen.height / 2 - 60 }));
+  }
+
+  setCursor(cursor: string) {
+    this.app.canvas.style.cursor = cursor;
+  }
+
+  /** A PNG of the whole lab on the canvas colour. */
+  async exportPng(): Promise<Blob | null> {
+    const model = this.model;
+    if (!model || model.devices.length === 0) return null;
+    const xs = [...model.devices.map((d) => d.x), ...model.notes.map((n) => n.x + 120)];
+    const ys = [...model.devices.map((d) => d.y), ...model.notes.map((n) => n.y + 40)];
+    const pad = 64;
+    const x = Math.min(...xs, ...model.notes.map((n) => n.x)) - ICON_W / 2 - pad;
+    const y = Math.min(...ys) - ICON_H / 2 - pad;
+    const w = Math.max(...xs) - x + ICON_W / 2 + pad;
+    const h = Math.max(...ys) - y + ICON_H + 60 + pad;
+    const saved = { x: this.world.x, y: this.world.y, s: this.zoom };
+    this.world.scale.set(1);
+    this.world.position.set(0, 0);
+    this.overlay.visible = false;
+    if (this.grid) this.grid.visible = false;
+    const canvas = this.app.renderer.extract.canvas({
+      target: this.world,
+      frame: new Rectangle(x, y, w, h),
+      resolution: 2,
+      clearColor: this.colors.canvas,
+    }) as HTMLCanvasElement;
+    this.world.scale.set(saved.s);
+    this.world.position.set(saved.x, saved.y);
+    this.overlay.visible = true;
+    this.updateGrid();
+    return new Promise((resolve) => canvas.toBlob((b) => resolve(b), 'image/png'));
+  }
+
+  hitDevice(world: Pt): number | null {
+    for (const d of this.model?.devices ?? []) if (insideIcon(d, world)) return d.id;
+    return null;
+  }
+
+  redrawOverlay() {
+    this.drawOverlay();
+  }
+}
