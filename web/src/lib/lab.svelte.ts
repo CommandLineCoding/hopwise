@@ -1,6 +1,6 @@
 import { baseName } from './kinds';
 import { portNames } from './ports';
-import { isHost, type Guide, type DeviceKind, type IpSettings, type LabData, type LabDevice, type LabLink, type LabNote, type RouterSettings, type ServerServices, type SwitchSettings, type WirelessSettings, type HomeSettings, type CloudSettings, type MailAccount, type Physical, type Room, type Spot } from './types';
+import { isHost, type Guide, type DeviceKind, type IpSettings, type LabData, type LabDevice, type LabLink, type LabNote, type RouterSettings, type ServerServices, type SwitchSettings, type WirelessSettings, type HomeSettings, type CloudSettings, type MailAccount, type Physical, type Rack, type Room, type Spot } from './types';
 import { emptyPhysical, switchIsEmpty, emptyCloud, emptyHome, emptyIp, emptyRouter, emptyServices, emptyWireless } from './types';
 
 const HISTORY_LIMIT = 100;
@@ -167,6 +167,7 @@ export class LabStore {
     this.devices = this.devices.filter((d) => d.id !== id);
     if (this.physical) {
       delete this.physical.places[id];
+      delete this.physical.mounts[id];
       for (const g of gone) delete this.physical.routes[g];
     }
     return gone;
@@ -322,6 +323,57 @@ export class LabStore {
     const plan = this.plan();
     if (bends.length === 0) delete plan.routes[link];
     else plan.routes[link] = bends.map((b) => ({ x: Math.round(b.x), y: Math.round(b.y) }));
+  }
+
+  // Racks
+
+  rack(id: number): Rack | undefined {
+    return this.physical?.racks.find((r) => r.id === id);
+  }
+
+  addRack(x: number, y: number, units: number): Rack {
+    const plan = this.plan();
+    let n = plan.racks.length + 1;
+    while (plan.racks.some((r) => r.name === `Rack ${n}`)) n++;
+    const rack: Rack = { id: this.nextId++, name: `Rack ${n}`, x: Math.round(x), y: Math.round(y), units };
+    plan.racks.push(rack);
+    return rack;
+  }
+
+  moveRack(id: number, x: number, y: number) {
+    const rack = this.rack(id);
+    if (rack) {
+      rack.x = Math.round(x);
+      rack.y = Math.round(y);
+    }
+  }
+
+  renameRack(id: number, name: string) {
+    const rack = this.rack(id);
+    if (rack) rack.name = name;
+  }
+
+  /** Removes a rack. The devices in it go back to the tray. */
+  removeRack(id: number) {
+    if (!this.physical) return;
+    this.physical.racks = this.physical.racks.filter((r) => r.id !== id);
+    for (const [device, m] of Object.entries(this.physical.mounts)) if (m.rack === id) delete this.physical.mounts[device];
+  }
+
+  /** Mounts a device in a unit of a rack. It leaves the floor plan and is at the rack from then on. */
+  mount(device: number, rack: number, unit: number) {
+    const plan = this.plan();
+    plan.mounts[device] = { rack, unit };
+    delete plan.places[device];
+  }
+
+  /** Takes a device out of its rack and stands it on the floor next to it. */
+  unmount(device: number) {
+    if (!this.physical) return;
+    const m = this.physical.mounts[device];
+    const rack = m ? this.rack(m.rack) : undefined;
+    delete this.physical.mounts[device];
+    if (rack) this.physical.places[device] = { x: rack.x + 4, y: rack.y };
   }
 
   // Notes

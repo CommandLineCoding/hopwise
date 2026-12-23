@@ -307,6 +307,26 @@ export interface Spot {
   y: number;
 }
 
+/** An equipment rack on the floor plan. It stands on a 3 m by 3 m square, and x and y are its top left corner. */
+export interface Rack {
+  id: number;
+  name: string;
+  x: number;
+  y: number;
+  /** How many units tall it is: 12, 24 or 42. */
+  units: number;
+}
+
+/** Where a device is mounted: the rack, and the unit it sits in, counted from the top starting at 1. */
+export interface Mount {
+  rack: number;
+  unit: number;
+}
+
+export const RACK_SIZES = [12, 24, 42];
+/** A rack stands on a square this many metres on a side. */
+export const RACK_FOOTPRINT = 3;
+
 /** The floor plan of a lab. Devices that are not in `places` are waiting in the tray. */
 export interface Physical {
   rooms: Room[];
@@ -314,9 +334,12 @@ export interface Physical {
   places: Record<string, Spot>;
   /** The bend points of a cable, in metres, between its two ends. The keys are cable ids. */
   routes: Record<string, Spot[]>;
+  racks: Rack[];
+  /** The devices that are mounted in a rack. A mounted device is at its rack and has no place of its own. */
+  mounts: Record<string, Mount>;
 }
 
-export const emptyPhysical = (): Physical => ({ rooms: [], places: {}, routes: {} });
+export const emptyPhysical = (): Physical => ({ rooms: [], places: {}, routes: {}, racks: [], mounts: {} });
 
 export interface LabData {
   name: string;
