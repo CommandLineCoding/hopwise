@@ -86,5 +86,36 @@
       "text": "192.168.1.0/24"
     }
   ],
-  "nextId": 9
+  "nextId": 9,
+  "guide": {
+    "title": "TCP handshake on a capture",
+    "steps": [
+      {
+        "text": "Start a capture on the cable between PC0 and Switch0",
+        "checks": []
+      },
+      {
+        "text": "Fetch the page",
+        "checks": [
+          {
+            "kind": "command",
+            "device": "PC0",
+            "lines": [
+              "curl http://192.168.1.2"
+            ],
+            "expect": "Hello from Server0",
+            "label": "PC0 got the page"
+          }
+        ]
+      },
+      {
+        "text": "Read the first three rows. They are the handshake",
+        "checks": []
+      },
+      {
+        "text": "Read the last four rows. They close the connection",
+        "checks": []
+      }
+    ]
+  }
 }

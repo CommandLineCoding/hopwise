@@ -544,6 +544,12 @@ export class SimStore {
     return this.refresh(device);
   }
 
+  /** Types lines at a terminal on a copy of the network, and returns what it printed. */
+  async probe(device: number, lines: string[]): Promise<string> {
+    const reply = await this.call<{ output: string }>({ cmd: 'probe', device, lines });
+    return reply.output;
+  }
+
   async terminalInput(device: number, line: string) {
     await this.call({ cmd: 'terminal', device, line });
     this.peak = this.eventCount;

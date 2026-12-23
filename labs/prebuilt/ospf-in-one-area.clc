@@ -248,5 +248,115 @@
       "text": "192.168.2.0/24"
     }
   ],
-  "nextId": 16
+  "nextId": 16,
+  "guide": {
+    "title": "OSPF in one area",
+    "steps": [
+      {
+        "text": "Turn OSPF on for all three routers",
+        "checks": [
+          {
+            "kind": "command",
+            "device": "R1",
+            "lines": [
+              "enable",
+              "show ip ospf"
+            ],
+            "expect": "ospf 1",
+            "label": "R1 runs OSPF",
+            "hint": "Open the Config tab, turn OSPF on and add 10.0.0.0 0.255.255.255 and 192.168.0.0 0.0.255.255."
+          },
+          {
+            "kind": "command",
+            "device": "R2",
+            "lines": [
+              "enable",
+              "show ip ospf"
+            ],
+            "expect": "ospf 1",
+            "label": "R2 runs OSPF"
+          },
+          {
+            "kind": "command",
+            "device": "R3",
+            "lines": [
+              "enable",
+              "show ip ospf"
+            ],
+            "expect": "ospf 1",
+            "label": "R3 runs OSPF"
+          }
+        ]
+      },
+      {
+        "text": "Wait for R1 to find its two neighbours",
+        "checks": [
+          {
+            "kind": "command",
+            "device": "R1",
+            "lines": [
+              "enable",
+              "show ip ospf neighbor"
+            ],
+            "expect": "192.168.2.1",
+            "label": "R1 has R2 as a neighbour"
+          },
+          {
+            "kind": "command",
+            "device": "R1",
+            "lines": [
+              "enable",
+              "show ip ospf neighbor"
+            ],
+            "expect": "192.168.3.1",
+            "label": "R1 has R3 as a neighbour"
+          }
+        ]
+      },
+      {
+        "text": "Read the routes that OSPF made",
+        "checks": [
+          {
+            "kind": "command",
+            "device": "R1",
+            "lines": [
+              "enable",
+              "show ip route"
+            ],
+            "expect": "O    192.168.3.0/24 [110/2]",
+            "label": "R1 reaches 192.168.3.0/24 at cost 2"
+          }
+        ]
+      },
+      {
+        "text": "Ping PC1 from PC0",
+        "checks": [
+          {
+            "kind": "command",
+            "device": "PC0",
+            "lines": [
+              "ping -c 1 192.168.3.10"
+            ],
+            "expect": "1 received",
+            "label": "PC0 can reach PC1"
+          }
+        ]
+      },
+      {
+        "text": "Delete the cable between R1 and R3",
+        "checks": [
+          {
+            "kind": "command",
+            "device": "R1",
+            "lines": [
+              "enable",
+              "show ip route"
+            ],
+            "expect": "192.168.3.0/24 [110/3] via 10.0.12.2",
+            "label": "The route to 192.168.3.0/24 now goes through R2 at cost 3"
+          }
+        ]
+      }
+    ]
+  }
 }

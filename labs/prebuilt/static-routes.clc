@@ -134,5 +134,74 @@
       "text": "192.168.3.0/24"
     }
   ],
-  "nextId": 11
+  "nextId": 11,
+  "guide": {
+    "title": "Static routes",
+    "steps": [
+      {
+        "text": "Ping 192.168.3.10 from PC0. It fails for now, because the routers have no routes",
+        "checks": []
+      },
+      {
+        "text": "Add a route on R1 to 192.168.3.0/24 through 10.0.0.2",
+        "checks": [
+          {
+            "kind": "command",
+            "device": "R1",
+            "lines": [
+              "enable",
+              "show ip route"
+            ],
+            "expect": "192.168.3.0/24 [1/0] via 10.0.0.2",
+            "label": "R1 has the static route",
+            "hint": "Open the Config tab of R1 and add the route, or type ip route 192.168.3.0 255.255.255.0 10.0.0.2 in configuration mode."
+          }
+        ]
+      },
+      {
+        "text": "Add the route back on R2 to 192.168.1.0/24 through 10.0.0.1",
+        "checks": [
+          {
+            "kind": "command",
+            "device": "R2",
+            "lines": [
+              "enable",
+              "show ip route"
+            ],
+            "expect": "192.168.1.0/24 [1/0] via 10.0.0.1",
+            "label": "R2 has the static route",
+            "hint": "The reply needs a way back. Add the route on R2."
+          }
+        ]
+      },
+      {
+        "text": "Ping 192.168.3.10 from PC0 again",
+        "checks": [
+          {
+            "kind": "command",
+            "device": "PC0",
+            "lines": [
+              "ping -c 1 192.168.3.10"
+            ],
+            "expect": "1 received",
+            "label": "PC0 can reach PC1"
+          }
+        ]
+      },
+      {
+        "text": "Trace the path",
+        "checks": [
+          {
+            "kind": "command",
+            "device": "PC0",
+            "lines": [
+              "traceroute 192.168.3.10"
+            ],
+            "expect": " 3  192.168.3.10",
+            "label": "The trace lists two routers and then PC1"
+          }
+        ]
+      }
+    ]
+  }
 }

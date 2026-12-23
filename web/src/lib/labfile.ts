@@ -1,5 +1,5 @@
 import { portNames } from './ports';
-import { emptyCloud, emptyHome, emptyRouter, emptyServices, emptyWireless, hasRadio, isHost, type RouterSettings, type CableKind, type DeviceKind, type IpSettings, type LabData, type LabDevice, type LabLink, type LabNote, type ServerServices, type SwitchSettings, type WirelessSettings, type HomeSettings, type CloudSettings, type MailAccount } from './types';
+import { emptyCloud, emptyHome, emptyRouter, emptyServices, emptyWireless, hasRadio, isHost, type RouterSettings, type CableKind, type DeviceKind, type IpSettings, type LabData, type LabDevice, type LabLink, type LabNote, type ServerServices, type SwitchSettings, type WirelessSettings, type HomeSettings, type CloudSettings, type MailAccount, type Guide, type GuideCheck, type GuideStep } from './types';
 
 export const FORMAT = 'hopwise-lab';
 export const VERSION = 1;
@@ -24,6 +24,8 @@ export function serialize(lab: LabData, options: { notes?: boolean; pretty?: boo
     links: lab.links,
     notes: options.notes === false ? [] : lab.notes,
     nextId: lab.nextId,
+    ...(lab.guide ? { guide: lab.guide } : {}),
+    ...(lab.labNotes ? { labNotes: lab.labNotes } : {}),
   };
   return JSON.stringify(body, null, options.pretty === false ? undefined : 2);
 }
@@ -149,6 +151,53 @@ function readMail(value: unknown): MailAccount | undefined {
 }
 
 const MAX_PAGE = 2000;
+const MAX_LAB_NOTES = 5000;
+const MAX_STEPS = 30;
+const MAX_CHECKS = 10;
+const SERVICES = ['dns', 'dhcp', 'http', 'email'] as const;
+
+const short = (v: unknown, limit: number) => (typeof v === 'string' ? v.slice(0, limit) : '');
+
+function readCheck(value: unknown): GuideCheck | null {
+  if (!isObject(value)) return null;
+  const label = short(value.label, 160);
+  if (label === '') return null;
+  const base = { label, ...(typeof value.hint === 'string' && value.hint !== '' ? { hint: value.hint.slice(0, 300) } : {}) };
+  switch (value.kind) {
+    case 'devices':
+      return KINDS.includes(value.deviceKind as DeviceKind) && isInt(value.min) ? { ...base, kind: 'devices', deviceKind: value.deviceKind as DeviceKind, min: Math.min(value.min, 99) } : null;
+    case 'cabled':
+      return typeof value.a === 'string' && typeof value.b === 'string' ? { ...base, kind: 'cabled', a: value.a.slice(0, 40), b: value.b.slice(0, 40) } : null;
+    case 'address':
+      return typeof value.device === 'string' && typeof value.ip === 'string'
+        ? { ...base, kind: 'address', device: value.device.slice(0, 40), ip: value.ip.slice(0, 15), ...(isInt(value.prefix) && value.prefix <= 32 ? { prefix: value.prefix } : {}) }
+        : null;
+    case 'service':
+      return typeof value.device === 'string' && SERVICES.includes(value.service as (typeof SERVICES)[number]) ? { ...base, kind: 'service', device: value.device.slice(0, 40), service: value.service as (typeof SERVICES)[number] } : null;
+    case 'mode':
+      return value.mode === 'simulation' ? { ...base, kind: 'mode', mode: 'simulation' } : null;
+    case 'command': {
+      const lines = Array.isArray(value.lines) ? value.lines.filter((l): l is string => typeof l === 'string').map((l) => l.slice(0, 200)).slice(0, 8) : [];
+      if (typeof value.device !== 'string' || typeof value.expect !== 'string' || lines.length === 0) return null;
+      return { ...base, kind: 'command', device: value.device.slice(0, 40), lines, expect: value.expect.slice(0, 200), ...(value.absent === true ? { absent: true } : {}) };
+    }
+    default:
+      return null;
+  }
+}
+
+function readGuide(value: unknown): Guide | undefined {
+  if (!isObject(value) || !Array.isArray(value.steps)) return undefined;
+  const steps: GuideStep[] = [];
+  for (const s of value.steps.slice(0, MAX_STEPS)) {
+    if (!isObject(s)) continue;
+    const text = short(s.text, 300);
+    if (text === '') continue;
+    const checks = (Array.isArray(s.checks) ? s.checks : []).slice(0, MAX_CHECKS).map(readCheck).filter((c): c is GuideCheck => c !== null);
+    steps.push({ text, checks });
+  }
+  return steps.length > 0 ? { title: short(value.title, 80) || 'Guided lab', steps } : undefined;
+}
 const MAX_ROUTES = 64;
 const MAX_RECORDS = 64;
 
@@ -294,5 +343,9 @@ export function parse(text: string): ParseResult {
   const highest = Math.max(0, ...devices.map((d) => d.id), ...links.map((l) => l.id), ...notes.map((n) => n.id));
   const nextId = isInt(raw.nextId) && raw.nextId > highest ? raw.nextId : highest + 1;
   const name = typeof raw.name === 'string' && raw.name.trim() ? raw.name.slice(0, 80) : 'untitled';
-  return { ok: true, lab: { name, devices, links, notes, nextId } };
+  const lab: LabData = { name, devices, links, notes, nextId };
+  const guide = readGuide(raw.guide);
+  if (guide) lab.guide = guide;
+  if (typeof raw.labNotes === 'string' && raw.labNotes !== '') lab.labNotes = raw.labNotes.slice(0, MAX_LAB_NOTES);
+  return { ok: true, lab };
 }

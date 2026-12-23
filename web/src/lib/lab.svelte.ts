@@ -1,6 +1,6 @@
 import { baseName } from './kinds';
 import { portNames } from './ports';
-import { isHost, type DeviceKind, type IpSettings, type LabData, type LabDevice, type LabLink, type LabNote, type RouterSettings, type ServerServices, type SwitchSettings, type WirelessSettings, type HomeSettings, type CloudSettings, type MailAccount } from './types';
+import { isHost, type Guide, type DeviceKind, type IpSettings, type LabData, type LabDevice, type LabLink, type LabNote, type RouterSettings, type ServerServices, type SwitchSettings, type WirelessSettings, type HomeSettings, type CloudSettings, type MailAccount } from './types';
 import { emptyCloud, emptyHome, emptyIp, emptyRouter, emptyServices, emptyWireless } from './types';
 
 const HISTORY_LIMIT = 100;
@@ -12,6 +12,8 @@ export class LabStore {
   links = $state<LabLink[]>([]);
   notes = $state<LabNote[]>([]);
   nextId = 1;
+  guide = $state<Guide | undefined>(undefined);
+  labNotes = $state('');
   /** True when there are changes that are not in a saved file. */
   unsaved = $state(false);
   readOnly = $state(false);
@@ -29,6 +31,8 @@ export class LabStore {
       links: this.links,
       notes: this.notes,
       nextId: this.nextId,
+      ...(this.guide ? { guide: this.guide } : {}),
+      ...(this.labNotes ? { labNotes: this.labNotes } : {}),
     }) as LabData;
   }
 
@@ -38,6 +42,8 @@ export class LabStore {
     this.links = data.links;
     this.notes = data.notes;
     this.nextId = data.nextId;
+    this.guide = data.guide;
+    this.labNotes = data.labNotes ?? '';
     this.unsaved = options.unsaved ?? false;
     this.readOnly = options.readOnly ?? false;
     this.undoStack = [];

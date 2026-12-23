@@ -9,7 +9,12 @@
       "name": "PC0",
       "x": 144,
       "y": 168,
-      "config": { "ip": "192.168.1.10", "mask": "255.255.255.0", "gateway": "", "dns": "192.168.1.2" }
+      "config": {
+        "ip": "192.168.1.10",
+        "mask": "255.255.255.0",
+        "gateway": "",
+        "dns": "192.168.1.2"
+      }
     },
     {
       "id": 2,
@@ -17,34 +22,150 @@
       "name": "PC1",
       "x": 144,
       "y": 360,
-      "config": { "ip": "192.168.1.11", "mask": "255.255.255.0", "gateway": "", "dns": "192.168.1.2" }
+      "config": {
+        "ip": "192.168.1.11",
+        "mask": "255.255.255.0",
+        "gateway": "",
+        "dns": "192.168.1.2"
+      }
     },
-    { "id": 3, "kind": "switch", "name": "Switch0", "x": 336, "y": 264 },
+    {
+      "id": 3,
+      "kind": "switch",
+      "name": "Switch0",
+      "x": 336,
+      "y": 264
+    },
     {
       "id": 4,
       "kind": "server",
       "name": "Server0",
       "x": 528,
       "y": 264,
-      "config": { "ip": "192.168.1.2", "mask": "255.255.255.0", "gateway": "", "dns": "" },
+      "config": {
+        "ip": "192.168.1.2",
+        "mask": "255.255.255.0",
+        "gateway": "",
+        "dns": ""
+      },
       "services": {
-        "dhcp": { "enabled": false, "first": "", "size": 50 },
+        "dhcp": {
+          "enabled": false,
+          "first": "",
+          "size": 50
+        },
         "dns": {
           "enabled": true,
           "records": [
-            { "name": "www.lab.local", "ip": "192.168.1.2" },
-            { "name": "pc1.lab.local", "ip": "192.168.1.11" },
-            { "name": "printer.lab.local", "ip": "192.168.1.50" }
+            {
+              "name": "www.lab.local",
+              "ip": "192.168.1.2"
+            },
+            {
+              "name": "pc1.lab.local",
+              "ip": "192.168.1.11"
+            },
+            {
+              "name": "printer.lab.local",
+              "ip": "192.168.1.50"
+            }
           ]
         }
       }
     }
   ],
   "links": [
-    { "id": 5, "a": { "device": 1, "port": "eth0" }, "b": { "device": 3, "port": "fa0/1" }, "cable": "straight" },
-    { "id": 6, "a": { "device": 2, "port": "eth0" }, "b": { "device": 3, "port": "fa0/2" }, "cable": "straight" },
-    { "id": 7, "a": { "device": 4, "port": "eth0" }, "b": { "device": 3, "port": "fa0/3" }, "cable": "straight" }
+    {
+      "id": 5,
+      "a": {
+        "device": 1,
+        "port": "eth0"
+      },
+      "b": {
+        "device": 3,
+        "port": "fa0/1"
+      },
+      "cable": "straight"
+    },
+    {
+      "id": 6,
+      "a": {
+        "device": 2,
+        "port": "eth0"
+      },
+      "b": {
+        "device": 3,
+        "port": "fa0/2"
+      },
+      "cable": "straight"
+    },
+    {
+      "id": 7,
+      "a": {
+        "device": 4,
+        "port": "eth0"
+      },
+      "b": {
+        "device": 3,
+        "port": "fa0/3"
+      },
+      "cable": "straight"
+    }
   ],
-  "notes": [{ "id": 8, "x": 432, "y": 384, "text": "192.168.1.0/24" }],
-  "nextId": 9
+  "notes": [
+    {
+      "id": 8,
+      "x": 432,
+      "y": 384,
+      "text": "192.168.1.0/24"
+    }
+  ],
+  "nextId": 9,
+  "guide": {
+    "title": "Names with DNS",
+    "steps": [
+      {
+        "text": "Look up www.lab.local from PC0",
+        "checks": [
+          {
+            "kind": "command",
+            "device": "PC0",
+            "lines": [
+              "nslookup www.lab.local"
+            ],
+            "expect": "192.168.1.2",
+            "label": "The server answers with 192.168.1.2"
+          }
+        ]
+      },
+      {
+        "text": "Ping the name",
+        "checks": [
+          {
+            "kind": "command",
+            "device": "PC0",
+            "lines": [
+              "ping -c 1 www.lab.local"
+            ],
+            "expect": "1 received",
+            "label": "PC0 can ping www.lab.local"
+          }
+        ]
+      },
+      {
+        "text": "Look up a name that is not in the records",
+        "checks": [
+          {
+            "kind": "command",
+            "device": "PC0",
+            "lines": [
+              "nslookup nothing.lab.local"
+            ],
+            "expect": "NXDOMAIN",
+            "label": "The server says the name does not exist"
+          }
+        ]
+      }
+    ]
+  }
 }

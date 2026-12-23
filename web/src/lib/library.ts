@@ -37,6 +37,23 @@ export interface LibraryLab {
 
 export const prebuilt: LibraryLab[] = [
   {
+    id: 'your-first-ping',
+    title: 'Your first ping',
+    unit: 1,
+    file: 'your-first-ping.clc',
+    devices: 0,
+    preview: ['pc', 'switch', 'pc'],
+    covers: 'An empty canvas and five guided steps: place two PCs and a switch, cable them, give the PCs addresses, switch to Simulation mode and ping. The guide checks each step as you go and says what is wrong when one fails.',
+    tasks: [
+      'Place two PCs and a switch on the canvas.',
+      'Connect both PCs to the switch.',
+      'Give PC0 192.168.1.10 and PC1 192.168.1.11, with the mask /24.',
+      'Switch to Simulation mode.',
+      'Ping PC1 from PC0, and step through the ARP request and the echo.',
+    ],
+    source: 'prebuilt',
+  },
+  {
     id: 'straight-and-cross-over-cables',
     title: 'Straight and cross-over cables',
     unit: 1,
@@ -356,6 +373,11 @@ export const prebuilt: LibraryLab[] = [
     source: 'prebuilt',
   },
 ];
+
+/** The tasks of a library lab, by the name its file carries. Empty for any other lab. */
+export function tasksFor(name: string): string[] {
+  return prebuilt.find((l) => l.id === name)?.tasks ?? [];
+}
 
 export function labFor(entry: Pick<LibraryLab, 'file' | 'source'>): LabData | null {
   if (!entry.file) return null;

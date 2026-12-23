@@ -132,5 +132,34 @@
       "text": "192.168.1.0/24"
     }
   ],
-  "nextId": 9
+  "nextId": 9,
+  "guide": {
+    "title": "Email between two users",
+    "steps": [
+      {
+        "text": "Send a message from Laptop0 to bob@lab.local",
+        "checks": []
+      },
+      {
+        "text": "Fetch it on Laptop1",
+        "checks": []
+      },
+      {
+        "text": "Send to carol@lab.local and read the 550 answer",
+        "checks": []
+      },
+      {
+        "text": "Check that the mail service is on at Server0",
+        "checks": [
+          {
+            "kind": "service",
+            "device": "Server0",
+            "service": "email",
+            "label": "Email is on at Server0",
+            "hint": "Open the Services tab of Server0."
+          }
+        ]
+      }
+    ]
+  }
 }

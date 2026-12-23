@@ -1,0 +1,98 @@
+{
+  "format": "hopwise-lab",
+  "version": 1,
+  "name": "your-first-ping",
+  "devices": [],
+  "links": [],
+  "notes": [],
+  "nextId": 1,
+  "guide": {
+    "title": "Your first ping",
+    "steps": [
+      {
+        "text": "Place two PCs and a switch",
+        "checks": [
+          {
+            "kind": "devices",
+            "deviceKind": "pc",
+            "min": 2,
+            "label": "Two PCs are on the canvas",
+            "hint": "Drag a PC from End devices onto the canvas, twice."
+          },
+          {
+            "kind": "devices",
+            "deviceKind": "switch",
+            "min": 1,
+            "label": "A switch is on the canvas",
+            "hint": "Open Network devices, then Switches, and drag one on."
+          }
+        ]
+      },
+      {
+        "text": "Connect both PCs to the switch",
+        "checks": [
+          {
+            "kind": "cabled",
+            "a": "PC0",
+            "b": "Switch0",
+            "label": "PC0 is cabled to Switch0",
+            "hint": "Choose Connections, then click each device in turn."
+          },
+          {
+            "kind": "cabled",
+            "a": "PC1",
+            "b": "Switch0",
+            "label": "PC1 is cabled to Switch0",
+            "hint": "Choose Connections, then click each device in turn."
+          }
+        ]
+      },
+      {
+        "text": "Give PC0 192.168.1.10 and PC1 192.168.1.11, mask /24",
+        "checks": [
+          {
+            "kind": "address",
+            "device": "PC0",
+            "ip": "192.168.1.10",
+            "prefix": 24,
+            "label": "PC0 has 192.168.1.10/24",
+            "hint": "Open the Config tab of PC0."
+          },
+          {
+            "kind": "address",
+            "device": "PC1",
+            "ip": "192.168.1.11",
+            "prefix": 24,
+            "label": "PC1 has 192.168.1.11/24",
+            "hint": "Open the Config tab of PC1."
+          }
+        ]
+      },
+      {
+        "text": "Switch to Simulation mode",
+        "checks": [
+          {
+            "kind": "mode",
+            "mode": "simulation",
+            "label": "Simulation mode is on",
+            "hint": "Use the Realtime and Simulation switch at the bottom right."
+          }
+        ]
+      },
+      {
+        "text": "Ping PC1 from PC0 and watch ARP",
+        "checks": [
+          {
+            "kind": "command",
+            "device": "PC0",
+            "lines": [
+              "ping -c 1 192.168.1.11"
+            ],
+            "expect": "1 received",
+            "label": "PC0 can reach PC1"
+          }
+        ]
+      }
+    ]
+  }
+}

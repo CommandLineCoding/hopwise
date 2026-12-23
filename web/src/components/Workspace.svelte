@@ -16,7 +16,10 @@
   import DevicePicker from './DevicePicker.svelte';
   import Dialogs from './Dialogs.svelte';
   import Icon from './Icon.svelte';
+  import LabPanel from './LabPanel.svelte';
   import PduPanel from './PduPanel.svelte';
+  import { guided } from '../lib/guided.svelte';
+  import { printReport } from '../lib/report';
   import type { UiIconName } from '../lib/uiicons';
 
   const tools: { id: Tool | 'draw' | 'complex'; icon: UiIconName; label: string; key?: string; disabled?: boolean }[] = [
@@ -40,6 +43,19 @@
     };
     window.addEventListener('beforeunload', onBeforeUnload);
     return () => window.removeEventListener('beforeunload', onBeforeUnload);
+  });
+
+  // A lab with steps opens its guide once, when it is loaded.
+  let guideShownFor = '';
+  $effect(() => {
+    const name = ws.lab.name;
+    const has = ws.lab.guide !== undefined;
+    untrack(() => {
+      if (name === guideShownFor) return;
+      guideShownFor = name;
+      guided.reset();
+      ui.labPanel = has ? 'guide' : null;
+    });
   });
 
   // Keep a copy in the browser a moment after the last change.
@@ -144,6 +160,9 @@
         <li role="none"><button role="menuitem" onclick={() => { ui.menuOpen = false; afterDiscardCheck(() => void chooseAndOpenFile()); }}>Open file…</button></li>
         <li role="none"><button role="menuitem" onclick={() => ui.open({ kind: 'save' })}><span>Save or export…</span><span class="hint">Ctrl S</span></button></li>
         <li class="rule" role="separator"></li>
+        {#if ws.lab.guide}<li role="none"><button role="menuitem" onclick={() => { ui.menuOpen = false; ui.labPanel = 'guide'; }}>Guided lab</button></li>{/if}
+        <li role="none"><button role="menuitem" onclick={() => { ui.menuOpen = false; ui.labPanel = 'notes'; }}>Lab notes</button></li>
+        <li role="none"><button role="menuitem" onclick={() => { ui.menuOpen = false; void printReport(); }}>Print lab report…</button></li>
         <li role="none"><button role="menuitem" onclick={() => ui.open({ kind: 'settings' })}>Settings</button></li>
         <li role="none"><button role="menuitem" onclick={() => ui.open({ kind: 'shortcuts' })}><span>Keyboard shortcuts</span><span class="hint">?</span></button></li>
         <li class="rule" role="separator"></li>
@@ -265,6 +284,7 @@
   {/if}
 
   <DevicePanel />
+  <LabPanel />
 
   <div class="bottom">
     <DevicePicker />

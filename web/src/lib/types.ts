@@ -214,12 +214,37 @@ export interface LabNote {
   text: string;
 }
 
+/** One thing a guided lab looks at. The label is what the student reads. The hint says what to look at when it fails. */
+export type GuideCheck = { label: string; hint?: string } & (
+  | { kind: 'devices'; deviceKind: DeviceKind; min: number }
+  | { kind: 'cabled'; a: string; b: string }
+  | { kind: 'address'; device: string; ip: string; prefix?: number }
+  | { kind: 'service'; device: string; service: 'dns' | 'dhcp' | 'http' | 'email' }
+  | { kind: 'mode'; mode: 'simulation' }
+  /** Types the lines at the terminal of a device on a copy of the network. It passes when the output has the text. */
+  | { kind: 'command'; device: string; lines: string[]; expect: string; absent?: boolean }
+);
+
+export interface GuideStep {
+  text: string;
+  checks: GuideCheck[];
+}
+
+export interface Guide {
+  title: string;
+  steps: GuideStep[];
+}
+
 export interface LabData {
   name: string;
   devices: LabDevice[];
   links: LabLink[];
   notes: LabNote[];
   nextId: number;
+  /** Steps with checks, for a lab that guides the student. */
+  guide?: Guide;
+  /** What the student wrote in the notes panel. */
+  labNotes?: string;
 }
 
 export const emptyIp = (): IpSettings => ({ ip: '', mask: '', gateway: '', dns: '' });

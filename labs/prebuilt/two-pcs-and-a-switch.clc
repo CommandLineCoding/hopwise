@@ -9,22 +9,116 @@
       "name": "PC0",
       "x": 192,
       "y": 240,
-      "config": { "ip": "192.168.1.10", "mask": "255.255.255.0", "gateway": "", "dns": "" }
+      "config": {
+        "ip": "192.168.1.10",
+        "mask": "255.255.255.0",
+        "gateway": "",
+        "dns": ""
+      }
     },
-    { "id": 2, "kind": "switch", "name": "Switch0", "x": 408, "y": 240 },
+    {
+      "id": 2,
+      "kind": "switch",
+      "name": "Switch0",
+      "x": 408,
+      "y": 240
+    },
     {
       "id": 3,
       "kind": "pc",
       "name": "PC1",
       "x": 624,
       "y": 240,
-      "config": { "ip": "192.168.1.11", "mask": "255.255.255.0", "gateway": "", "dns": "" }
+      "config": {
+        "ip": "192.168.1.11",
+        "mask": "255.255.255.0",
+        "gateway": "",
+        "dns": ""
+      }
     }
   ],
   "links": [
-    { "id": 4, "a": { "device": 1, "port": "eth0" }, "b": { "device": 2, "port": "fa0/1" }, "cable": "straight" },
-    { "id": 5, "a": { "device": 3, "port": "eth0" }, "b": { "device": 2, "port": "fa0/2" }, "cable": "straight" }
+    {
+      "id": 4,
+      "a": {
+        "device": 1,
+        "port": "eth0"
+      },
+      "b": {
+        "device": 2,
+        "port": "fa0/1"
+      },
+      "cable": "straight"
+    },
+    {
+      "id": 5,
+      "a": {
+        "device": 3,
+        "port": "eth0"
+      },
+      "b": {
+        "device": 2,
+        "port": "fa0/2"
+      },
+      "cable": "straight"
+    }
   ],
-  "notes": [{ "id": 6, "x": 336, "y": 336, "text": "192.168.1.0/24" }],
-  "nextId": 7
+  "notes": [
+    {
+      "id": 6,
+      "x": 336,
+      "y": 336,
+      "text": "192.168.1.0/24"
+    }
+  ],
+  "nextId": 7,
+  "guide": {
+    "title": "Two PCs and a switch",
+    "steps": [
+      {
+        "text": "Check that both PCs are cabled to the switch",
+        "checks": [
+          {
+            "kind": "cabled",
+            "a": "PC0",
+            "b": "Switch0",
+            "label": "PC0 is cabled to Switch0",
+            "hint": "Choose Connections, then click each device in turn."
+          },
+          {
+            "kind": "cabled",
+            "a": "PC1",
+            "b": "Switch0",
+            "label": "PC1 is cabled to Switch0",
+            "hint": "Choose Connections, then click each device in turn."
+          }
+        ]
+      },
+      {
+        "text": "Ping PC1 from PC0",
+        "checks": [
+          {
+            "kind": "command",
+            "device": "PC0",
+            "lines": [
+              "ping -c 1 192.168.1.11"
+            ],
+            "expect": "1 received",
+            "label": "PC0 can reach PC1"
+          }
+        ]
+      },
+      {
+        "text": "Switch to Simulation mode",
+        "checks": [
+          {
+            "kind": "mode",
+            "mode": "simulation",
+            "label": "Simulation mode is on",
+            "hint": "Use the Realtime and Simulation switch at the bottom right."
+          }
+        ]
+      }
+    ]
+  }
 }

@@ -1,0 +1,151 @@
+import { withLeases } from './addressing';
+import { prefixFromMask } from './cidr';
+import { diagnose } from './diagnose';
+import { sim } from './sim.svelte';
+import type { LabStore } from './lab.svelte';
+import type { Guide, GuideCheck, LabDevice } from './types';
+
+export interface CheckResult {
+  ok: boolean;
+  /** Why it failed, in words for the student. */
+  detail: string;
+}
+
+const key = (step: number, check: number) => `${step}.${check}`;
+
+/** Runs the checks of a guided lab, and keeps what they found. */
+export class GuidedStore {
+  results = $state<Record<string, CheckResult>>({});
+  running = $state(false);
+  /** Set once the checks have run at least once for this lab. */
+  checked = $state(false);
+  /** Steps with no checks are ticked by hand. */
+  ticked = $state<number[]>([]);
+
+  reset() {
+    this.results = {};
+    this.checked = false;
+    this.ticked = [];
+  }
+
+  result(step: number, check: number): CheckResult | undefined {
+    return this.results[key(step, check)];
+  }
+
+  stepDone(guide: Guide, step: number): boolean {
+    const s = guide.steps[step];
+    if (!s) return false;
+    if (s.checks.length === 0) return this.ticked.includes(step);
+    return s.checks.every((_, i) => this.results[key(step, i)]?.ok === true);
+  }
+
+  /** The first step that is not done, or the number of steps when all are. */
+  current(guide: Guide): number {
+    const i = guide.steps.findIndex((_, n) => !this.stepDone(guide, n));
+    return i === -1 ? guide.steps.length : i;
+  }
+
+  done(guide: Guide): number {
+    return guide.steps.filter((_, n) => this.stepDone(guide, n)).length;
+  }
+
+  toggleTick(step: number) {
+    this.ticked = this.ticked.includes(step) ? this.ticked.filter((s) => s !== step) : [...this.ticked, step];
+  }
+
+  async run(lab: LabStore) {
+    const guide = lab.guide;
+    if (!guide || this.running) return;
+    this.running = true;
+    try {
+      const next: Record<string, CheckResult> = {};
+      for (const [s, step] of guide.steps.entries()) {
+        for (const [c, check] of step.checks.entries()) {
+          next[key(s, c)] = await evaluate(lab, check);
+        }
+      }
+      this.results = next;
+      this.checked = true;
+    } finally {
+      this.running = false;
+    }
+  }
+}
+
+function named(lab: LabStore, name: string): LabDevice | undefined {
+  const wanted = name.trim().toLowerCase();
+  return lab.devices.find((d) => d.name.toLowerCase() === wanted);
+}
+
+const missing = (name: string): CheckResult => ({ ok: false, detail: `There is no device named ${name}.` });
+
+export async function evaluate(lab: LabStore, check: GuideCheck): Promise<CheckResult> {
+  const fail = (detail?: string): CheckResult => ({ ok: false, detail: detail ?? check.hint ?? '' });
+  const pass: CheckResult = { ok: true, detail: '' };
+  switch (check.kind) {
+    case 'devices':
+      return lab.devices.filter((d) => d.kind === check.deviceKind).length >= check.min ? pass : fail();
+    case 'cabled': {
+      const a = named(lab, check.a);
+      const b = named(lab, check.b);
+      if (!a) return missing(check.a);
+      if (!b) return missing(check.b);
+      return lab.links.some((l) => (l.a.device === a.id && l.b.device === b.id) || (l.a.device === b.id && l.b.device === a.id)) ? pass : fail();
+    }
+    case 'address': {
+      const d = named(lab, check.device);
+      if (!d) return missing(check.device);
+      const devices = withLeases(lab.devices, (id) => sim.pcSnapshot(id));
+      const current = devices.find((x) => x.id === d.id);
+      if (current?.config) {
+        const prefix = prefixFromMask(current.config.mask);
+        const okPrefix = check.prefix === undefined || prefix === check.prefix;
+        return current.config.ip === check.ip && okPrefix ? pass : fail();
+      }
+      if (current?.router) {
+        for (const i of Object.values(current.router.interfaces)) {
+          if (i.ip === check.ip && (check.prefix === undefined || prefixFromMask(i.mask) === check.prefix)) return pass;
+        }
+      }
+      return fail();
+    }
+    case 'service': {
+      const d = named(lab, check.device);
+      if (!d) return missing(check.device);
+      const s = d.services;
+      const on = check.service === 'email' ? s?.email.enabled : s?.[check.service].enabled;
+      return on ? pass : fail();
+    }
+    case 'mode':
+      return sim.mode === check.mode ? pass : fail();
+    case 'command': {
+      const d = named(lab, check.device);
+      if (!d) return missing(check.device);
+      let out = '';
+      try {
+        out = await sim.probe(d.id, check.lines);
+      } catch (error) {
+        return fail(error instanceof Error ? error.message : String(error));
+      }
+      const found = out.toLowerCase().includes(check.expect.toLowerCase());
+      if (found !== (check.absent === true)) return pass;
+      return fail(check.hint ?? explain(lab, check, out));
+    }
+  }
+}
+
+/** When a ping fails with no hint written for it, say what the usual mistakes check finds. */
+function explain(lab: LabStore, check: Extract<GuideCheck, { kind: 'command' }>, out: string): string {
+  const ping = check.lines[0]?.match(/^ping(?: -c \d+)? (\S+)$/);
+  if (ping) {
+    const target = lab.devices.find((d) => d.name.toLowerCase() === ping[1].toLowerCase() || d.config?.ip === ping[1]);
+    if (target) {
+      const found = diagnose(lab, { id: 0, status: 'failed', source: check.device, destination: target.name, type: 'ICMP', fired_us: 0 }, sim.linkUp, (id) => sim.pcSnapshot(id));
+      if (found) return found.body;
+    }
+  }
+  const last = out.trim().split(/\r?\n/).filter(Boolean).at(-1);
+  return last ? `The terminal printed: ${last}` : '';
+}
+
+export const guided = new GuidedStore();
