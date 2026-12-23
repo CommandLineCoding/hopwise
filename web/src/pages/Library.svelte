@@ -3,7 +3,7 @@
   import ShareLabDialog from '../components/site/ShareLabDialog.svelte';
   import { communityLabs, prebuilt, UNITS, unitLabel } from '../lib/library';
   import { link, router } from '../lib/router.svelte';
-  import { REPO_URL } from '../lib/navigation';
+  import { REPO_URL, SHARE_EXAMPLE, SHARE_STEPS } from '../lib/navigation';
 
   let { tab, share = false }: { tab: 'prebuilt' | 'community'; share?: boolean } = $props();
 
@@ -27,14 +27,8 @@
     if (share) router.go('/library/community', { replace: true });
   }
 
-  const steps = [
-    'Save your lab in Hopwise as a .clc file.',
-    'Fork github.com/commandlinecoding/hopwise to your own GitHub account.',
-    'Copy the file into the labs/community folder. Add an entry for it at the end of labs/community/labs.toml, as in the example.',
-    'Open a pull request with one line on what the lab teaches.',
-    'A maintainer opens the lab in Hopwise to check that it loads and that its title and unit are right, then merges it. The lab appears in this list after the next site build.',
-  ];
-  const example = '[[lab]]\nfile   = "college-lan.clc"\ntitle  = "Three-floor college LAN"\nunit   = 2\nauthor = "your-github-name"';
+  const steps = SHARE_STEPS;
+  const example = SHARE_EXAMPLE;
 </script>
 
 <div class="page">

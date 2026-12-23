@@ -32,6 +32,7 @@ export interface Chapter {
 }
 
 import { builtIn, joinWords, plannedFeatures } from './features';
+import { SHARE_EXAMPLE, SHARE_STEPS } from './navigation';
 
 export const chapters: Chapter[] = [
   {
@@ -772,17 +773,11 @@ export const chapters: Chapter[] = [
           },
           {
             t: 'steps',
-            items: [
-              'Save your lab as a `.clc` file.',
-              'Fork the Hopwise repository on GitHub.',
-              'Add the file to the `labs/community` folder, and add an entry for it at the end of `labs/community/labs.toml`.',
-              'Run the tests in the `web` folder. They open every lab file and check the entries.',
-              'Open a pull request with one line on what the lab teaches.',
-            ],
+            items: SHARE_STEPS,
           },
           {
             t: 'code',
-            text: '[[lab]]\nfile   = "college-lan.clc"\ntitle  = "Three-floor college LAN"\nunit   = 2\nauthor = "your-github-name"',
+            text: SHARE_EXAMPLE,
           },
         ],
       },
