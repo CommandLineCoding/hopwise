@@ -63,6 +63,7 @@ export type SimEvent =
       proto: Proto;
       summary: string;
       frame: FrameInfo;
+      lost: boolean;
     }
   | { type: 'mac_learned'; time_us: number; device: number; mac: string; port: string; moved: boolean }
   | { type: 'arp_learned'; time_us: number; device: number; ip: string; mac: string }

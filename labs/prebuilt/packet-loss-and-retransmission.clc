@@ -1,0 +1,151 @@
+{
+  "format": "hopwise-lab",
+  "version": 1,
+  "name": "packet-loss-and-retransmission",
+  "devices": [
+    {
+      "id": 1,
+      "kind": "switch",
+      "name": "Switch0",
+      "x": 336,
+      "y": 216
+    },
+    {
+      "id": 2,
+      "kind": "pc",
+      "name": "PC0",
+      "x": 120,
+      "y": 216,
+      "config": {
+        "ip": "192.168.1.10",
+        "mask": "255.255.255.0",
+        "gateway": "",
+        "dns": ""
+      }
+    },
+    {
+      "id": 3,
+      "kind": "server",
+      "name": "Server0",
+      "x": 552,
+      "y": 216,
+      "config": {
+        "ip": "192.168.1.2",
+        "mask": "255.255.255.0",
+        "gateway": "",
+        "dns": ""
+      },
+      "services": {
+        "dhcp": {
+          "enabled": false,
+          "first": "",
+          "size": 50
+        },
+        "dns": {
+          "enabled": false,
+          "records": []
+        },
+        "http": {
+          "enabled": true,
+          "page": "The page arrived, even though the cable loses frames"
+        },
+        "email": {
+          "enabled": false,
+          "domain": "lab.local",
+          "users": []
+        }
+      }
+    }
+  ],
+  "links": [
+    {
+      "id": 4,
+      "a": {
+        "device": 2,
+        "port": "eth0"
+      },
+      "b": {
+        "device": 1,
+        "port": "fa0/1"
+      },
+      "cable": "straight",
+      "loss": 30,
+      "delay": 40
+    },
+    {
+      "id": 5,
+      "a": {
+        "device": 3,
+        "port": "eth0"
+      },
+      "b": {
+        "device": 1,
+        "port": "fa0/2"
+      },
+      "cable": "straight"
+    }
+  ],
+  "notes": [
+    {
+      "id": 6,
+      "x": 312,
+      "y": 312,
+      "text": "192.168.1.0/24"
+    }
+  ],
+  "nextId": 7,
+  "guide": {
+    "title": "Packet loss and retransmission",
+    "steps": [
+      {
+        "text": "The cable between PC0 and Switch0 loses 30 percent of the frames and adds 40 ms to each. Look at the label on the cable. Right-click the cable and open Loss and delay to see the settings",
+        "checks": []
+      },
+      {
+        "text": "Run ping -c 20 192.168.1.2 on PC0. Some replies never come, and the times are longer. IP and ICMP do not send anything again",
+        "checks": [
+          {
+            "kind": "ping",
+            "from": "PC0",
+            "to": "Server0",
+            "label": "PC0 can reach Server0"
+          }
+        ]
+      },
+      {
+        "text": "Fetch the page with curl http://192.168.1.2. The request or the answer may be lost, but TCP sends the data again and the page still arrives",
+        "checks": [
+          {
+            "kind": "command",
+            "device": "PC0",
+            "lines": [
+              "curl http://192.168.1.2"
+            ],
+            "expect": "The page arrived",
+            "label": "PC0 got the page",
+            "hint": "The cable loses frames by a fixed rule, so a few tries can be bad in a row. Run curl again."
+          }
+        ]
+      },
+      {
+        "text": "Switch to Simulation mode and fetch the page again. A lost frame is a red dot that stops half way. Look for the same segment, with the same sequence number, going out twice",
+        "checks": [
+          {
+            "kind": "mode",
+            "mode": "simulation",
+            "label": "Simulation mode is on",
+            "hint": "Use the Realtime and Simulation switch at the bottom right."
+          }
+        ]
+      },
+      {
+        "text": "Set the loss of the cable to 100 percent. Nothing gets through, the client sends the data three times and then gives up with a timeout",
+        "checks": []
+      },
+      {
+        "text": "Set the loss back to 0 and use Lose the next frame to lose exactly one frame while you step through a request. The segment that follows is the retransmission",
+        "checks": []
+      }
+    ]
+  }
+}

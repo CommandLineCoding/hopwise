@@ -600,6 +600,21 @@ export const chapters: Chapter[] = [
           },
         ],
       },
+      {
+        id: '3.18',
+        num: '3.18',
+        title: 'Loss, delay and retransmission',
+        blocks: [
+          {
+            t: 'p',
+            text: 'A cable can be made to lose frames or to slow them. Right-click a cable and choose Loss and delay. Frames lost is the share of frames that the cable drops, from 0 to 100, picked by a fixed rule so that the same lab gives the same result every time. Added delay is a time, in milliseconds, that every frame spends on the cable on top of its normal time. A cable with a setting shows it in a small label. A frame that is lost is a red dot that stops half way along the cable. Lose the next frame drops exactly one frame, which is the way to look at a single loss while stepping in Simulation mode.',
+          },
+          {
+            t: 'p',
+            text: 'IP does not repair a loss. A ping that is lost is a missing reply, and the ping command shows the share that got through. TCP does repair it. A client that sent data and got no answer sends the same segment again, with the same sequence number, after 2 seconds, then after 4, 8 and 16 seconds, and gives up after the third time. A server that sees a request it has already answered sends the answer again. A lost SYN is sent again too, and so is a lost SYN and ACK. A connection that cannot get a request through ends with a timeout. There are no windows and no congestion control in this version, so how fast TCP sends is not simulated.',
+          },
+        ],
+      },
     ],
     summary: [
       'A PC has Config, Terminal, Browser, Mail, Tables and Traffic tabs. A switch has Config, CLI, Tables and Traffic.',

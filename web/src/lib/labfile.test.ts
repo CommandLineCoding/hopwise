@@ -448,3 +448,23 @@ describe('access lists and port forwards in lab files', () => {
     expect(h.home?.forwards).toEqual([{ port: 8080, ip: '192.168.0.50', insidePort: 80 }]);
   });
 });
+
+describe('cable settings in lab files', () => {
+  const open = (extra: object) => {
+    const text = JSON.stringify({
+      format: 'hopwise-lab', version: 1,
+      devices: [{ id: 1, kind: 'pc', name: 'PC0', x: 0, y: 0 }, { id: 2, kind: 'switch', name: 'Switch0', x: 0, y: 0 }],
+      links: [{ id: 3, a: { device: 1, port: 'eth0' }, b: { device: 2, port: 'fa0/1' }, cable: 'straight', ...extra }],
+    });
+    const result = parse(text);
+    return result.ok ? result.lab.links[0] : undefined;
+  };
+  it('keep loss and delay', () => {
+    expect(open({ loss: 30, delay: 40 })).toMatchObject({ loss: 30, delay: 40 });
+  });
+  it('drop values that are out of range', () => {
+    const link = open({ loss: 101, delay: 5000 });
+    expect(link?.loss).toBeUndefined();
+    expect(link?.delay).toBeUndefined();
+  });
+});

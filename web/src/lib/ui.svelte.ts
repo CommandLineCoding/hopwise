@@ -7,6 +7,7 @@ export type DialogState =
   | { kind: 'save' }
   | { kind: 'settings' }
   | { kind: 'shortcuts' }
+  | { kind: 'cable'; link: number }
   | { kind: 'message'; title: string; body: string }
   | { kind: 'confirm'; title: string; body: string; confirm: string; run: () => void }
   | { kind: 'shared'; lab: LabData; readOnly: boolean }

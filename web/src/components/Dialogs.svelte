@@ -2,6 +2,7 @@
   import { ws } from '../lib/app';
   import { describeTime, clearAutosave } from '../lib/storage';
   import { ui } from '../lib/ui.svelte';
+  import CableDialog from './CableDialog.svelte';
   import Dialog from './Dialog.svelte';
   import SaveDialog from './SaveDialog.svelte';
   import SettingsDialog from './SettingsDialog.svelte';
@@ -22,6 +23,8 @@
   <SettingsDialog />
 {:else if dialog?.kind === 'shortcuts'}
   <ShortcutsDialog />
+{:else if dialog?.kind === 'cable'}
+  <CableDialog link={dialog.link} />
 {:else if dialog?.kind === 'message'}
   <Dialog title={dialog.title} onclose={() => ui.close()} width={460}>
     <p class="body">{dialog.body}</p>
