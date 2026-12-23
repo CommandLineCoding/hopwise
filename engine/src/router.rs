@@ -18,6 +18,7 @@ use crate::frame::{
     Unreachable,
 };
 
+pub mod acl;
 mod cli;
 mod home;
 pub mod ospf;
@@ -50,6 +51,8 @@ struct Iface {
     /// For a sub-interface: the physical port it shares, and the VLAN it is tagged with.
     parent: Option<usize>,
     vlan: Option<u16>,
+    /// The access lists applied here.
+    acl: acl::Binding,
 }
 
 impl Iface {
@@ -156,6 +159,8 @@ enum Fail {
     Ttl,
     Net,
     Host,
+    /// An access list refused the packet.
+    Prohibited,
 }
 
 #[derive(Clone)]
@@ -170,6 +175,7 @@ pub struct Router {
     waiting: Vec<Waiting>,
     rip: RipState,
     ospf: ospf::OspfState,
+    acls: Vec<acl::Acl>,
     cli: cli::Cli,
     /// Set on a home router: DHCP on both sides and NAT.
     home: Option<home::Home>,
@@ -232,6 +238,7 @@ impl Router {
                     link_up: false,
                     parent: None,
                     vlan: None,
+                    acl: acl::Binding::default(),
                 })
                 .collect(),
             physical: ports,
@@ -241,6 +248,7 @@ impl Router {
             waiting: Vec::new(),
             rip: RipState::default(),
             ospf: ospf::OspfState::default(),
+            acls: Vec::new(),
             cli: cli::Cli::new(id),
             home: None,
             traffic: TrafficLog::default(),
@@ -257,6 +265,11 @@ impl Router {
 
     pub fn port_count(&self) -> usize {
         self.physical
+    }
+
+    /// The index of an interface by name, including sub-interfaces.
+    pub fn interface_index(&self, name: &str) -> Option<usize> {
+        self.ifaces.iter().position(|i| i.name == name)
     }
 
     /// Makes the sub-interfaces follow the state of the port they share.
@@ -290,6 +303,7 @@ impl Router {
                     link_up: false,
                     parent: Some(parent),
                     vlan: None,
+                    acl: acl::Binding::default(),
                 });
                 self.ifaces.len() - 1
             }
@@ -664,6 +678,11 @@ impl Router {
             self.home_on_dhcp(ctx, in_port, d);
             return;
         }
+        let ingress_ip = ingress;
+        if !self.acl_allows(ctx, in_port, true, &packet) {
+            self.acl_refused(ctx, ingress_ip, &packet);
+            return;
+        }
         if packet.dst.is_multicast() {
             // A router never forwards a group address. RIP is the only group it listens to.
             match packet.body {
@@ -762,6 +781,10 @@ impl Router {
             packet.ttl - 1
         ));
         packet.ttl -= 1;
+        if !self.acl_allows(ctx, route.port, false, &packet) {
+            self.acl_refused(ctx, ingress, &packet);
+            return;
+        }
         let packet = self.home_to_wan(ctx, in_port, route.port, packet);
         self.send_via(ctx, route, packet, ingress);
     }
@@ -928,6 +951,11 @@ impl Router {
             },
             Fail::Host => Icmp::Unreachable {
                 why: Unreachable::Host,
+                id,
+                seq,
+            },
+            Fail::Prohibited => Icmp::Unreachable {
+                why: Unreachable::Prohibited,
                 id,
                 seq,
             },

@@ -326,6 +326,8 @@ pub enum Unreachable {
     Net,
     /// Code 1: the router has the network but the host did not answer ARP.
     Host,
+    /// Code 13: an access list refused the packet.
+    Prohibited,
 }
 
 impl TcpFlags {
@@ -765,6 +767,7 @@ impl Frame {
                         code: match why {
                             Unreachable::Net => 0,
                             Unreachable::Host => 1,
+                            Unreachable::Prohibited => 13,
                         },
                         identifier: format!("0x{id:04x}"),
                         sequence: seq,
@@ -916,6 +919,7 @@ impl Frame {
                 IpBody::Icmp(Icmp::Unreachable { why, .. }) => match why {
                     Unreachable::Net => format!("Net unreachable from {}", p.src),
                     Unreachable::Host => format!("Host unreachable from {}", p.src),
+                    Unreachable::Prohibited => format!("Packet filtered by {}", p.src),
                 },
                 IpBody::Icmp(Icmp::TimeExceeded { .. }) => {
                     format!("Time exceeded from {}", p.src)

@@ -287,6 +287,8 @@ pub enum Snapshot {
         static_routes: Vec<StaticRow>,
         rip: RipRow,
         ospf: crate::router::OspfView,
+        acls: Vec<crate::router::acl::AclView>,
+        acl_bindings: Vec<crate::router::acl::BindingView>,
         arp: Vec<RouterArpRow>,
         home: Option<HomeView>,
         traffic: Vec<TrafficRow>,
@@ -1211,6 +1213,32 @@ impl Network {
 
     /// Sets the address of one router interface and switches it on or off.
     /// Shuts a switch port down or switches it on again. A port that is shut down has no link.
+    /// Replaces the access lists of a router. Bindings name a port, an inbound list and an outbound list.
+    pub fn set_acls(
+        &mut self,
+        id: DeviceId,
+        lists: Vec<(String, bool, Vec<String>)>,
+        bindings: Vec<(String, String, String)>,
+    ) -> Result<(), String> {
+        let mut resolved = Vec::new();
+        for (port, inbound, outbound) in bindings {
+            let index = {
+                let d = self.devices.get(&id).ok_or(format!("no device {id}"))?;
+                d.port_index(&port)
+                    .or_else(|| match self.devices.get(&id) {
+                        Some(Device::Router(r)) => r.interface_index(&port),
+                        _ => None,
+                    })
+                    .ok_or(format!("{} has no port {port}", d.name()))?
+            };
+            resolved.push((index, inbound, outbound));
+        }
+        match self.devices.get_mut(&id) {
+            Some(Device::Router(r)) => r.set_acls(lists, resolved),
+            _ => Err("only a router has access lists".to_string()),
+        }
+    }
+
     /// Turns spanning tree on or off for a switch, and sets its priority.
     pub fn set_stp(&mut self, id: DeviceId, enabled: bool, priority: u16) -> Result<(), String> {
         match self.devices.get(&id) {
@@ -1716,6 +1744,8 @@ impl Network {
                 static_routes: r.static_rows(),
                 rip: r.rip_row(),
                 ospf: r.ospf_view(self.now),
+                acls: r.acl_views(),
+                acl_bindings: r.acl_bindings(),
                 arp: r.arp_rows(self.now),
                 home: r.wan_state().map(|state| HomeView {
                     wan_state: state.label(),
