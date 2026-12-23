@@ -121,7 +121,7 @@
 
   <div class="group">
     <label class="label" for="dns">DNS server</label>
-    <input class={["field", { invalid: errors.dns }]} id="dns" value={shown('dns')} oninput={(e) => setField('dns', e.currentTarget.value)} readonly={dhcpOn} placeholder="Not used yet" autocomplete="off" spellcheck="false" aria-invalid={errors.dns !== ''} />
+    <input class={["field", { invalid: errors.dns }]} id="dns" value={shown('dns')} oninput={(e) => setField('dns', e.currentTarget.value)} readonly={dhcpOn} placeholder="192.168.1.2" autocomplete="off" spellcheck="false" aria-invalid={errors.dns !== ''} />
     {#if errors.dns}<p class="problem">{errors.dns}</p>{/if}
   </div>
 

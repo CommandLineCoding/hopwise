@@ -10,10 +10,16 @@
   const saved = $derived<ServerServices>(device?.services ?? emptyServices());
   const leases = $derived(sim.pcSnapshot(id)?.services.leases ?? []);
   const hasAddress = $derived((device?.config?.ip ?? '') !== '');
+  const locked = $derived(ws.lab.readOnly);
 
   let first = $state('');
   let size = $state('50');
-  let problem = $state('');
+  let dhcpProblem = $state('');
+
+  let adding = $state(false);
+  let recordName = $state('');
+  let recordIp = $state('');
+  let dnsProblem = $state('');
 
   // The fields show what the lab holds, and follow it when it changes, for example after Undo.
   // A refused change is undone, which leaves the lab as it was, so what was typed stays put.
@@ -24,53 +30,148 @@
     seen = now;
     first = saved.dhcp.first;
     size = String(saved.dhcp.size);
-    problem = '';
+    dhcpProblem = '';
   });
 
   $effect(() => {
     void sim.refresh(id);
   });
 
-  async function commit(enabled: boolean) {
-    if (ws.lab.readOnly) return;
+  async function commitDhcp(enabled: boolean) {
+    if (locked) return;
     const count = Number(size);
     if (first !== '' && !isIPv4(first)) {
-      problem = 'Enter four numbers from 0 to 255 separated by dots.';
+      dhcpProblem = 'Enter four numbers from 0 to 255 separated by dots.';
       return;
     }
     if (!Number.isInteger(count) || count < 1 || count > 254) {
-      problem = 'The pool size is a whole number from 1 to 254.';
+      dhcpProblem = 'The pool size is a whole number from 1 to 254.';
       return;
     }
-    const next: ServerServices = { ...saved, dhcp: { enabled, first, size: count } };
-    problem = (await ws.applyServices(id, next)) ?? '';
+    dhcpProblem = (await ws.applyServices(id, { ...saved, dhcp: { enabled, first, size: count } })) ?? '';
   }
 
-  const others = [
-    { name: 'HTTP', text: 'Serves one web page on port 80.' },
-    { name: 'Email', text: 'Delivers mail between users on lab.local.' },
-    { name: 'DNS', text: 'Answers name lookups from devices in the lab.' },
-  ];
+  async function setDns(next: ServerServices['dns']): Promise<string> {
+    return (await ws.applyServices(id, { ...saved, dns: next })) ?? '';
+  }
+
+  async function toggleDns() {
+    if (locked) return;
+    dnsProblem = await setDns({ ...saved.dns, enabled: !saved.dns.enabled });
+  }
+
+  async function addRecord() {
+    if (locked) return;
+    const name = recordName.trim().replace(/\.$/, '').toLowerCase();
+    if (!/^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)*$/.test(name)) {
+      dnsProblem = 'A name uses letters, digits and hyphens, with dots between the parts, such as www.lab.local.';
+      return;
+    }
+    if (!isIPv4(recordIp.trim())) {
+      dnsProblem = 'Enter the address as four numbers from 0 to 255 separated by dots.';
+      return;
+    }
+    if (saved.dns.records.some((r) => r.name === name)) {
+      dnsProblem = `There is already a record for ${name}.`;
+      return;
+    }
+    const problem = await setDns({ ...saved.dns, records: [...saved.dns.records, { name, ip: recordIp.trim() }] });
+    dnsProblem = problem;
+    if (!problem) {
+      recordName = '';
+      recordIp = '';
+      adding = false;
+    }
+  }
+
+  async function removeRecord(name: string) {
+    if (locked) return;
+    dnsProblem = await setDns({ ...saved.dns, records: saved.dns.records.filter((r) => r.name !== name) });
+  }
+
+  function cancelAdd() {
+    adding = false;
+    recordName = '';
+    recordIp = '';
+    dnsProblem = '';
+  }
 </script>
+
+<div class="row first">
+  <div>
+    <h3>DNS</h3>
+    <p>Answers name lookups from devices in the lab.</p>
+  </div>
+  <button type="button" class="toggle" role="switch" aria-checked={saved.dns.enabled} aria-label="DNS service" onclick={() => void toggleDns()} disabled={locked}></button>
+</div>
+{#if saved.dns.records.length > 0}
+  <table class="records">
+    <thead><tr><th>Name</th><th>Type</th><th>Address</th><th><span class="sr">Remove</span></th></tr></thead>
+    <tbody>
+      {#each saved.dns.records as record (record.name)}
+        <tr>
+          <td>{record.name}</td>
+          <td>A</td>
+          <td>{record.ip}</td>
+          <td class="end"><button type="button" class="link" onclick={() => void removeRecord(record.name)} disabled={locked} aria-label="Remove the record for {record.name}">Remove</button></td>
+        </tr>
+      {/each}
+    </tbody>
+  </table>
+{:else}
+  <p class="note">No records yet. A record joins a name to an address.</p>
+{/if}
+{#if adding}
+  <form class="add" onsubmit={(e) => { e.preventDefault(); void addRecord(); }}>
+    <div>
+      <label class="label" for="rec-name">Name</label>
+      <input class="field" id="rec-name" bind:value={recordName} placeholder="www.lab.local" autocomplete="off" spellcheck="false" />
+    </div>
+    <div>
+      <label class="label" for="rec-ip">Address</label>
+      <input class="field" id="rec-ip" bind:value={recordIp} placeholder="192.168.1.2" autocomplete="off" spellcheck="false" />
+    </div>
+    <div class="buttons">
+      <button type="button" class="btn" onclick={cancelAdd}>Cancel</button>
+      <button type="submit" class="btn primary" disabled={locked}>Add</button>
+    </div>
+  </form>
+{:else}
+  <button type="button" class="btn" onclick={() => (adding = true)} disabled={locked}>Add record</button>
+{/if}
+{#if dnsProblem}<p class="problem" role="alert">{dnsProblem}</p>{/if}
+{#if saved.dns.enabled && !hasAddress}
+  <p class="note">Give this server an address on the Config tab, or it cannot answer.</p>
+{:else if saved.dns.enabled}
+  <p class="note">Set this server's address as the DNS server on each device that should use it. A device set to DHCP gets it from this server.</p>
+{/if}
+
+<div class="row">
+  <div>
+    <h3>HTTP</h3>
+    <p>Serves one web page on port 80.</p>
+  </div>
+  <button class="toggle" role="switch" aria-checked="false" aria-label="HTTP service" disabled title="Not in this version yet"></button>
+</div>
 
 <div class="row">
   <div>
     <h3>DHCP</h3>
     <p>Hands out addresses to PCs set to DHCP.</p>
   </div>
-  <button type="button" class="toggle" role="switch" aria-checked={saved.dhcp.enabled} aria-label="DHCP service" onclick={() => void commit(!saved.dhcp.enabled)} disabled={ws.lab.readOnly}></button>
+  <button type="button" class="toggle" role="switch" aria-checked={saved.dhcp.enabled} aria-label="DHCP service" onclick={() => void commitDhcp(!saved.dhcp.enabled)} disabled={locked}></button>
 </div>
 <div class="pool">
   <div>
     <label class="label" for="pool-first">First address</label>
-    <input class={["field", { invalid: problem !== '' }]} id="pool-first" bind:value={first} onchange={() => void commit(saved.dhcp.enabled)} placeholder="192.168.1.100" autocomplete="off" spellcheck="false" disabled={ws.lab.readOnly} />
+    <input class={["field", { invalid: dhcpProblem !== '' }]} id="pool-first" bind:value={first} onchange={() => void commitDhcp(saved.dhcp.enabled)} placeholder="192.168.1.100" autocomplete="off" spellcheck="false" disabled={locked} />
   </div>
   <div>
     <label class="label" for="pool-size">Pool size</label>
-    <input class="field" id="pool-size" bind:value={size} onchange={() => void commit(saved.dhcp.enabled)} inputmode="numeric" autocomplete="off" disabled={ws.lab.readOnly} />
+    <input class="field" id="pool-size" bind:value={size} onchange={() => void commitDhcp(saved.dhcp.enabled)} inputmode="numeric" autocomplete="off" disabled={locked} />
   </div>
 </div>
-{#if problem}<p class="problem" role="alert">{problem}</p>{/if}
+{#if dhcpProblem}<p class="problem" role="alert">{dhcpProblem}</p>{/if}
 <p class="note">
   {#if !hasAddress}
     Give this server an address on the Config tab first. The pool has to be in the same network.
@@ -79,7 +180,7 @@
   {/if}
 </p>
 {#if saved.dhcp.enabled && leases.length > 0}
-  <table class="leases">
+  <table class="records">
     <thead><tr><th>Client MAC</th><th>Leased address</th></tr></thead>
     <tbody>
       {#each leases as lease (lease.mac)}
@@ -89,34 +190,29 @@
   </table>
 {/if}
 
-<p class="lead">These services need protocols that are not in this version yet, so the switches stay off.</p>
-{#each others as service (service.name)}
-  <div class="row">
-    <div>
-      <h3>{service.name}</h3>
-      <p>{service.text}</p>
-    </div>
-    <button class="toggle" role="switch" aria-checked="false" aria-label="{service.name} service" disabled title="Not in this version yet"></button>
+<div class="row">
+  <div>
+    <h3>Email</h3>
+    <p>Delivers mail between users on lab.local.</p>
   </div>
-{/each}
+  <button class="toggle" role="switch" aria-checked="false" aria-label="Email service" disabled title="Not in this version yet"></button>
+</div>
+<p class="note">HTTP and email need protocols that are not in this version yet, so their switches stay off.</p>
 
 <style>
-  .lead {
-    margin: 12px 0 0;
-    font-size: 12.5px;
-    color: var(--text-2);
-  }
   .row {
     display: flex;
     align-items: center;
     justify-content: space-between;
     gap: 12px;
-    padding: 8px 0;
+    margin-top: 12px;
+    padding: 12px 0 8px;
     border-top: 1px solid var(--border);
   }
-  .row:first-child {
-    border-top: 0;
+  .row.first {
+    margin-top: 0;
     padding-top: 0;
+    border-top: 0;
   }
   h3 {
     font-size: 14px;
@@ -138,22 +234,53 @@
     margin-top: 6px;
     color: var(--bad);
   }
-  .leases {
+  .records {
     width: 100%;
-    margin-top: 10px;
+    margin: 4px 0 8px;
     border-collapse: collapse;
     font-size: 12.5px;
   }
-  .leases th {
-    padding: 4px 0;
+  .records th {
+    padding: 4px 8px 4px 0;
     border-bottom: 1px solid var(--border);
     text-align: left;
     font-weight: 600;
     color: var(--text-2);
   }
-  .leases td {
-    padding: 4px 0;
-    font-family: 'JetBrains Mono Variable', 'JetBrains Mono', monospace;
+  .records td {
+    padding: 4px 8px 4px 0;
+    font-family: var(--font-mono);
+  }
+  .end {
+    text-align: right;
+  }
+  .link {
+    padding: 0;
+    border: 0;
+    background: transparent;
+    font-family: inherit;
+    font-size: 12.5px;
+    color: var(--accent);
+    text-decoration: underline;
+  }
+  .add {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 8px 12px;
+    margin-top: 4px;
+  }
+  .buttons {
+    grid-column: 1 / -1;
+    display: flex;
+    justify-content: flex-end;
+    gap: 8px;
+  }
+  .sr {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
   }
   .toggle:disabled {
     opacity: 0.5;

@@ -13,8 +13,9 @@
     { label: 'ICMP', proto: 'icmp' },
     { label: 'UDP', proto: 'udp' },
     { label: 'DHCP', proto: 'dhcp' },
+    { label: 'DNS', proto: 'dns' },
   ];
-  const planned = ['TCP', 'DNS', 'HTTP'];
+  const planned = ['TCP', 'HTTP'];
 
   let list: HTMLDivElement | undefined = $state();
   $effect(() => {

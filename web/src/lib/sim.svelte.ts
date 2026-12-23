@@ -69,7 +69,7 @@ export class SimStore {
   peak = $state(0);
   selected = $state<number | null>(null);
   detail = $state<FrameEvent | null>(null);
-  filters = $state<Record<Proto, boolean>>({ arp: true, icmp: true, udp: true, dhcp: true });
+  filters = $state<Record<Proto, boolean>>({ arp: true, icmp: true, udp: true, dhcp: true, dns: true });
   finished = $state<Finished | null>(null);
   /** The clock when simulation mode began. Times in simulation mode count from here. */
   origin = $state(0);
@@ -457,7 +457,7 @@ export class SimStore {
 
   async setServices(device: number, services: ServerServices) {
     const d = services.dhcp;
-    const reply = await this.call<{ snapshot: PcSnapshot }>({ cmd: 'set_services', device, dhcp_enabled: d.enabled, dhcp_first: d.first, dhcp_size: d.size });
+    const reply = await this.call<{ snapshot: PcSnapshot }>({ cmd: 'set_services', device, dhcp_enabled: d.enabled, dhcp_first: d.first, dhcp_size: d.size, dns_enabled: services.dns.enabled, dns_records: services.dns.records });
     this.snapshots[device] = reply.snapshot;
     return reply.snapshot;
   }

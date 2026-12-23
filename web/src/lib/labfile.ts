@@ -56,17 +56,30 @@ function readIp(value: unknown): IpSettings | undefined {
 
 function readServices(value: unknown): ServerServices {
   const services = emptyServices();
-  if (!isObject(value) || !isObject(value.dhcp)) return services;
-  const d = value.dhcp;
-  services.dhcp = {
-    enabled: d.enabled === true,
-    first: typeof d.first === 'string' ? d.first.slice(0, 15) : '',
-    size: isInt(d.size) && d.size >= 1 && d.size <= 254 ? d.size : 50,
-  };
+  if (!isObject(value)) return services;
+  if (isObject(value.dhcp)) {
+    const d = value.dhcp;
+    services.dhcp = {
+      enabled: d.enabled === true,
+      first: typeof d.first === 'string' ? d.first.slice(0, 15) : '',
+      size: isInt(d.size) && d.size >= 1 && d.size <= 254 ? d.size : 50,
+    };
+  }
+  if (isObject(value.dns)) {
+    const records = Array.isArray(value.dns.records) ? value.dns.records : [];
+    services.dns = {
+      enabled: value.dns.enabled === true,
+      records: records
+        .filter((r): r is Record<string, unknown> => isObject(r) && typeof r.name === 'string' && typeof r.ip === 'string')
+        .slice(0, MAX_RECORDS)
+        .map((r) => ({ name: (r.name as string).slice(0, 253), ip: (r.ip as string).slice(0, 15) })),
+    };
+  }
   return services;
 }
 
 const MAX_ROUTES = 64;
+const MAX_RECORDS = 64;
 
 function readRouter(value: unknown, ports: string[]): RouterSettings {
   const settings = emptyRouter(ports);
