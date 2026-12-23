@@ -67,6 +67,11 @@ export interface RouterSettings {
   rip: RipSettings;
 }
 
+export interface SwitchSettings {
+  /** Ports that were shut down at the command line, such as fa0/3. */
+  shutdown: string[];
+}
+
 export const emptyRouter = (ports: string[]): RouterSettings => ({
   interfaces: Object.fromEntries(ports.map((p) => [p, { ip: '', mask: '', up: true }])),
   routes: [],
@@ -93,6 +98,8 @@ export interface LabDevice {
   router?: RouterSettings;
   /** What the server hands out. Only servers have it. */
   services?: ServerServices;
+  /** Ports shut down at the command line. Only switches have it. */
+  switch?: SwitchSettings;
 }
 
 export interface LabLink {

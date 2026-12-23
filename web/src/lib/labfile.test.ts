@@ -178,3 +178,29 @@ describe('DNS records in lab files', () => {
     expect(dns?.records[0]).toEqual({ name: 'a.lab', ip: '10.0.0.1' });
   });
 });
+
+describe('switch settings in lab files', () => {
+  it('keeps the ports that were shut down', () => {
+    const lab: LabData = {
+      name: 'sw',
+      devices: [{ id: 1, kind: 'switch', name: 'Core', x: 0, y: 0, switch: { shutdown: ['fa0/3', 'g0/1'] } }],
+      links: [],
+      notes: [],
+      nextId: 2,
+    };
+    const result = parse(serialize(lab));
+    expect(result.ok && result.lab).toEqual(lab);
+  });
+
+  it('drops port names the switch does not have, and repeats', () => {
+    const text = JSON.stringify({ format: 'hopwise-lab', version: 1, devices: [{ id: 1, kind: 'switch', name: 'S', x: 0, y: 0, switch: { shutdown: ['fa0/3', 'fa0/3', 'fa0/99', 7, 'eth0'] } }], links: [] });
+    const result = parse(text);
+    expect(result.ok && result.lab.devices[0].switch).toEqual({ shutdown: ['fa0/3'] });
+  });
+
+  it('opens an older switch with every port on', () => {
+    const text = JSON.stringify({ format: 'hopwise-lab', version: 1, devices: [{ id: 1, kind: 'switch', name: 'S', x: 0, y: 0 }], links: [] });
+    const result = parse(text);
+    expect(result.ok && result.lab.devices[0].switch).toBeUndefined();
+  });
+});

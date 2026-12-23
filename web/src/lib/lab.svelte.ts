@@ -1,6 +1,6 @@
 import { baseName } from './kinds';
 import { portNames } from './ports';
-import { isHost, type DeviceKind, type IpSettings, type LabData, type LabDevice, type LabLink, type LabNote, type RouterSettings, type ServerServices } from './types';
+import { isHost, type DeviceKind, type IpSettings, type LabData, type LabDevice, type LabLink, type LabNote, type RouterSettings, type ServerServices, type SwitchSettings } from './types';
 import { emptyIp, emptyRouter, emptyServices } from './types';
 
 const HISTORY_LIMIT = 100;
@@ -76,7 +76,7 @@ export class LabStore {
   /** Changes whenever something the engine knows about changes. Positions and notes do not count. */
   structureKey(): string {
     return JSON.stringify([
-      this.devices.map((d) => [d.id, d.kind, d.name, d.ports ?? null, d.config ?? null, d.router ?? null, d.services ?? null]),
+      this.devices.map((d) => [d.id, d.kind, d.name, d.ports ?? null, d.config ?? null, d.router ?? null, d.services ?? null, d.switch ?? null]),
       this.links.map((l) => [l.id, l.a, l.b, l.cable]),
     ]);
   }
@@ -160,6 +160,14 @@ export class LabStore {
   setRouter(id: number, settings: RouterSettings) {
     const d = this.device(id);
     if (d) d.router = $state.snapshot(settings) as RouterSettings;
+  }
+
+  setSwitch(id: number, settings: SwitchSettings) {
+    const d = this.device(id);
+    if (!d) return;
+    // A switch with every port on has nothing to store, which keeps files and share links short.
+    if (settings.shutdown.length === 0) delete d.switch;
+    else d.switch = $state.snapshot(settings) as SwitchSettings;
   }
 
   setServices(id: number, services: ServerServices) {

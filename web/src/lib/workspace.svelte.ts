@@ -22,6 +22,7 @@ export function tabsFor(kind: DeviceKind): PanelTab[] {
     case 'hub':
       return ['info', 'traffic'];
     case 'router':
+    case 'switch':
       return ['config', 'cli', 'tables', 'traffic'];
     default:
       return ['config', 'tables', 'traffic'];
@@ -299,6 +300,17 @@ export class Workspace {
       };
       this.lab.setRouter(device, settings);
       if (this.lab.device(device)?.name !== snapshot.name) this.lab.rename(device, snapshot.name);
+      this.lab.unsaved = true;
+      return;
+    }
+    if (snapshot?.kind === 'switch') {
+      // A command typed at the switch's prompt: the lab follows, so Save and Share agree.
+      const shutdown = snapshot.ports.filter((p) => !p.admin_up).map((p) => p.port);
+      const current = this.lab.device(device);
+      const changed = current?.name !== snapshot.name || JSON.stringify(current?.switch?.shutdown ?? []) !== JSON.stringify(shutdown);
+      if (!changed) return;
+      this.lab.setSwitch(device, { shutdown });
+      if (current && current.name !== snapshot.name) this.lab.rename(device, snapshot.name);
       this.lab.unsaved = true;
       return;
     }

@@ -104,7 +104,7 @@ export interface SwitchSnapshot {
   kind: 'switch';
   name: string;
   mac_table: { mac: string; port: string; age_s: number }[];
-  ports: { port: string; connected_to: string | null; up: boolean }[];
+  ports: { port: string; connected_to: string | null; up: boolean; admin_up: boolean }[];
   traffic: TrafficRow[];
 }
 
