@@ -1,5 +1,5 @@
 import { portNames } from './ports';
-import { emptyRouter, emptyServices, isHost, type RouterSettings, type CableKind, type DeviceKind, type IpSettings, type LabData, type LabDevice, type LabLink, type LabNote, type ServerServices } from './types';
+import { emptyRouter, emptyServices, isHost, type RouterSettings, type CableKind, type DeviceKind, type IpSettings, type LabData, type LabDevice, type LabLink, type LabNote, type ServerServices, type SwitchSettings } from './types';
 
 export const FORMAT = 'hopwise-lab';
 export const VERSION = 1;
@@ -52,6 +52,13 @@ function readIp(value: unknown): IpSettings | undefined {
   const settings: IpSettings = { ip: text('ip'), mask: text('mask'), gateway: text('gateway'), dns: text('dns') };
   if (value.dhcp === true) settings.dhcp = true;
   return settings;
+}
+
+function readSwitch(value: unknown): SwitchSettings | undefined {
+  const known = new Set(portNames('switch'));
+  const list = isObject(value) && Array.isArray(value.shutdown) ? value.shutdown : [];
+  const shutdown = list.filter((p): p is string => typeof p === 'string' && known.has(p)).filter((p, i, all) => all.indexOf(p) === i);
+  return shutdown.length > 0 ? { shutdown } : undefined;
 }
 
 function readServices(value: unknown): ServerServices {
@@ -146,6 +153,10 @@ export function parse(text: string): ParseResult {
     const device: LabDevice = { id: d.id, kind: d.kind as DeviceKind, name: d.name.slice(0, 40), x: d.x, y: d.y };
     if (isHost(device.kind)) device.config = readIp(d.config) ?? { ip: '', mask: '', gateway: '', dns: '' };
     if (device.kind === 'server') device.services = readServices(d.services);
+    if (device.kind === 'switch') {
+      const settings = readSwitch(d.switch);
+      if (settings) device.switch = settings;
+    }
     if (device.kind === 'hub') device.ports = isInt(d.ports) && d.ports >= 2 && d.ports <= 24 ? d.ports : 6;
     if (device.kind === 'router') {
       device.ports = isInt(d.ports) && d.ports >= 1 && d.ports <= 8 ? d.ports : 2;

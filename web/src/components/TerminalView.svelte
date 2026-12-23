@@ -4,6 +4,7 @@
   import '@xterm/xterm/css/xterm.css';
   import { onMount } from 'svelte';
   import { settings } from '../lib/settings.svelte';
+  import { ws } from '../lib/app';
   import { sim } from '../lib/sim.svelte';
 
   let { id, cli = false }: { id: number; cli?: boolean } = $props();
@@ -11,7 +12,7 @@
   const COMMANDS = $derived(
     cli
       ? ['clear', 'configure', 'disable', 'enable', 'end', 'exit', 'hostname', 'interface', 'ip', 'network', 'no', 'ping', 'router', 'show', 'shutdown', 'version']
-      : ['arp', 'clear', 'help', 'hostname', 'ip', 'ping'],
+      : ['arp', 'clear', 'dhclient', 'help', 'hostname', 'ip', 'nslookup', 'ping'],
   );
   /** A prompt ends in $, # or > followed by a space. Until one arrives a command is still running. */
   const PROMPT = /[$#>] $/;
@@ -176,7 +177,9 @@
 </script>
 
 <div class="terminal" bind:this={host} aria-label="Terminal"></div>
-{#if cli}
+{#if cli && ws.lab.device(id)?.kind === 'switch'}
+  <p class="help">Switch commands are a subset of Cisco IOS. Type ? after any word to see what can come next.</p>
+{:else if cli}
   <p class="help">Commands in the style of Cisco IOS. Press ? for the commands you can type, and Tab to finish a word.</p>
 {:else}
   <p class="help">Linux-style commands: ip, ping, arp. Type help for the list.</p>

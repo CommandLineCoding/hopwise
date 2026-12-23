@@ -1,7 +1,7 @@
 import { EngineClient, EngineError } from './engine/client';
 import type { EventRow, FrameEvent, FrameInfo, HubSnapshot, PcSnapshot, RouterSnapshot, PduView, Proto, SimEvent, Snapshot, SwitchSnapshot, Update } from './engine/protocol';
 import { SPEED_FACTOR, settings } from './settings.svelte';
-import type { CableKind, IpSettings, LabData, RouterSettings, ServerServices } from './types';
+import type { CableKind, IpSettings, LabData, RouterSettings, ServerServices, SwitchSettings } from './types';
 
 /** A frame on a cable. Times are simulated microseconds. */
 export interface Transit {
@@ -455,6 +455,12 @@ export class SimStore {
     return reply.snapshot;
   }
 
+  /** Shuts the ports that the lab says are shut down. Every other port is on in a fresh engine. */
+  async setSwitch(device: number, settings: SwitchSettings) {
+    for (const port of settings.shutdown) await this.call({ cmd: 'set_port', device, port, up: false });
+    return this.refresh(device);
+  }
+
   async setServices(device: number, services: ServerServices) {
     const d = services.dhcp;
     const reply = await this.call<{ snapshot: PcSnapshot }>({ cmd: 'set_services', device, dhcp_enabled: d.enabled, dhcp_first: d.first, dhcp_size: d.size, dns_enabled: services.dns.enabled, dns_records: services.dns.records });
@@ -569,6 +575,7 @@ export class SimStore {
       if (d.config) await this.setIp(d.id, d.config).catch(() => undefined);
       if (d.router) await this.setRouter(d.id, d.router).catch(() => undefined);
       if (d.services) await this.setServices(d.id, d.services).catch(() => undefined);
+      if (d.switch) await this.setSwitch(d.id, d.switch).catch(() => undefined);
     }
     for (const l of lab.links) {
       await this.connect(l.id, l.a, l.b, l.cable).catch(() => undefined);
