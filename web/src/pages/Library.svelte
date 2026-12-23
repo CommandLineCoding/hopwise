@@ -97,7 +97,7 @@
     {/if}
 
     {#if tab === 'prebuilt'}
-      <p class="foot">Each pre-built lab has a short task list on its page, so you can use it as lab practice. Labs that need devices from a later version are listed with what they need.</p>
+      <p class="foot">Each pre-built lab has a short task list on its page, so you can use it as lab practice.</p>
     {:else}
       <section class="how">
         <h2>How to share a lab</h2>
