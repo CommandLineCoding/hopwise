@@ -67,6 +67,12 @@ pub enum SimEvent {
         body: String,
         error: String,
     },
+    /// A switch port changed its spanning tree state.
+    Stp {
+        device: DeviceId,
+        port: String,
+        state: &'static str,
+    },
     /// A message was sent, or a mailbox was fetched, from the Mail tab.
     Mail {
         time_us: Time,

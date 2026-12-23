@@ -562,6 +562,9 @@ impl Router {
         match frame.payload {
             Payload::Arp(a) => self.on_arp(ctx, port, a),
             Payload::Ipv4(p) => self.on_ipv4(ctx, port, frame.src, p),
+            Payload::Bpdu(_) => {
+                ctx.note("A router does not run spanning tree, so it ignores the message.")
+            }
         }
     }
 
