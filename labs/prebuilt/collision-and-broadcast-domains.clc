@@ -1,0 +1,303 @@
+{
+  "format": "hopwise-lab",
+  "version": 1,
+  "name": "collision-and-broadcast-domains",
+  "devices": [
+    {
+      "id": 1,
+      "kind": "hub",
+      "name": "Hub0",
+      "x": 144,
+      "y": 240,
+      "ports": 6
+    },
+    {
+      "id": 2,
+      "kind": "pc",
+      "name": "PC0",
+      "x": 96,
+      "y": 96,
+      "config": {
+        "ip": "192.168.1.10",
+        "mask": "255.255.255.0",
+        "gateway": "192.168.1.1",
+        "dns": ""
+      }
+    },
+    {
+      "id": 3,
+      "kind": "pc",
+      "name": "PC1",
+      "x": 96,
+      "y": 384,
+      "config": {
+        "ip": "192.168.1.11",
+        "mask": "255.255.255.0",
+        "gateway": "192.168.1.1",
+        "dns": ""
+      }
+    },
+    {
+      "id": 4,
+      "kind": "switch",
+      "name": "Switch0",
+      "x": 336,
+      "y": 240
+    },
+    {
+      "id": 5,
+      "kind": "pc",
+      "name": "PC2",
+      "x": 336,
+      "y": 96,
+      "config": {
+        "ip": "192.168.1.12",
+        "mask": "255.255.255.0",
+        "gateway": "192.168.1.1",
+        "dns": ""
+      }
+    },
+    {
+      "id": 6,
+      "kind": "router",
+      "name": "R1",
+      "x": 528,
+      "y": 240,
+      "ports": 2,
+      "router": {
+        "interfaces": {
+          "g0/0": {
+            "ip": "192.168.1.1",
+            "mask": "255.255.255.0",
+            "up": true
+          },
+          "g0/1": {
+            "ip": "192.168.2.1",
+            "mask": "255.255.255.0",
+            "up": true
+          }
+        },
+        "routes": [],
+        "rip": {
+          "enabled": false,
+          "networks": []
+        }
+      }
+    },
+    {
+      "id": 7,
+      "kind": "switch",
+      "name": "Switch1",
+      "x": 720,
+      "y": 240
+    },
+    {
+      "id": 8,
+      "kind": "pc",
+      "name": "PC3",
+      "x": 720,
+      "y": 96,
+      "config": {
+        "ip": "192.168.2.10",
+        "mask": "255.255.255.0",
+        "gateway": "192.168.2.1",
+        "dns": ""
+      }
+    },
+    {
+      "id": 9,
+      "kind": "pc",
+      "name": "PC4",
+      "x": 720,
+      "y": 384,
+      "config": {
+        "ip": "192.168.2.11",
+        "mask": "255.255.255.0",
+        "gateway": "192.168.2.1",
+        "dns": ""
+      }
+    }
+  ],
+  "links": [
+    {
+      "id": 10,
+      "a": {
+        "device": 2,
+        "port": "eth0"
+      },
+      "b": {
+        "device": 1,
+        "port": "port 0"
+      },
+      "cable": "straight"
+    },
+    {
+      "id": 11,
+      "a": {
+        "device": 3,
+        "port": "eth0"
+      },
+      "b": {
+        "device": 1,
+        "port": "port 1"
+      },
+      "cable": "straight"
+    },
+    {
+      "id": 12,
+      "a": {
+        "device": 1,
+        "port": "port 2"
+      },
+      "b": {
+        "device": 4,
+        "port": "fa0/1"
+      },
+      "cable": "cross"
+    },
+    {
+      "id": 13,
+      "a": {
+        "device": 5,
+        "port": "eth0"
+      },
+      "b": {
+        "device": 4,
+        "port": "fa0/2"
+      },
+      "cable": "straight"
+    },
+    {
+      "id": 14,
+      "a": {
+        "device": 4,
+        "port": "fa0/3"
+      },
+      "b": {
+        "device": 6,
+        "port": "g0/0"
+      },
+      "cable": "straight"
+    },
+    {
+      "id": 15,
+      "a": {
+        "device": 6,
+        "port": "g0/1"
+      },
+      "b": {
+        "device": 7,
+        "port": "fa0/3"
+      },
+      "cable": "straight"
+    },
+    {
+      "id": 16,
+      "a": {
+        "device": 8,
+        "port": "eth0"
+      },
+      "b": {
+        "device": 7,
+        "port": "fa0/1"
+      },
+      "cable": "straight"
+    },
+    {
+      "id": 17,
+      "a": {
+        "device": 9,
+        "port": "eth0"
+      },
+      "b": {
+        "device": 7,
+        "port": "fa0/2"
+      },
+      "cable": "straight"
+    }
+  ],
+  "notes": [
+    {
+      "id": 18,
+      "x": 96,
+      "y": 312,
+      "text": "one collision domain"
+    },
+    {
+      "id": 19,
+      "x": 264,
+      "y": 432,
+      "text": "each switch port is its own collision domain"
+    },
+    {
+      "id": 20,
+      "x": 264,
+      "y": 168,
+      "text": "192.168.1.0/24"
+    },
+    {
+      "id": 21,
+      "x": 648,
+      "y": 168,
+      "text": "192.168.2.0/24"
+    }
+  ],
+  "nextId": 22,
+  "guide": {
+    "title": "Collision domains and broadcast domains",
+    "steps": [
+      {
+        "text": "Count the collision domains. The hub with PC0, PC1 and its cable to the switch is one, each other switch port is its own. The router also keeps its two sides apart",
+        "checks": []
+      },
+      {
+        "text": "Count the broadcast domains. R1 splits the network in two: 192.168.1.0/24 holds the hub, Switch0 and three PCs, and 192.168.2.0/24 holds Switch1 and two PCs",
+        "checks": []
+      },
+      {
+        "text": "Ping PC2 from PC0. The frames cross the hub and the switch, so both PCs are in one broadcast domain",
+        "checks": [
+          {
+            "kind": "ping",
+            "from": "PC0",
+            "to": "PC2",
+            "label": "PC0 can reach PC2"
+          }
+        ]
+      },
+      {
+        "text": "Ping PC3 from PC0. This crosses the router, so it leaves the broadcast domain",
+        "checks": [
+          {
+            "kind": "ping",
+            "from": "PC0",
+            "to": "PC3",
+            "label": "PC0 can reach PC3"
+          }
+        ]
+      },
+      {
+        "text": "Switch to Simulation mode and ping PC1 from PC0. The hub repeats the frame to every port, and the switch sends it only where the MAC table says",
+        "checks": [
+          {
+            "kind": "mode",
+            "mode": "simulation",
+            "label": "Simulation mode is on",
+            "hint": "Use the Realtime and Simulation switch at the bottom right."
+          }
+        ]
+      },
+      {
+        "text": "Ping PC3 from PC4 with the ARP cache of PC4 empty, and see that the ARP request of PC4 never reaches PC0. A router does not pass broadcasts",
+        "checks": [
+          {
+            "kind": "ping",
+            "from": "PC4",
+            "to": "PC3",
+            "label": "PC4 can reach PC3"
+          }
+        ]
+      }
+    ]
+  }
+}

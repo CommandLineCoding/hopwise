@@ -1,0 +1,198 @@
+{
+  "format": "hopwise-lab",
+  "version": 1,
+  "name": "mac-table-fills",
+  "devices": [
+    {
+      "id": 1,
+      "kind": "switch",
+      "name": "Switch0",
+      "x": 360,
+      "y": 240
+    },
+    {
+      "id": 2,
+      "kind": "pc",
+      "name": "PC0",
+      "x": 144,
+      "y": 96,
+      "config": {
+        "ip": "192.168.1.10",
+        "mask": "255.255.255.0",
+        "gateway": "",
+        "dns": ""
+      }
+    },
+    {
+      "id": 3,
+      "kind": "pc",
+      "name": "PC1",
+      "x": 144,
+      "y": 384,
+      "config": {
+        "ip": "192.168.1.11",
+        "mask": "255.255.255.0",
+        "gateway": "",
+        "dns": ""
+      }
+    },
+    {
+      "id": 4,
+      "kind": "pc",
+      "name": "PC2",
+      "x": 576,
+      "y": 96,
+      "config": {
+        "ip": "192.168.1.12",
+        "mask": "255.255.255.0",
+        "gateway": "",
+        "dns": ""
+      }
+    },
+    {
+      "id": 5,
+      "kind": "pc",
+      "name": "PC3",
+      "x": 576,
+      "y": 384,
+      "config": {
+        "ip": "192.168.1.13",
+        "mask": "255.255.255.0",
+        "gateway": "",
+        "dns": ""
+      }
+    }
+  ],
+  "links": [
+    {
+      "id": 6,
+      "a": {
+        "device": 2,
+        "port": "eth0"
+      },
+      "b": {
+        "device": 1,
+        "port": "fa0/1"
+      },
+      "cable": "straight"
+    },
+    {
+      "id": 7,
+      "a": {
+        "device": 3,
+        "port": "eth0"
+      },
+      "b": {
+        "device": 1,
+        "port": "fa0/2"
+      },
+      "cable": "straight"
+    },
+    {
+      "id": 8,
+      "a": {
+        "device": 4,
+        "port": "eth0"
+      },
+      "b": {
+        "device": 1,
+        "port": "fa0/3"
+      },
+      "cable": "straight"
+    },
+    {
+      "id": 9,
+      "a": {
+        "device": 5,
+        "port": "eth0"
+      },
+      "b": {
+        "device": 1,
+        "port": "fa0/4"
+      },
+      "cable": "straight"
+    }
+  ],
+  "notes": [
+    {
+      "id": 10,
+      "x": 336,
+      "y": 432,
+      "text": "192.168.1.0/24"
+    }
+  ],
+  "nextId": 11,
+  "guide": {
+    "title": "The MAC table fills",
+    "steps": [
+      {
+        "text": "Open the Tables tab of Switch0. The MAC address table is empty, because no frame has come in yet",
+        "checks": []
+      },
+      {
+        "text": "Ping PC1 from PC0",
+        "checks": [
+          {
+            "kind": "ping",
+            "from": "PC0",
+            "to": "PC1",
+            "label": "PC0 can reach PC1"
+          }
+        ]
+      },
+      {
+        "text": "Read the table again. The switch learned the MAC of the sender of each frame it saw: PC0 from the ARP request, and PC1 from the ARP reply",
+        "checks": [
+          {
+            "kind": "command",
+            "device": "Switch0",
+            "lines": [
+              "enable",
+              "show mac address-table"
+            ],
+            "expect": "criterion: 2",
+            "label": "The table has two entries",
+            "hint": "Two frames passed through, so two senders were learned. Open the Tables tab or run show mac address-table."
+          }
+        ]
+      },
+      {
+        "text": "Ping PC3 from PC2",
+        "checks": [
+          {
+            "kind": "ping",
+            "from": "PC2",
+            "to": "PC3",
+            "label": "PC2 can reach PC3"
+          }
+        ]
+      },
+      {
+        "text": "The table now has four entries, one for each PC",
+        "checks": [
+          {
+            "kind": "command",
+            "device": "Switch0",
+            "lines": [
+              "enable",
+              "show mac address-table"
+            ],
+            "expect": "criterion: 4",
+            "label": "The table has four entries"
+          }
+        ]
+      },
+      {
+        "text": "Switch to Simulation mode and ping PC1 from PC2. The ARP request is flooded because PC1 is not in the table for PC2 yet, but PC1 is already known, so later frames go to one port only",
+        "checks": [
+          {
+            "kind": "mode",
+            "mode": "simulation",
+            "label": "Simulation mode is on",
+            "hint": "Use the Realtime and Simulation switch at the bottom right."
+          }
+        ]
+      }
+    ]
+  }
+}

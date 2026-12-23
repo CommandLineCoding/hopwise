@@ -1,0 +1,401 @@
+{
+  "format": "hopwise-lab",
+  "version": 1,
+  "name": "campus-network",
+  "devices": [
+    {
+      "id": 1,
+      "kind": "pc",
+      "name": "PC-A1",
+      "x": 96,
+      "y": 120,
+      "config": {
+        "ip": "",
+        "mask": "",
+        "gateway": "",
+        "dns": "",
+        "dhcp": true
+      },
+      "mail": {
+        "address": "alice@campus.local",
+        "server": "mail.campus.local"
+      }
+    },
+    {
+      "id": 2,
+      "kind": "server",
+      "name": "Server0",
+      "x": 96,
+      "y": 336,
+      "config": {
+        "ip": "192.168.10.2",
+        "mask": "255.255.255.0",
+        "gateway": "192.168.10.1",
+        "dns": ""
+      },
+      "services": {
+        "dhcp": {
+          "enabled": true,
+          "first": "192.168.10.100",
+          "size": 20
+        },
+        "dns": {
+          "enabled": true,
+          "records": [
+            {
+              "name": "mail.campus.local",
+              "ip": "192.168.10.2"
+            },
+            {
+              "name": "www.campus.local",
+              "ip": "192.168.10.2"
+            }
+          ]
+        },
+        "http": {
+          "enabled": true,
+          "page": "Campus portal\nWelcome to the campus network. Staff and guests reach this page by name."
+        },
+        "email": {
+          "enabled": true,
+          "domain": "campus.local",
+          "users": [
+            "alice",
+            "bob"
+          ]
+        }
+      }
+    },
+    {
+      "id": 3,
+      "kind": "pc",
+      "name": "PC-A2",
+      "x": 96,
+      "y": 552,
+      "config": {
+        "ip": "192.168.20.10",
+        "mask": "255.255.255.0",
+        "gateway": "192.168.20.1",
+        "dns": "192.168.10.2"
+      }
+    },
+    {
+      "id": 4,
+      "kind": "switch",
+      "name": "SwitchA",
+      "x": 312,
+      "y": 336,
+      "switch": {
+        "shutdown": [],
+        "vlans": [
+          {
+            "id": 10,
+            "name": "staff"
+          },
+          {
+            "id": 20,
+            "name": "guest"
+          }
+        ],
+        "ports": {
+          "fa0/1": {
+            "mode": "access",
+            "vlan": 10,
+            "allowed": []
+          },
+          "fa0/2": {
+            "mode": "access",
+            "vlan": 10,
+            "allowed": []
+          },
+          "fa0/3": {
+            "mode": "access",
+            "vlan": 20,
+            "allowed": []
+          },
+          "fa0/24": {
+            "mode": "trunk",
+            "vlan": 1,
+            "allowed": []
+          }
+        }
+      }
+    },
+    {
+      "id": 5,
+      "kind": "router",
+      "name": "R1",
+      "x": 528,
+      "y": 336,
+      "ports": 2,
+      "router": {
+        "interfaces": {
+          "g0/0": {
+            "ip": "",
+            "mask": "",
+            "up": true
+          },
+          "g0/1": {
+            "ip": "192.168.30.1",
+            "mask": "255.255.255.0",
+            "up": true
+          }
+        },
+        "routes": [],
+        "rip": {
+          "enabled": false,
+          "networks": []
+        },
+        "subs": [
+          {
+            "port": "g0/0.10",
+            "vlan": 10,
+            "ip": "192.168.10.1",
+            "mask": "255.255.255.0",
+            "up": true
+          },
+          {
+            "port": "g0/0.20",
+            "vlan": 20,
+            "ip": "192.168.20.1",
+            "mask": "255.255.255.0",
+            "up": true
+          }
+        ]
+      }
+    },
+    {
+      "id": 6,
+      "kind": "switch",
+      "name": "SwitchB",
+      "x": 744,
+      "y": 336
+    },
+    {
+      "id": 7,
+      "kind": "pc",
+      "name": "PC-B1",
+      "x": 960,
+      "y": 240,
+      "config": {
+        "ip": "192.168.30.10",
+        "mask": "255.255.255.0",
+        "gateway": "192.168.30.1",
+        "dns": "192.168.10.2"
+      },
+      "mail": {
+        "address": "bob@campus.local",
+        "server": "mail.campus.local"
+      }
+    },
+    {
+      "id": 8,
+      "kind": "pc",
+      "name": "PC-B2",
+      "x": 960,
+      "y": 432,
+      "config": {
+        "ip": "192.168.30.11",
+        "mask": "255.255.255.0",
+        "gateway": "192.168.30.1",
+        "dns": "192.168.10.2"
+      }
+    }
+  ],
+  "links": [
+    {
+      "id": 9,
+      "a": {
+        "device": 1,
+        "port": "eth0"
+      },
+      "b": {
+        "device": 4,
+        "port": "fa0/1"
+      },
+      "cable": "straight"
+    },
+    {
+      "id": 10,
+      "a": {
+        "device": 2,
+        "port": "eth0"
+      },
+      "b": {
+        "device": 4,
+        "port": "fa0/2"
+      },
+      "cable": "straight"
+    },
+    {
+      "id": 11,
+      "a": {
+        "device": 3,
+        "port": "eth0"
+      },
+      "b": {
+        "device": 4,
+        "port": "fa0/3"
+      },
+      "cable": "straight"
+    },
+    {
+      "id": 12,
+      "a": {
+        "device": 4,
+        "port": "fa0/24"
+      },
+      "b": {
+        "device": 5,
+        "port": "g0/0"
+      },
+      "cable": "straight"
+    },
+    {
+      "id": 13,
+      "a": {
+        "device": 5,
+        "port": "g0/1"
+      },
+      "b": {
+        "device": 6,
+        "port": "fa0/24"
+      },
+      "cable": "straight"
+    },
+    {
+      "id": 14,
+      "a": {
+        "device": 7,
+        "port": "eth0"
+      },
+      "b": {
+        "device": 6,
+        "port": "fa0/1"
+      },
+      "cable": "straight"
+    },
+    {
+      "id": 15,
+      "a": {
+        "device": 8,
+        "port": "eth0"
+      },
+      "b": {
+        "device": 6,
+        "port": "fa0/2"
+      },
+      "cable": "straight"
+    }
+  ],
+  "notes": [
+    {
+      "id": 16,
+      "x": 48,
+      "y": 24,
+      "text": "Building A: VLAN 10 staff, VLAN 20 guest"
+    },
+    {
+      "id": 17,
+      "x": 840,
+      "y": 24,
+      "text": "Building B: 192.168.30.0/24"
+    }
+  ],
+  "nextId": 18,
+  "guide": {
+    "title": "A campus network",
+    "steps": [
+      {
+        "text": "Read the map. Building A has two VLANs on SwitchA, joined by a trunk to R1, a router on a stick. Building B is a separate LAN on another router port. Server0 is the DNS, DHCP, web and mail server for the campus",
+        "checks": []
+      },
+      {
+        "text": "PC-A1 is set to DHCP. Open its Config tab. It leased an address from Server0 in the staff VLAN, with the gateway and the DNS server",
+        "checks": [
+          {
+            "kind": "command",
+            "device": "PC-A1",
+            "lines": [
+              "ip addr"
+            ],
+            "expect": "inet 192.168.10.1",
+            "label": "PC-A1 has an address from the pool",
+            "hint": "DHCP needs a few seconds after the lab opens. The pool starts at 192.168.10.100."
+          }
+        ]
+      },
+      {
+        "text": "Ping Server0 by name from PC-A2, a guest PC in the other VLAN. The packet goes up to R1 and comes back down the trunk",
+        "checks": [
+          {
+            "kind": "ping",
+            "from": "PC-A2",
+            "to": "Server0",
+            "label": "PC-A2 can reach Server0",
+            "hint": "Check that the trunk allows both VLANs and that R1 has a sub-interface for each."
+          }
+        ]
+      },
+      {
+        "text": "Open the Browser tab of PC-B2 and go to www.campus.local. The name is looked up by Server0, and the page crosses R1 from Building B",
+        "checks": [
+          {
+            "kind": "command",
+            "device": "PC-B2",
+            "lines": [
+              "curl http://www.campus.local"
+            ],
+            "expect": "Campus portal",
+            "label": "PC-B2 gets the portal page by name",
+            "hint": "The DNS server of PC-B2 must be 192.168.10.2."
+          }
+        ]
+      },
+      {
+        "text": "Send mail from the Mail tab of PC-B1, as bob@campus.local, to alice@campus.local, and fetch it on PC-A1. The mail server is mail.campus.local",
+        "checks": []
+      },
+      {
+        "text": "Switch to Simulation mode and send one more ping from PC-A2 to PC-B1. Follow the 802.1Q tag on the trunk and the two Ethernet headers on each side of R1",
+        "checks": [
+          {
+            "kind": "mode",
+            "mode": "simulation",
+            "label": "Simulation mode is on",
+            "hint": "Use the Realtime and Simulation switch at the bottom right."
+          }
+        ]
+      },
+      {
+        "text": "Check that every part is on: VLANs, DHCP, DNS, web and mail at Server0",
+        "checks": [
+          {
+            "kind": "service",
+            "device": "Server0",
+            "service": "dhcp",
+            "label": "DHCP is on at Server0"
+          },
+          {
+            "kind": "service",
+            "device": "Server0",
+            "service": "dns",
+            "label": "DNS is on at Server0"
+          },
+          {
+            "kind": "service",
+            "device": "Server0",
+            "service": "http",
+            "label": "HTTP is on at Server0"
+          },
+          {
+            "kind": "service",
+            "device": "Server0",
+            "service": "email",
+            "label": "Email is on at Server0"
+          }
+        ]
+      }
+    ]
+  }
+}

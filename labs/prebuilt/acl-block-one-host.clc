@@ -1,0 +1,272 @@
+{
+  "format": "hopwise-lab",
+  "version": 1,
+  "name": "acl-block-one-host",
+  "devices": [
+    {
+      "id": 1,
+      "kind": "switch",
+      "name": "Switch0",
+      "x": 264,
+      "y": 240
+    },
+    {
+      "id": 2,
+      "kind": "pc",
+      "name": "PC0",
+      "x": 96,
+      "y": 120,
+      "config": {
+        "ip": "192.168.1.10",
+        "mask": "255.255.255.0",
+        "gateway": "192.168.1.1",
+        "dns": ""
+      }
+    },
+    {
+      "id": 3,
+      "kind": "pc",
+      "name": "PC1",
+      "x": 96,
+      "y": 360,
+      "config": {
+        "ip": "192.168.1.11",
+        "mask": "255.255.255.0",
+        "gateway": "192.168.1.1",
+        "dns": ""
+      }
+    },
+    {
+      "id": 4,
+      "kind": "router",
+      "name": "R1",
+      "x": 456,
+      "y": 240,
+      "ports": 2,
+      "router": {
+        "interfaces": {
+          "g0/0": {
+            "ip": "192.168.1.1",
+            "mask": "255.255.255.0",
+            "up": true
+          },
+          "g0/1": {
+            "ip": "192.168.3.1",
+            "mask": "255.255.255.0",
+            "up": true
+          }
+        },
+        "routes": [],
+        "rip": {
+          "enabled": false,
+          "networks": []
+        }
+      }
+    },
+    {
+      "id": 5,
+      "kind": "server",
+      "name": "Server0",
+      "x": 648,
+      "y": 240,
+      "config": {
+        "ip": "192.168.3.2",
+        "mask": "255.255.255.0",
+        "gateway": "192.168.3.1",
+        "dns": ""
+      },
+      "services": {
+        "dhcp": {
+          "enabled": false,
+          "first": "",
+          "size": 50
+        },
+        "dns": {
+          "enabled": false,
+          "records": []
+        },
+        "http": {
+          "enabled": true,
+          "page": "The server is open for business"
+        },
+        "email": {
+          "enabled": false,
+          "domain": "lab.local",
+          "users": []
+        }
+      }
+    }
+  ],
+  "links": [
+    {
+      "id": 6,
+      "a": {
+        "device": 2,
+        "port": "eth0"
+      },
+      "b": {
+        "device": 1,
+        "port": "fa0/1"
+      },
+      "cable": "straight"
+    },
+    {
+      "id": 7,
+      "a": {
+        "device": 3,
+        "port": "eth0"
+      },
+      "b": {
+        "device": 1,
+        "port": "fa0/2"
+      },
+      "cable": "straight"
+    },
+    {
+      "id": 8,
+      "a": {
+        "device": 1,
+        "port": "fa0/3"
+      },
+      "b": {
+        "device": 4,
+        "port": "g0/0"
+      },
+      "cable": "straight"
+    },
+    {
+      "id": 9,
+      "a": {
+        "device": 4,
+        "port": "g0/1"
+      },
+      "b": {
+        "device": 5,
+        "port": "eth0"
+      },
+      "cable": "cross"
+    }
+  ],
+  "notes": [
+    {
+      "id": 10,
+      "x": 96,
+      "y": 432,
+      "text": "192.168.1.0/24"
+    },
+    {
+      "id": 11,
+      "x": 576,
+      "y": 336,
+      "text": "192.168.3.0/24"
+    }
+  ],
+  "nextId": 12,
+  "guide": {
+    "title": "An access list on a router",
+    "steps": [
+      {
+        "text": "Ping Server0 from PC0 and from PC1, and fetch its page with curl. Everything works, because the router has no list",
+        "checks": [
+          {
+            "kind": "ping",
+            "from": "PC0",
+            "to": "Server0",
+            "label": "PC0 can reach Server0"
+          },
+          {
+            "kind": "ping",
+            "from": "PC1",
+            "to": "Server0",
+            "label": "PC1 can reach Server0"
+          }
+        ]
+      },
+      {
+        "text": "On the CLI tab of R1 write an extended list that stops PC0 from reaching Server0 and lets everything else through. Type: configure terminal, access-list 101 deny ip host 192.168.1.10 host 192.168.3.2, access-list 101 permit ip any any",
+        "checks": [
+          {
+            "kind": "command",
+            "device": "R1",
+            "lines": [
+              "enable",
+              "show access-lists"
+            ],
+            "expect": "deny ip host 192.168.1.10 host 192.168.3.2",
+            "label": "The list has a deny line for PC0",
+            "hint": "The deny line has to come before the permit line, because a list is read from the top."
+          },
+          {
+            "kind": "command",
+            "device": "R1",
+            "lines": [
+              "enable",
+              "show access-lists"
+            ],
+            "expect": "permit ip any any",
+            "label": "The list ends with a permit line",
+            "hint": "Without the permit line, the invisible deny at the end of a list would stop every other packet."
+          }
+        ]
+      },
+      {
+        "text": "Apply the list on the interface that faces the PCs, for packets coming in: interface g0/0 and ip access-group 101 in",
+        "checks": [
+          {
+            "kind": "command",
+            "device": "R1",
+            "lines": [
+              "enable",
+              "show running-config"
+            ],
+            "expect": "ip access-group 101 in",
+            "label": "The list is applied to g0/0 for packets coming in"
+          }
+        ]
+      },
+      {
+        "text": "Ping Server0 from PC0 again. It fails and says Packet filtered, which is the ICMP message the router sent back",
+        "checks": [
+          {
+            "kind": "ping",
+            "from": "PC0",
+            "to": "Server0",
+            "label": "PC0 can reach Server0",
+            "hint": "The ping should be filtered now. Check that the list is applied in the right direction on the interface that faces the PCs.",
+            "fail": true
+          }
+        ]
+      },
+      {
+        "text": "PC1 is not in the deny line, so it still reaches the server",
+        "checks": [
+          {
+            "kind": "command",
+            "device": "PC1",
+            "lines": [
+              "ping -c 1 192.168.3.2"
+            ],
+            "expect": "1 received",
+            "label": "PC1 still reaches Server0"
+          }
+        ]
+      },
+      {
+        "text": "Run show access-lists on R1. Each line counts how many packets it matched",
+        "checks": [
+          {
+            "kind": "command",
+            "device": "R1",
+            "lines": [
+              "enable",
+              "show access-lists"
+            ],
+            "expect": "match",
+            "label": "A line has matched packets",
+            "hint": "Ping from PC0 again, then show the lists."
+          }
+        ]
+      }
+    ]
+  }
+}
