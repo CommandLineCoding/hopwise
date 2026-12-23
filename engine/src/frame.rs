@@ -57,7 +57,69 @@ pub enum IpBody {
     Dhcp(Dhcp),
     /// DNS rides in UDP to port 53 and back to the port the client used.
     Dns(Dns),
+    /// A TCP segment, with a web request or answer inside when it carries data.
+    Tcp(Tcp),
 }
+
+/// The flags of a TCP segment that this simulator uses.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct TcpFlags {
+    pub syn: bool,
+    pub ack: bool,
+    pub fin: bool,
+    pub rst: bool,
+}
+
+/// What a segment carries. Only web traffic exists in this simulator.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum AppData {
+    HttpRequest { host: String, path: String },
+    HttpResponse { status: u16, body: String },
+}
+
+impl AppData {
+    /// The size in bytes, counting the header lines that a real message has.
+    pub fn len(&self) -> u32 {
+        match self {
+            AppData::HttpRequest { host, path } => {
+                (format!("GET {path} HTTP/1.1\r\nHost: {host}\r\n\r\n")).len() as u32
+            }
+            AppData::HttpResponse { status, body } => {
+                (format!(
+                    "HTTP/1.1 {status} {}\r\nContent-Length: {}\r\n\r\n",
+                    reason(*status),
+                    body.len()
+                ))
+                .len() as u32
+                    + body.len() as u32
+            }
+        }
+    }
+
+    pub fn is_empty(&self) -> bool {
+        false
+    }
+}
+
+pub fn reason(status: u16) -> &'static str {
+    match status {
+        200 => "OK",
+        404 => "Not Found",
+        _ => "Status",
+    }
+}
+
+#[derive(Clone, Debug)]
+pub struct Tcp {
+    pub src_port: u16,
+    pub dst_port: u16,
+    pub flags: TcpFlags,
+    pub seq: u32,
+    pub ack: u32,
+    pub data: Option<AppData>,
+}
+
+pub const HTTP_PORT: u16 = 80;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum DnsKind {
@@ -163,6 +225,57 @@ pub enum Unreachable {
     Host,
 }
 
+impl TcpFlags {
+    pub const SYN: TcpFlags = TcpFlags {
+        syn: true,
+        ack: false,
+        fin: false,
+        rst: false,
+    };
+    pub const SYN_ACK: TcpFlags = TcpFlags {
+        syn: true,
+        ack: true,
+        fin: false,
+        rst: false,
+    };
+    pub const ACK: TcpFlags = TcpFlags {
+        syn: false,
+        ack: true,
+        fin: false,
+        rst: false,
+    };
+    pub const FIN_ACK: TcpFlags = TcpFlags {
+        syn: false,
+        ack: true,
+        fin: true,
+        rst: false,
+    };
+    pub const RST_ACK: TcpFlags = TcpFlags {
+        syn: false,
+        ack: true,
+        fin: false,
+        rst: true,
+    };
+
+    /// The flags that are set, as in a packet capture: `SYN, ACK`.
+    pub fn label(self) -> String {
+        let mut set = Vec::new();
+        if self.syn {
+            set.push("SYN");
+        }
+        if self.fin {
+            set.push("FIN");
+        }
+        if self.rst {
+            set.push("RST");
+        }
+        if self.ack {
+            set.push("ACK");
+        }
+        set.join(", ")
+    }
+}
+
 impl DhcpKind {
     pub fn label(self) -> &'static str {
         match self {
@@ -196,6 +309,8 @@ pub enum Proto {
     Udp,
     Dhcp,
     Dns,
+    Tcp,
+    Http,
 }
 
 /// The headers of a frame as fields of text, for the layer view and for captures.
@@ -209,6 +324,24 @@ pub struct FrameInfo {
     pub rip: Option<RipInfo>,
     pub dhcp: Option<DhcpInfo>,
     pub dns: Option<DnsInfo>,
+    pub tcp: Option<TcpInfo>,
+    pub http: Option<HttpInfo>,
+}
+
+#[derive(Clone, Debug, Serialize)]
+pub struct TcpInfo {
+    pub src_port: u16,
+    pub dst_port: u16,
+    pub seq: u32,
+    pub ack: u32,
+    pub flags: String,
+}
+
+#[derive(Clone, Debug, Serialize)]
+pub struct HttpInfo {
+    pub start_line: String,
+    pub host: String,
+    pub length: u32,
 }
 
 #[derive(Clone, Debug, Serialize)]
@@ -305,6 +438,8 @@ impl Frame {
             rip: None,
             dhcp: None,
             dns: None,
+            tcp: None,
+            http: None,
         };
         match &self.payload {
             Payload::Arp(a) => {
@@ -326,6 +461,7 @@ impl Frame {
                     protocol: match p.body {
                         IpBody::Icmp(_) => "1 (ICMP)".to_string(),
                         IpBody::Rip(_) | IpBody::Dhcp(_) | IpBody::Dns(_) => "17 (UDP)".to_string(),
+                        IpBody::Tcp(_) => "6 (TCP)".to_string(),
                     },
                     src: p.src.to_string(),
                     dst: p.dst.to_string(),
@@ -376,6 +512,28 @@ impl Frame {
                             mask: text(d.mask),
                             gateway: text(d.gateway),
                             dns: text(d.dns),
+                        });
+                        return info;
+                    }
+                    IpBody::Tcp(t) => {
+                        info.tcp = Some(TcpInfo {
+                            src_port: t.src_port,
+                            dst_port: t.dst_port,
+                            seq: t.seq,
+                            ack: t.ack,
+                            flags: t.flags.label(),
+                        });
+                        info.http = t.data.as_ref().map(|d| match d {
+                            AppData::HttpRequest { host, path } => HttpInfo {
+                                start_line: format!("GET {path} HTTP/1.1"),
+                                host: host.clone(),
+                                length: d.len(),
+                            },
+                            AppData::HttpResponse { status, body } => HttpInfo {
+                                start_line: format!("HTTP/1.1 {status} {}", reason(*status)),
+                                host: String::new(),
+                                length: body.len() as u32,
+                            },
                         });
                         return info;
                     }
@@ -463,6 +621,14 @@ impl Frame {
                 body: IpBody::Dns(_),
                 ..
             }) => Proto::Dns,
+            Payload::Ipv4(Ipv4Packet {
+                body: IpBody::Tcp(Tcp { data: Some(_), .. }),
+                ..
+            }) => Proto::Http,
+            Payload::Ipv4(Ipv4Packet {
+                body: IpBody::Tcp(_),
+                ..
+            }) => Proto::Tcp,
             Payload::Ipv4(_) => Proto::Icmp,
         }
     }
@@ -506,6 +672,13 @@ impl Frame {
                         d.address.map(|a| a.to_string()).unwrap_or_default()
                     ),
                     DnsKind::NotFound => format!("DNS answer: {} does not exist", d.name),
+                },
+                IpBody::Tcp(ref t) => match &t.data {
+                    Some(AppData::HttpRequest { path, .. }) => format!("HTTP GET {path}"),
+                    Some(AppData::HttpResponse { status, .. }) => {
+                        format!("HTTP {status} {}", reason(*status))
+                    }
+                    None => format!("TCP {} to port {}", t.flags.label(), t.dst_port),
                 },
                 IpBody::Icmp(Icmp::EchoRequest { .. }) => format!("Echo request to {}", p.dst),
                 IpBody::Icmp(Icmp::EchoReply { .. }) => format!("Echo reply from {}", p.src),

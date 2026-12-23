@@ -102,6 +102,8 @@ pub enum Timer {
     DhcpRetry(u32),
     /// A DNS client waits for an answer to the query with this identifier.
     DnsTimeout(u16),
+    /// A web request with this job number has waited since this step of its progress.
+    HttpTimeout(u16, u32),
     /// A router that runs RIP wakes once a second to age routes and send updates.
     /// It is a background timer: the clock does not skip ahead to it.
     RipTick,

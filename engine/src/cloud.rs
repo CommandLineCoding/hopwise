@@ -161,6 +161,7 @@ impl Cloud {
         dhcp.first = Some(Ipv4Addr::from(u32::from(self.network) + POOL_START));
         dhcp.size = POOL_SIZE;
         dhcp.trim_leases();
+        self.host.services.http.enabled = true;
         self.host.services.dns.enabled = true;
         self.host.services.dns.records = self.sites.clone();
         self.host.aliases = self.sites.iter().map(|(_, ip)| *ip).collect();

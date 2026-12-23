@@ -15,6 +15,9 @@ use crate::frame::{
     Arp, ArpOp, Dhcp, DhcpKind, Dns, DnsKind, Frame, Icmp, IpBody, Ipv4Packet, Payload, Unreachable,
 };
 use crate::services::{LeaseRow, Services, clean_name};
+use http::{Conn, HttpJob};
+
+mod http;
 
 const SECOND: Time = 1_000_000;
 /// Cache entries are dropped after four minutes, which is what the ARP panel tells students.
@@ -123,6 +126,8 @@ enum DnsPurpose {
     Lookup,
     /// `ping NAME`: ping the address that comes back.
     Ping(u16),
+    /// `curl NAME` or the Browser tab: connect to the address that comes back.
+    Fetch,
 }
 
 #[derive(Clone)]
@@ -177,6 +182,10 @@ pub struct Pc {
     pub services: Services,
     /// More addresses this device answers for, as the host inside the Internet cloud does for the sites.
     pub aliases: Vec<Ipv4Addr>,
+    /// Open TCP connections, as a client and as a server.
+    conns: Vec<Conn>,
+    /// The web request this device is making, if any.
+    http: Option<HttpJob>,
 }
 
 impl Pc {
@@ -204,6 +213,8 @@ impl Pc {
             dns: None,
             services: Services::default(),
             aliases: Vec::new(),
+            conns: Vec::new(),
+            http: None,
         }
     }
 
@@ -611,6 +622,7 @@ impl Pc {
             }
             IpBody::Dhcp(_) => {}
             IpBody::Dns(d) => self.on_dns(ctx, packet.src, packet.dst, d),
+            IpBody::Tcp(t) => self.on_tcp(ctx, packet.src, packet.dst, t),
             IpBody::Icmp(Icmp::Unreachable { why, id, seq }) => {
                 let text = match why {
                     Unreachable::Net => "Destination Net Unreachable",
@@ -810,6 +822,7 @@ impl Pc {
             }
             Timer::DhcpRetry(xid) => self.dhcp_timeout(ctx, xid),
             Timer::DnsTimeout(id) => self.dns_timeout(ctx, id),
+            Timer::HttpTimeout(job, step) => self.http_timeout(ctx, job, step),
             Timer::RipTick => {}
             Timer::PduTimeout(pdu) => {
                 let before = self.echo_pdus.len();
@@ -949,6 +962,8 @@ impl Pc {
             // A DHCP or DNS wait ends here too. A late answer finds nothing waiting and is ignored.
             self.dhcp.command = false;
             self.dns = None;
+            self.http = None;
+            self.conns.clear();
             self.prompt(ctx);
         }
     }
@@ -956,7 +971,11 @@ impl Pc {
     // Terminal
 
     pub fn exec(&mut self, ctx: &mut Ctx, line: &str) {
-        if self.ping.is_some() || self.dhcp.command || self.dns.is_some() {
+        if self.ping.is_some()
+            || self.dhcp.command
+            || self.dns.is_some()
+            || self.http.as_ref().is_some_and(|j| !j.browser)
+        {
             return; // a command is still running
         }
         let words: Vec<&str> = line.split_whitespace().collect();
@@ -985,7 +1004,12 @@ impl Pc {
                     return; // the prompt comes back with the answer
                 }
             }
-            "traceroute" | "curl" => {
+            "curl" => {
+                if self.cmd_curl(ctx, args) {
+                    return; // the prompt comes back with the page or the error
+                }
+            }
+            "traceroute" => {
                 ctx.terminal(format!("{cmd}: not available in this version yet\r\n"));
             }
             other => ctx.terminal(format!("bash: {other}: command not found\r\n")),
@@ -1076,6 +1100,10 @@ impl Pc {
     /// Asks the configured DNS server for a name. Returns true when the command now waits.
     fn dns_start(&mut self, ctx: &mut Ctx, name: &str, purpose: DnsPurpose) -> bool {
         let Some(server) = self.cfg.dns else {
+            if let DnsPurpose::Fetch = purpose {
+                self.http_fail(ctx, 6, format!("Could not resolve host: {name}"), false);
+                return false;
+            }
             ctx.terminal(dns_failure_text(name, purpose, DnsFailure::NoServer));
             return false;
         };
@@ -1091,6 +1119,10 @@ impl Pc {
             Ok(()) => true,
             Err(why) => {
                 self.dns = None;
+                if let DnsPurpose::Fetch = purpose {
+                    self.http_fail(ctx, 6, format!("Could not resolve host: {name}"), false);
+                    return false;
+                }
                 ctx.terminal(dns_failure_text(name, purpose, why));
                 false
             }
@@ -1146,6 +1178,10 @@ impl Pc {
 
     /// Reports a lookup that ended after the command was already waiting, and brings the prompt back.
     fn dns_failed(&mut self, ctx: &mut Ctx, name: &str, purpose: DnsPurpose, why: DnsFailure) {
+        if let DnsPurpose::Fetch = purpose {
+            self.http_fail(ctx, 6, format!("Could not resolve host: {name}"), true);
+            return;
+        }
         ctx.terminal(dns_failure_text(name, purpose, why));
         self.prompt(ctx);
     }
@@ -1182,6 +1218,7 @@ impl Pc {
                             self.prompt(ctx);
                         }
                     }
+                    DnsPurpose::Fetch => self.http_resolved(ctx, ip),
                 }
             }
             _ => {
@@ -1468,6 +1505,7 @@ fn dns_failure_text(name: &str, purpose: DnsPurpose, why: DnsFailure) -> String 
         (DnsPurpose::Ping(_), _) => {
             format!("ping: {name}: Temporary failure in name resolution\r\n")
         }
+        (DnsPurpose::Fetch, _) => format!("curl: (6) Could not resolve host: {name}\r\n"),
     }
 }
 
@@ -1495,5 +1533,6 @@ const HELP: &str = "Commands:\r\n\
   ping [-c N] ADDR|NAME           send echo requests, 4 by default\r\n\
   dhclient                        ask a DHCP server for an address\r\n\
   nslookup NAME                   ask the DNS server for the address of a name\r\n\
+  curl URL                        fetch a web page, such as http://example.org/\r\n\
   hostname                        show the host name\r\n\
   clear                           clear the screen\r\n";
