@@ -291,6 +291,10 @@ export class Workspace {
   /** The engine changed a device's address, for example from `ip addr add`. */
   private async pullConfig(device: number) {
     const snapshot = await sim.refresh(device);
+    const current = this.lab.device(device);
+    if (!current) return;
+    // Each command that changes something is one step for Undo. Nothing is recorded when the
+    // engine only reports what the lab already holds, which is the case while DHCP binds.
     if (snapshot?.kind === 'router') {
       // A command typed at the router's prompt: the lab follows, so Save, Share and the Config tab agree.
       const settings: RouterSettings = {
@@ -298,26 +302,26 @@ export class Workspace {
         routes: snapshot.static_routes.map((r) => ({ network: r.network, mask: r.mask, nextHop: r.next_hop })),
         rip: { enabled: snapshot.rip.enabled, networks: [...snapshot.rip.networks] },
       };
+      if (JSON.stringify(settings) === JSON.stringify(current.router) && current.name === snapshot.name) return;
+      this.lab.checkpoint();
       this.lab.setRouter(device, settings);
-      if (this.lab.device(device)?.name !== snapshot.name) this.lab.rename(device, snapshot.name);
-      this.lab.unsaved = true;
+      if (current.name !== snapshot.name) this.lab.rename(device, snapshot.name);
       return;
     }
     if (snapshot?.kind === 'switch') {
       // A command typed at the switch's prompt: the lab follows, so Save and Share agree.
       const shutdown = snapshot.ports.filter((p) => !p.admin_up).map((p) => p.port);
-      const current = this.lab.device(device);
-      const changed = current?.name !== snapshot.name || JSON.stringify(current?.switch?.shutdown ?? []) !== JSON.stringify(shutdown);
-      if (!changed) return;
+      if (current.name === snapshot.name && JSON.stringify(current.switch?.shutdown ?? []) === JSON.stringify(shutdown)) return;
+      this.lab.checkpoint();
       this.lab.setSwitch(device, { shutdown });
-      if (current && current.name !== snapshot.name) this.lab.rename(device, snapshot.name);
-      this.lab.unsaved = true;
+      if (current.name !== snapshot.name) this.lab.rename(device, snapshot.name);
       return;
     }
     if (snapshot?.kind !== 'pc') return;
-    const before = JSON.stringify(this.lab.device(device)?.config);
-    this.lab.setConfig(device, settingsFromEngine(this.lab.device(device)?.config, snapshot.config));
-    if (JSON.stringify(this.lab.device(device)?.config) !== before) this.lab.unsaved = true;
+    const next = settingsFromEngine(current.config, snapshot.config);
+    if (JSON.stringify(next) === JSON.stringify(current.config)) return;
+    this.lab.checkpoint();
+    this.lab.setConfig(device, next);
   }
 
   // Cables
