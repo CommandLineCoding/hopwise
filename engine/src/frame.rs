@@ -53,7 +53,34 @@ pub enum IpBody {
     Icmp(Icmp),
     /// RIP rides in UDP, from and to port 520.
     Rip(Rip),
+    /// DHCP rides in UDP between ports 68 (client) and 67 (server).
+    Dhcp(Dhcp),
 }
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum DhcpKind {
+    Discover,
+    Offer,
+    Request,
+    Ack,
+}
+
+/// A DHCP message with the fields this simulator uses.
+#[derive(Clone, Debug)]
+pub struct Dhcp {
+    pub kind: DhcpKind,
+    pub xid: u32,
+    pub client: Mac,
+    /// The address on offer or acknowledged. Empty in a discover.
+    pub your_ip: Option<Ipv4Addr>,
+    pub server: Option<Ipv4Addr>,
+    pub mask: Option<Ipv4Addr>,
+    pub gateway: Option<Ipv4Addr>,
+    pub dns: Option<Ipv4Addr>,
+}
+
+pub const DHCP_SERVER_PORT: u16 = 67;
+pub const DHCP_CLIENT_PORT: u16 = 68;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum RipCommand {
@@ -113,6 +140,17 @@ pub enum Unreachable {
     Host,
 }
 
+impl DhcpKind {
+    pub fn label(self) -> &'static str {
+        match self {
+            DhcpKind::Discover => "1 (discover)",
+            DhcpKind::Offer => "2 (offer)",
+            DhcpKind::Request => "3 (request)",
+            DhcpKind::Ack => "5 (acknowledgement)",
+        }
+    }
+}
+
 impl Icmp {
     /// The echo that an error message is about, as (identifier, sequence).
     pub fn about(&self) -> Option<(u16, u16)> {
@@ -133,6 +171,7 @@ pub enum Proto {
     Arp,
     Icmp,
     Udp,
+    Dhcp,
 }
 
 /// The headers of a frame as fields of text, for the layer view and for captures.
@@ -144,6 +183,19 @@ pub struct FrameInfo {
     pub icmp: Option<IcmpInfo>,
     pub udp: Option<UdpInfo>,
     pub rip: Option<RipInfo>,
+    pub dhcp: Option<DhcpInfo>,
+}
+
+#[derive(Clone, Debug, Serialize)]
+pub struct DhcpInfo {
+    pub message: String,
+    pub transaction: String,
+    pub client: String,
+    pub your_ip: String,
+    pub server: String,
+    pub mask: String,
+    pub gateway: String,
+    pub dns: String,
 }
 
 #[derive(Clone, Debug, Serialize)]
@@ -216,6 +268,7 @@ impl Frame {
             icmp: None,
             udp: None,
             rip: None,
+            dhcp: None,
         };
         match &self.payload {
             Payload::Arp(a) => {
@@ -236,7 +289,7 @@ impl Frame {
                     ttl: p.ttl,
                     protocol: match p.body {
                         IpBody::Icmp(_) => "1 (ICMP)".to_string(),
-                        IpBody::Rip(_) => "17 (UDP)".to_string(),
+                        IpBody::Rip(_) | IpBody::Dhcp(_) => "17 (UDP)".to_string(),
                     },
                     src: p.src.to_string(),
                     dst: p.dst.to_string(),
@@ -263,6 +316,30 @@ impl Frame {
                                     metric: e.metric,
                                 })
                                 .collect(),
+                        });
+                        return info;
+                    }
+                    IpBody::Dhcp(d) => {
+                        let (src_port, dst_port) = match d.kind {
+                            DhcpKind::Discover | DhcpKind::Request => {
+                                (DHCP_CLIENT_PORT, DHCP_SERVER_PORT)
+                            }
+                            DhcpKind::Offer | DhcpKind::Ack => (DHCP_SERVER_PORT, DHCP_CLIENT_PORT),
+                        };
+                        info.udp = Some(UdpInfo { src_port, dst_port });
+                        let text = |v: Option<Ipv4Addr>| {
+                            v.map(|a| a.to_string())
+                                .unwrap_or_else(|| "none".to_string())
+                        };
+                        info.dhcp = Some(DhcpInfo {
+                            message: d.kind.label().to_string(),
+                            transaction: format!("0x{:08x}", d.xid),
+                            client: d.client.cisco(),
+                            your_ip: text(d.your_ip),
+                            server: text(d.server),
+                            mask: text(d.mask),
+                            gateway: text(d.gateway),
+                            dns: text(d.dns),
                         });
                         return info;
                     }
@@ -317,6 +394,10 @@ impl Frame {
                 body: IpBody::Rip(_),
                 ..
             }) => Proto::Udp,
+            Payload::Ipv4(Ipv4Packet {
+                body: IpBody::Dhcp(_),
+                ..
+            }) => Proto::Dhcp,
             Payload::Ipv4(_) => Proto::Icmp,
         }
     }
@@ -334,6 +415,23 @@ impl Frame {
                     RipCommand::Response => {
                         format!("RIP response with {} routes", rip.entries.len())
                     }
+                },
+                IpBody::Dhcp(ref d) => match d.kind {
+                    DhcpKind::Discover => "DHCP discover: is there a server?".to_string(),
+                    DhcpKind::Offer => format!(
+                        "DHCP offer of {} from {}",
+                        d.your_ip.map(|a| a.to_string()).unwrap_or_default(),
+                        p.src
+                    ),
+                    DhcpKind::Request => format!(
+                        "DHCP request for {}",
+                        d.your_ip.map(|a| a.to_string()).unwrap_or_default()
+                    ),
+                    DhcpKind::Ack => format!(
+                        "DHCP acknowledgement of {} from {}",
+                        d.your_ip.map(|a| a.to_string()).unwrap_or_default(),
+                        p.src
+                    ),
                 },
                 IpBody::Icmp(Icmp::EchoRequest { .. }) => format!("Echo request to {}", p.dst),
                 IpBody::Icmp(Icmp::EchoReply { .. }) => format!("Echo reply from {}", p.src),

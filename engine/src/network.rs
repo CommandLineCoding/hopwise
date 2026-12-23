@@ -139,6 +139,18 @@ pub struct ConfigView {
     pub gateway: String,
     pub dns: String,
     pub mac: String,
+    /// True when the address comes from a DHCP server.
+    pub dhcp: bool,
+    /// `idle`, `waiting`, `bound` or `failed`.
+    pub dhcp_state: &'static str,
+}
+
+#[derive(Serialize)]
+pub struct ServicesView {
+    pub dhcp_enabled: bool,
+    pub dhcp_first: String,
+    pub dhcp_size: u16,
+    pub leases: Vec<crate::services::LeaseRow>,
 }
 
 #[derive(Serialize)]
@@ -148,6 +160,7 @@ pub enum Snapshot {
         name: String,
         link_up: bool,
         config: ConfigView,
+        services: ServicesView,
         arp: Vec<ArpRow>,
         routes: Vec<RouteRow>,
         traffic: Vec<TrafficRow>,
@@ -906,15 +919,52 @@ impl Network {
 
     // Settings and tables
 
-    pub fn set_pc_config(&mut self, id: DeviceId, cfg: crate::pc::IpConfig) -> Result<(), String> {
-        match self.devices.get_mut(&id) {
-            Some(Device::Pc(pc)) => {
-                pc.set_config(cfg);
-                Ok(())
-            }
-            Some(_) => Err("this device has no address settings".to_string()),
-            None => Err(format!("no device {id}")),
+    pub fn set_pc_config(
+        &mut self,
+        id: DeviceId,
+        cfg: crate::pc::IpConfig,
+        dhcp: bool,
+    ) -> Result<(), String> {
+        match self.devices.get(&id) {
+            Some(Device::Pc(_)) => {}
+            Some(_) => return Err("this device has no address settings".to_string()),
+            None => return Err(format!("no device {id}")),
         }
+        self.run(id, |d, ctx| {
+            if let Device::Pc(pc) = d {
+                pc.set_addressing(ctx, cfg, dhcp);
+            }
+        })
+        .map(|_| ())
+    }
+
+    /// Sets what a server hands out. DHCP can only be on when the pool fits the server's network.
+    pub fn set_services(
+        &mut self,
+        id: DeviceId,
+        dhcp_enabled: bool,
+        first: Option<std::net::Ipv4Addr>,
+        size: u16,
+    ) -> Result<(), String> {
+        let Some(Device::Pc(pc)) = self.devices.get_mut(&id) else {
+            return Err("only a server has services".to_string());
+        };
+        if pc.kind() != Kind::Server {
+            return Err("only a server has services".to_string());
+        }
+        if dhcp_enabled {
+            let first = first.ok_or("Enter the first address of the pool")?;
+            let cfg = pc.config();
+            crate::services::DhcpService::check(first, size, cfg.ip.zip(cfg.mask))?;
+        }
+        let dhcp = &mut pc.services.dhcp;
+        if dhcp.first != first || dhcp.size != size {
+            dhcp.clear_leases();
+        }
+        dhcp.enabled = dhcp_enabled;
+        dhcp.first = first;
+        dhcp.size = size;
+        Ok(())
     }
 
     pub fn clear_arp(&mut self, id: DeviceId) -> Result<(), String> {
@@ -1065,6 +1115,14 @@ impl Network {
                         gateway: text(cfg.gateway),
                         dns: text(cfg.dns),
                         mac: pc.mac().cisco(),
+                        dhcp: pc.dhcp_mode(),
+                        dhcp_state: pc.dhcp_state().label(),
+                    },
+                    services: ServicesView {
+                        dhcp_enabled: pc.services.dhcp.enabled,
+                        dhcp_first: text(pc.services.dhcp.first),
+                        dhcp_size: pc.services.dhcp.size,
+                        leases: pc.leases(),
                     },
                     arp: pc.arp_rows(self.now),
                     routes: pc.route_rows(),

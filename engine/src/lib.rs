@@ -13,6 +13,7 @@ pub mod hub;
 pub mod network;
 pub mod pc;
 pub mod router;
+pub mod services;
 pub mod switch;
 
 pub use api::Command;
