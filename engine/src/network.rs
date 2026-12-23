@@ -4,7 +4,7 @@ use serde::Serialize;
 use std::cmp::Ordering;
 use std::collections::{BTreeMap, BinaryHeap, HashMap};
 
-use crate::device::{Action, Cable, Ctx, Device, Kind, Timer, right_cable};
+use crate::device::{Action, Cable, Ctx, Device, Kind, Timer, Wifi, right_cable};
 use crate::event::{
     DeviceId, EventRow, FrameEvent, LinkId, OutFrame, PduStatus, PduView, SimEvent, TerminalOut,
     Time, TrafficRow, Update,
@@ -65,12 +65,16 @@ impl Ord for Entry {
     }
 }
 
+mod wifi;
+
 #[derive(Clone)]
 struct Link {
     a: (DeviceId, usize),
     b: (DeviceId, usize),
     cable: Cable,
     up: bool,
+    /// A Wi-Fi association. It has no cable, so the cable checks leave it alone.
+    wireless: bool,
 }
 
 #[derive(Clone)]
@@ -105,6 +109,11 @@ pub struct Network {
     devices: BTreeMap<DeviceId, Device>,
     links: BTreeMap<LinkId, Link>,
     ports: HashMap<(DeviceId, usize), LinkId>,
+    /// Where each device is on the canvas, in canvas units. Wi-Fi range depends on it.
+    positions: BTreeMap<DeviceId, (f64, f64)>,
+    /// Laptops that are joined to an access point. Rebuilt from settings and positions.
+    wifi_links: BTreeMap<DeviceId, wifi::Joined>,
+    next_wifi_link: LinkId,
     events: Vec<SimEvent>,
     terminal: Vec<TerminalOut>,
     pdus: Vec<Pdu>,
@@ -172,16 +181,28 @@ pub struct ServicesView {
     pub dns_records: Vec<DnsRecordRow>,
 }
 
+/// A snapshot is built, serialised and dropped at once, so the size of the largest variant does not matter.
 #[derive(Serialize)]
 #[serde(tag = "kind", rename_all = "snake_case")]
+#[allow(clippy::large_enum_variant)]
 pub enum Snapshot {
     Pc {
         name: String,
         link_up: bool,
         config: ConfigView,
+        wifi: Option<wifi::WifiView>,
         services: ServicesView,
         arp: Vec<ArpRow>,
         routes: Vec<RouteRow>,
+        traffic: Vec<TrafficRow>,
+    },
+    AccessPoint {
+        name: String,
+        ssid: String,
+        channel: u8,
+        security: &'static str,
+        clients: Vec<wifi::ClientRow>,
+        mac_table: Vec<MacRow>,
         traffic: Vec<TrafficRow>,
     },
     Switch {
@@ -239,19 +260,36 @@ impl Network {
         name: String,
         ports: Option<usize>,
     ) -> Result<(), String> {
+        self.add_device_with(id, kind, name, ports, Wifi::None)
+    }
+
+    /// Like `add_device_sized`, with the Wi-Fi radio a laptop has.
+    pub fn add_device_with(
+        &mut self,
+        id: DeviceId,
+        kind: Kind,
+        name: String,
+        ports: Option<usize>,
+        radio: Wifi,
+    ) -> Result<(), String> {
+        if radio != Wifi::None && kind != Kind::Laptop {
+            return Err("only a laptop has a Wi-Fi radio".to_string());
+        }
         if self.devices.contains_key(&id) {
             return Err(format!("device {id} already exists"));
         }
         let device = match kind {
             Kind::Pc | Kind::Laptop | Kind::Server => {
-                Device::Pc(Box::new(Pc::new(id, name).with_kind(kind)))
+                Device::Pc(Box::new(Pc::new(id, name).with_kind(kind).with_wifi(radio)))
             }
+            Kind::AccessPoint => Device::Switch(Switch::access_point(name)),
             Kind::Switch => Device::Switch(Switch::new(name)),
             Kind::Bridge => Device::Switch(Switch::bridge(name)),
             Kind::Hub => Device::Hub(Hub::new(name, ports.unwrap_or(6))),
             Kind::Router => Device::Router(Box::new(Router::new(id, name, ports.unwrap_or(2)))),
         };
         self.devices.insert(id, device);
+        self.wifi_update();
         Ok(())
     }
 
@@ -269,8 +307,11 @@ impl Network {
             self.disconnect(link)?;
         }
         self.devices.remove(&id);
+        self.positions.remove(&id);
+        self.wifi_links.remove(&id);
         self.pdus.retain(|p| p.source != id);
         self.pdus_changed = true;
+        self.wifi_update();
         Ok(())
     }
 
@@ -298,6 +339,9 @@ impl Network {
         }
         let (kind_a, port_a) = self.resolve_port(a.0, a.1)?;
         let (kind_b, port_b) = self.resolve_port(b.0, b.1)?;
+        if a.1.starts_with("wlan") || b.1.starts_with("wlan") {
+            return Err("A Wi-Fi port is joined by radio, not by a cable".to_string());
+        }
         for (dev, port, name) in [(a.0, port_a, a.1), (b.0, port_b, b.1)] {
             if self.ports.contains_key(&(dev, port)) {
                 let owner = self.devices[&dev].name().to_string();
@@ -319,6 +363,7 @@ impl Network {
                 b: (b.0, port_b),
                 cable,
                 up,
+                wireless: false,
             },
         );
         self.ports.insert((a.0, port_a), link);
@@ -347,7 +392,7 @@ impl Network {
         let touching: Vec<LinkId> = self
             .links
             .iter()
-            .filter(|(_, l)| l.a.0 == device || l.b.0 == device)
+            .filter(|(_, l)| !l.wireless && (l.a.0 == device || l.b.0 == device))
             .map(|(k, _)| *k)
             .collect();
         for id in touching {
@@ -1141,6 +1186,7 @@ impl Network {
                 Snapshot::Pc {
                     name: pc.name.clone(),
                     link_up: pc.link_up(),
+                    wifi: self.wifi_view(id),
                     config: ConfigView {
                         ip: text(cfg.ip),
                         mask: text(cfg.mask),
@@ -1173,6 +1219,15 @@ impl Network {
                     traffic: pc.traffic(),
                 }
             }
+            Device::Switch(s) if s.kind() == Kind::AccessPoint => Snapshot::AccessPoint {
+                name: s.name.clone(),
+                ssid: s.ap.ssid.clone(),
+                channel: s.ap.channel,
+                security: s.ap.security.label(),
+                clients: self.wifi_clients(id),
+                mac_table: s.mac_rows(self.now),
+                traffic: s.traffic(),
+            },
             Device::Switch(s) => {
                 let ports = s
                     .port_names()

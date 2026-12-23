@@ -39,6 +39,8 @@ pub struct Switch {
     /// False for a port that was shut down from the command line.
     admin_up: Vec<bool>,
     cli: cli::Cli,
+    /// The network this access point offers. Only an access point uses it.
+    pub ap: crate::wifi::ApSettings,
     traffic: TrafficLog,
 }
 
@@ -59,6 +61,15 @@ impl Switch {
         Self::with_ports(name, Kind::Switch, ports)
     }
 
+    /// An access point has an Ethernet port and radio slots. It learns and forwards like a switch.
+    pub fn access_point(name: String) -> Self {
+        let mut ports = vec!["eth0".to_string()];
+        ports.extend((1..=crate::wifi::SLOTS).map(|i| format!("wlan{i}")));
+        let mut ap = Self::with_ports(name.clone(), Kind::AccessPoint, ports);
+        ap.ap = crate::wifi::ApSettings::new(&name);
+        ap
+    }
+
     /// A bridge joins two LAN segments. It learns and forwards like a switch, with two ports.
     pub fn bridge(name: String) -> Self {
         Self::with_ports(
@@ -75,6 +86,7 @@ impl Switch {
             up: vec![false; ports.len()],
             admin_up: vec![true; ports.len()],
             cli: cli::Cli::new(),
+            ap: crate::wifi::ApSettings::new(""),
             ports,
             table: HashMap::new(),
             traffic: TrafficLog::default(),

@@ -22,6 +22,20 @@ pub enum Kind {
     Bridge,
     Hub,
     Router,
+    AccessPoint,
+}
+
+/// The Wi-Fi radio of a laptop.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Wifi {
+    /// Ethernet only.
+    #[default]
+    None,
+    /// An Ethernet port and a radio.
+    Also,
+    /// A radio and nothing else.
+    Only,
 }
 
 /// Cable types. `Auto` is resolved when the link is made.
@@ -44,7 +58,9 @@ enum Wiring {
 impl Kind {
     fn wiring(self) -> Wiring {
         match self {
-            Kind::Pc | Kind::Laptop | Kind::Server | Kind::Router => Wiring::Host,
+            Kind::Pc | Kind::Laptop | Kind::Server | Kind::Router | Kind::AccessPoint => {
+                Wiring::Host
+            }
             Kind::Switch | Kind::Bridge | Kind::Hub => Wiring::Network,
         }
     }
@@ -202,7 +218,7 @@ impl Device {
 
     pub fn port_names(&self) -> Vec<String> {
         match self {
-            Device::Pc(_) => vec!["eth0".to_string()],
+            Device::Pc(d) => d.port_names(),
             Device::Switch(d) => d.port_names(),
             Device::Hub(d) => d.port_names(),
             Device::Router(d) => d.port_names(),
@@ -236,7 +252,7 @@ impl Device {
 
     pub fn link_changed(&mut self, ctx: &mut Ctx, port: usize, up: bool) {
         match self {
-            Device::Pc(d) => d.link_changed(ctx, up),
+            Device::Pc(d) => d.link_changed(ctx, port, up),
             Device::Switch(d) => d.link_changed(ctx, port, up),
             Device::Hub(d) => d.link_changed(port, up),
             Device::Router(d) => d.link_changed(ctx, port, up),

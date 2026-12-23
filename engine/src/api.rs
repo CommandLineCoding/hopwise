@@ -6,11 +6,12 @@ use serde_json::{Value, json};
 use std::net::Ipv4Addr;
 
 use crate::addr::prefix_len;
-use crate::device::{Cable, Kind};
+use crate::device::{Cable, Kind, Wifi};
 use crate::event::{DeviceId, LinkId};
 use crate::network::{Network, ServiceSettings};
 use crate::pc::{IpConfig, default_mask};
 use crate::services::clean_name;
+use crate::wifi::Security;
 
 #[derive(Deserialize)]
 pub struct DnsRecordIn {
@@ -35,6 +36,29 @@ pub enum Command {
         /// Port count, for devices that come in more than one size, such as hubs.
         #[serde(default)]
         ports: Option<usize>,
+        /// The radio of a laptop.
+        #[serde(default)]
+        wifi: Wifi,
+    },
+    /// Where a device is on the canvas. Wi-Fi range depends on it.
+    SetPosition {
+        device: DeviceId,
+        x: f64,
+        y: f64,
+    },
+    /// The network a laptop tries to join. An empty name joins nothing.
+    SetWifi {
+        device: DeviceId,
+        ssid: String,
+        passphrase: String,
+    },
+    /// The network an access point offers.
+    SetAccessPoint {
+        device: DeviceId,
+        ssid: String,
+        channel: u8,
+        security: Security,
+        passphrase: String,
     },
     RemoveDevice {
         id: DeviceId,
@@ -208,9 +232,32 @@ impl Network {
                 kind,
                 name,
                 ports,
+                wifi,
             } => {
-                self.add_device_sized(id, kind, name, ports)?;
+                self.add_device_with(id, kind, name, ports, wifi)?;
                 Ok(json!({}))
+            }
+            Command::SetPosition { device, x, y } => {
+                self.set_position(device, x, y)?;
+                Ok(json!({}))
+            }
+            Command::SetWifi {
+                device,
+                ssid,
+                passphrase,
+            } => {
+                self.set_station(device, ssid, passphrase)?;
+                self.apply(Command::Snapshot { device })
+            }
+            Command::SetAccessPoint {
+                device,
+                ssid,
+                channel,
+                security,
+                passphrase,
+            } => {
+                self.set_access_point(device, ssid, channel, security, passphrase)?;
+                self.apply(Command::Snapshot { device })
             }
             Command::RemoveDevice { id } => {
                 self.remove_device(id)?;
