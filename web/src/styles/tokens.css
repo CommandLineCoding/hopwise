@@ -6,6 +6,8 @@
   --surface-2: #f5f5f2;
   --surface-3: #e3f2ec;
   --border: #e2e1dc;
+  /* The dots or lines of the canvas grid. */
+  --grid: #d3d2cc;
   --text: #1e1e1e;
   --text-2: #5e5e5a;
   --accent: #087f5b;
@@ -57,6 +59,7 @@
     --surface-2: #242424;
     --surface-3: #24302a;
     --border: #333333;
+    --grid: #565656;
     --text: #e6e6e6;
     --text-2: #a3a3a3;
     --accent: #4da57f;
@@ -91,6 +94,7 @@
   --surface-2: #242424;
   --surface-3: #24302a;
   --border: #333333;
+  --grid: #565656;
   --text: #e6e6e6;
   --text-2: #a3a3a3;
   --accent: #4da57f;

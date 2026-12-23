@@ -41,7 +41,7 @@
               <button aria-pressed={settings.theme === value} onclick={() => { settings.theme = value; changed(); }}>{label}</button>
             {/each}
           </div>
-          <p class="explain">System follows the setting of your device.</p>
+          <p class="explain">{settings.theme === 'system' ? 'The theme follows the setting of your device.' : settings.theme === 'dark' ? 'The dark theme is always on.' : 'The light theme is always on.'}</p>
         </div>
       {:else if page === 'canvas'}
         <div class="item">

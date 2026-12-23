@@ -71,6 +71,7 @@ interface Colors {
   canvas: string;
   surface: string;
   border: string;
+  grid: string;
   text: string;
   text2: string;
   accent: string;
@@ -96,6 +97,7 @@ function readColors(): Colors {
     canvas: get('--canvas'),
     surface: get('--surface'),
     border: get('--border'),
+    grid: get('--grid'),
     text: get('--text'),
     text2: get('--text-2'),
     accent: get('--accent'),
@@ -273,15 +275,15 @@ export class Scene {
     canvas.height = size * 2;
     const ctx = canvas.getContext('2d');
     if (!ctx) return;
-    ctx.fillStyle = this.colors.border;
+    ctx.fillStyle = this.colors.grid;
     ctx.fillRect(0, 0, 4, 4);
     const linesCanvas = document.createElement('canvas');
     linesCanvas.width = size * 2;
     linesCanvas.height = size * 2;
     const lctx = linesCanvas.getContext('2d');
     if (lctx) {
-      lctx.fillStyle = this.colors.border;
-      lctx.globalAlpha = 0.6;
+      lctx.fillStyle = this.colors.grid;
+      lctx.globalAlpha = 0.7;
       lctx.fillRect(0, 0, 2, size * 2);
       lctx.fillRect(0, 0, size * 2, 2);
     }
