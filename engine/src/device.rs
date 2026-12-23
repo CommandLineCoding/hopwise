@@ -68,6 +68,8 @@ pub enum Timer {
     PduTimeout(u32),
     /// A DHCP client waits for an answer with this transaction number.
     DhcpRetry(u32),
+    /// A DNS client waits for an answer to the query with this identifier.
+    DnsTimeout(u16),
     /// A router that runs RIP wakes once a second to age routes and send updates.
     /// It is a background timer: the clock does not skip ahead to it.
     RipTick,

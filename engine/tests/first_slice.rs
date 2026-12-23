@@ -427,8 +427,13 @@ fn unknown_commands_and_help() {
         lab.run_line(1, "ping -c 0 1.1.1.1")
             .contains("bad number of packets")
     );
+    // No DNS server is set on this PC, so a name cannot be looked up.
     assert!(
         lab.run_line(1, "ping example.com")
+            .contains("Temporary failure in name resolution")
+    );
+    assert!(
+        lab.run_line(1, "ping not_a_name!")
             .contains("Name or service not known")
     );
 }

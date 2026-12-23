@@ -145,12 +145,29 @@ pub struct ConfigView {
     pub dhcp_state: &'static str,
 }
 
+/// What the Services tab of a server holds.
+pub struct ServiceSettings {
+    pub dhcp_enabled: bool,
+    pub dhcp_first: Option<std::net::Ipv4Addr>,
+    pub dhcp_size: u16,
+    pub dns_enabled: bool,
+    pub dns_records: Vec<(String, std::net::Ipv4Addr)>,
+}
+
+#[derive(Serialize)]
+pub struct DnsRecordRow {
+    pub name: String,
+    pub ip: String,
+}
+
 #[derive(Serialize)]
 pub struct ServicesView {
     pub dhcp_enabled: bool,
     pub dhcp_first: String,
     pub dhcp_size: u16,
     pub leases: Vec<crate::services::LeaseRow>,
+    pub dns_enabled: bool,
+    pub dns_records: Vec<DnsRecordRow>,
 }
 
 #[derive(Serialize)]
@@ -938,30 +955,26 @@ impl Network {
         .map(|_| ())
     }
 
-    /// Sets what a server hands out. DHCP can only be on when the pool fits the server's network.
-    pub fn set_services(
-        &mut self,
-        id: DeviceId,
-        dhcp_enabled: bool,
-        first: Option<std::net::Ipv4Addr>,
-        size: u16,
-    ) -> Result<(), String> {
+    /// Sets what a server hands out and answers. DHCP can only be on when the pool fits the server's network.
+    pub fn set_services(&mut self, id: DeviceId, s: ServiceSettings) -> Result<(), String> {
         let Some(Device::Pc(pc)) = self.devices.get_mut(&id) else {
             return Err("only a server has services".to_string());
         };
         if pc.kind() != Kind::Server {
             return Err("only a server has services".to_string());
         }
-        if dhcp_enabled {
-            let first = first.ok_or("Enter the first address of the pool")?;
+        if s.dhcp_enabled {
+            let first = s.dhcp_first.ok_or("Enter the first address of the pool")?;
             let cfg = pc.config();
-            crate::services::DhcpService::check(first, size, cfg.ip.zip(cfg.mask))?;
+            crate::services::DhcpService::check(first, s.dhcp_size, cfg.ip.zip(cfg.mask))?;
         }
         let dhcp = &mut pc.services.dhcp;
-        dhcp.enabled = dhcp_enabled;
-        dhcp.first = first;
-        dhcp.size = size;
+        dhcp.enabled = s.dhcp_enabled;
+        dhcp.first = s.dhcp_first;
+        dhcp.size = s.dhcp_size;
         dhcp.trim_leases();
+        pc.services.dns.enabled = s.dns_enabled;
+        pc.services.dns.records = s.dns_records;
         Ok(())
     }
 
@@ -1121,6 +1134,17 @@ impl Network {
                         dhcp_first: text(pc.services.dhcp.first),
                         dhcp_size: pc.services.dhcp.size,
                         leases: pc.leases(),
+                        dns_enabled: pc.services.dns.enabled,
+                        dns_records: pc
+                            .services
+                            .dns
+                            .records
+                            .iter()
+                            .map(|(name, ip)| DnsRecordRow {
+                                name: name.clone(),
+                                ip: ip.to_string(),
+                            })
+                            .collect(),
                     },
                     arp: pc.arp_rows(self.now),
                     routes: pc.route_rows(),

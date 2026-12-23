@@ -8,8 +8,15 @@ use std::net::Ipv4Addr;
 use crate::addr::prefix_len;
 use crate::device::{Cable, Kind};
 use crate::event::{DeviceId, LinkId};
-use crate::network::Network;
+use crate::network::{Network, ServiceSettings};
 use crate::pc::{IpConfig, default_mask};
+use crate::services::clean_name;
+
+#[derive(Deserialize)]
+pub struct DnsRecordIn {
+    pub name: String,
+    pub ip: String,
+}
 
 #[derive(Deserialize)]
 pub struct Endpoint {
@@ -62,6 +69,11 @@ pub enum Command {
         dhcp_enabled: bool,
         dhcp_first: String,
         dhcp_size: u16,
+        #[serde(default)]
+        dns_enabled: bool,
+        /// Each record is a name and an address.
+        #[serde(default)]
+        dns_records: Vec<DnsRecordIn>,
     },
     /// Sets the address of one router interface. An empty address clears it.
     SetInterface {
@@ -244,9 +256,30 @@ impl Network {
                 dhcp_enabled,
                 dhcp_first,
                 dhcp_size,
+                dns_enabled,
+                dns_records,
             } => {
                 let first = parse_optional("The first address", &dhcp_first)?;
-                self.set_services(device, dhcp_enabled, first, dhcp_size)?;
+                let mut records = Vec::new();
+                for r in &dns_records {
+                    let name = clean_name(&r.name)?;
+                    let ip = parse_optional("The address of a record", &r.ip)?
+                        .ok_or(format!("The record for {name} has no address"))?;
+                    if records.iter().any(|(n, _): &(String, Ipv4Addr)| *n == name) {
+                        return Err(format!("There are two records for {name}"));
+                    }
+                    records.push((name, ip));
+                }
+                self.set_services(
+                    device,
+                    ServiceSettings {
+                        dhcp_enabled,
+                        dhcp_first: first,
+                        dhcp_size,
+                        dns_enabled,
+                        dns_records: records,
+                    },
+                )?;
                 self.apply(Command::Snapshot { device })
             }
             Command::SetInterface {

@@ -55,7 +55,30 @@ pub enum IpBody {
     Rip(Rip),
     /// DHCP rides in UDP between ports 68 (client) and 67 (server).
     Dhcp(Dhcp),
+    /// DNS rides in UDP to port 53 and back to the port the client used.
+    Dns(Dns),
 }
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum DnsKind {
+    Query,
+    Answer,
+    /// The name is not in the server's records (response code 3).
+    NotFound,
+}
+
+/// A DNS message about one name. Only A records exist in this simulator.
+#[derive(Clone, Debug)]
+pub struct Dns {
+    pub kind: DnsKind,
+    pub id: u16,
+    pub name: String,
+    pub address: Option<Ipv4Addr>,
+    /// The UDP port the client asked from.
+    pub client_port: u16,
+}
+
+pub const DNS_PORT: u16 = 53;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum DhcpKind {
@@ -172,6 +195,7 @@ pub enum Proto {
     Icmp,
     Udp,
     Dhcp,
+    Dns,
 }
 
 /// The headers of a frame as fields of text, for the layer view and for captures.
@@ -184,6 +208,17 @@ pub struct FrameInfo {
     pub udp: Option<UdpInfo>,
     pub rip: Option<RipInfo>,
     pub dhcp: Option<DhcpInfo>,
+    pub dns: Option<DnsInfo>,
+}
+
+#[derive(Clone, Debug, Serialize)]
+pub struct DnsInfo {
+    pub message: String,
+    pub id: String,
+    pub name: String,
+    pub record_type: String,
+    pub response_code: String,
+    pub address: String,
 }
 
 #[derive(Clone, Debug, Serialize)]
@@ -269,6 +304,7 @@ impl Frame {
             udp: None,
             rip: None,
             dhcp: None,
+            dns: None,
         };
         match &self.payload {
             Payload::Arp(a) => {
@@ -289,7 +325,7 @@ impl Frame {
                     ttl: p.ttl,
                     protocol: match p.body {
                         IpBody::Icmp(_) => "1 (ICMP)".to_string(),
-                        IpBody::Rip(_) | IpBody::Dhcp(_) => "17 (UDP)".to_string(),
+                        IpBody::Rip(_) | IpBody::Dhcp(_) | IpBody::Dns(_) => "17 (UDP)".to_string(),
                     },
                     src: p.src.to_string(),
                     dst: p.dst.to_string(),
@@ -340,6 +376,31 @@ impl Frame {
                             mask: text(d.mask),
                             gateway: text(d.gateway),
                             dns: text(d.dns),
+                        });
+                        return info;
+                    }
+                    IpBody::Dns(d) => {
+                        let (src_port, dst_port) = match d.kind {
+                            DnsKind::Query => (d.client_port, DNS_PORT),
+                            DnsKind::Answer | DnsKind::NotFound => (DNS_PORT, d.client_port),
+                        };
+                        info.udp = Some(UdpInfo { src_port, dst_port });
+                        info.dns = Some(DnsInfo {
+                            message: match d.kind {
+                                DnsKind::Query => "query".to_string(),
+                                _ => "response".to_string(),
+                            },
+                            id: format!("0x{:04x}", d.id),
+                            name: d.name.clone(),
+                            record_type: "A".to_string(),
+                            response_code: match d.kind {
+                                DnsKind::NotFound => "3 (name does not exist)".to_string(),
+                                _ => "0 (no error)".to_string(),
+                            },
+                            address: d
+                                .address
+                                .map(|a| a.to_string())
+                                .unwrap_or_else(|| "none".to_string()),
                         });
                         return info;
                     }
@@ -398,6 +459,10 @@ impl Frame {
                 body: IpBody::Dhcp(_),
                 ..
             }) => Proto::Dhcp,
+            Payload::Ipv4(Ipv4Packet {
+                body: IpBody::Dns(_),
+                ..
+            }) => Proto::Dns,
             Payload::Ipv4(_) => Proto::Icmp,
         }
     }
@@ -432,6 +497,15 @@ impl Frame {
                         d.your_ip.map(|a| a.to_string()).unwrap_or_default(),
                         p.src
                     ),
+                },
+                IpBody::Dns(ref d) => match d.kind {
+                    DnsKind::Query => format!("DNS query for {}", d.name),
+                    DnsKind::Answer => format!(
+                        "DNS answer: {} is {}",
+                        d.name,
+                        d.address.map(|a| a.to_string()).unwrap_or_default()
+                    ),
+                    DnsKind::NotFound => format!("DNS answer: {} does not exist", d.name),
                 },
                 IpBody::Icmp(Icmp::EchoRequest { .. }) => format!("Echo request to {}", p.dst),
                 IpBody::Icmp(Icmp::EchoReply { .. }) => format!("Echo reply from {}", p.src),
