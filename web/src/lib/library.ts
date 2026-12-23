@@ -213,6 +213,25 @@ export const prebuilt: LibraryLab[] = [
     source: 'prebuilt',
   },
   {
+    id: 'addresses-from-dhcp',
+    title: 'Addresses from DHCP',
+    unit: 5,
+    file: 'addresses-from-dhcp.clc',
+    devices: 5,
+    preview: ['pc', 'switch', 'server'],
+    covers:
+      'A server hands out addresses from a pool of ten, starting at 192.168.1.100. PC0 and PC1 are set to DHCP and ask for an address when the lab opens. PC2 is not addressed yet.',
+    tasks: [
+      'Open PC0 and read its Config tab. The address, mask and gateway came from the server, and they cannot be typed over.',
+      'Open Server0 and its Services tab. The lease table lists each client MAC with the address it was given.',
+      'Switch to Simulation mode and press Reset. Step through the four messages PC0 sends and receives: discover, offer, request and acknowledgement. Open each one and read the DHCP header.',
+      'Set PC2 to DHCP and press Apply. It gets the next address in the pool. Then ping PC0 from it.',
+      'Type dhclient in the terminal of PC1. It asks again and gets the same address back, because the server keeps one lease per MAC.',
+      'Set the pool size on Server0 to 2, then press Apply on PC2 again. The pool is full, so PC2 gives up after three tries.',
+    ],
+    source: 'prebuilt',
+  },
+  {
     id: 'dns-and-a-web-server',
     title: 'DNS and a web server',
     unit: 5,
