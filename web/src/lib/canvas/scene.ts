@@ -81,6 +81,8 @@ interface Colors {
   dns: string;
   tcp: string;
   http: string;
+  smtp: string;
+  pop3: string;
 }
 
 function readColors(): Colors {
@@ -102,6 +104,8 @@ function readColors(): Colors {
     dns: get('--pdu-dns'),
     tcp: get('--pdu-tcp'),
     http: get('--pdu-http'),
+    smtp: get('--pdu-smtp'),
+    pop3: get('--pdu-pop3'),
   };
 }
 

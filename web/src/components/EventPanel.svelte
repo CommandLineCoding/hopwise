@@ -16,6 +16,8 @@
     { label: 'DNS', proto: 'dns' },
     { label: 'TCP', proto: 'tcp' },
     { label: 'HTTP', proto: 'http' },
+    { label: 'SMTP', proto: 'smtp' },
+    { label: 'POP3', proto: 'pop3' },
   ];
   const planned = ['TCP', 'HTTP'];
 
@@ -72,7 +74,7 @@
     z-index: 4;
     display: flex;
     flex-direction: column;
-    width: 356px;
+    width: 380px;
     max-height: calc(100% - 72px - 232px - 16px);
     padding: 14px 15px 14px;
   }

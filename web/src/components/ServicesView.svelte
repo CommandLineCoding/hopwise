@@ -22,6 +22,37 @@
     page = saved.http.page;
   });
 
+  let newUser = $state('');
+  let emailProblem = $state('');
+  let domain = $state('');
+  let domainSeen = '';
+  $effect(() => {
+    const now = `${id}:${saved.email.domain}`;
+    if (now === domainSeen) return;
+    domainSeen = now;
+    domain = saved.email.domain;
+  });
+  const mailboxes = $derived(sim.pcSnapshot(id)?.services.mailboxes ?? []);
+
+  async function setEmail(next: ServerServices['email']) {
+    if (locked) return false;
+    emailProblem = (await ws.applyServices(id, { ...saved, email: next })) ?? '';
+    return emailProblem === '';
+  }
+
+  async function addUser() {
+    const name = newUser.trim().toLowerCase();
+    if (!/^[a-z0-9._-]{1,32}$/.test(name)) {
+      emailProblem = 'A user name uses letters, digits, dots, hyphens and underscores.';
+      return;
+    }
+    if (saved.email.users.includes(name)) {
+      emailProblem = `There is already a user named ${name}.`;
+      return;
+    }
+    if (await setEmail({ ...saved.email, users: [...saved.email.users, name] })) newUser = '';
+  }
+
   async function setHttp(enabled: boolean, text: string) {
     if (locked) return;
     httpProblem = (await ws.applyServices(id, { ...saved, http: { enabled, page: text } })) ?? '';
@@ -216,11 +247,39 @@
 <div class="row">
   <div>
     <h3>Email</h3>
-    <p>Delivers mail between users on lab.local.</p>
+    <p>A mailbox for each user. SMTP takes mail in, and POP3 hands it out.</p>
   </div>
-  <button class="toggle" role="switch" aria-checked="false" aria-label="Email service" disabled title="Not in this version yet"></button>
+  <button type="button" class="toggle" role="switch" aria-checked={saved.email.enabled} aria-label="Email service" onclick={() => void setEmail({ ...saved.email, enabled: !saved.email.enabled })} disabled={locked}></button>
 </div>
-<p class="note">Email needs a protocol that is not in this version yet, so its switch stays off.</p>
+<label class="label" for="mail-domain">Domain</label>
+<input class="field" id="mail-domain" bind:value={domain} onchange={() => void setEmail({ ...saved.email, domain })} placeholder="lab.local" autocomplete="off" spellcheck="false" disabled={locked} />
+{#if mailboxes.length > 0}
+  <table class="records">
+    <thead><tr><th>User</th><th>Messages</th><th><span class="sr">Remove</span></th></tr></thead>
+    <tbody>
+      {#each mailboxes as box (box.user)}
+        <tr>
+          <td>{box.user}@{saved.email.domain}</td>
+          <td>{box.messages}</td>
+          <td class="end"><button type="button" class="link" onclick={() => void setEmail({ ...saved.email, users: saved.email.users.filter((u) => u !== box.user) })} disabled={locked} aria-label="Remove the user {box.user}">Remove</button></td>
+        </tr>
+      {/each}
+    </tbody>
+  </table>
+{:else}
+  <p class="note">No users yet. Each user gets a mailbox.</p>
+{/if}
+<form class="adduser" onsubmit={(e) => { e.preventDefault(); void addUser(); }}>
+  <label class="sr" for="new-user">New user</label>
+  <input class="field" id="new-user" bind:value={newUser} placeholder="alice" autocomplete="off" spellcheck="false" disabled={locked} />
+  <button type="submit" class="btn" disabled={locked || newUser.trim() === ''}>Add user</button>
+</form>
+{#if emailProblem}<p class="problem" role="alert">{emailProblem}</p>{/if}
+{#if saved.email.enabled && !hasAddress}
+  <p class="note">Give this server an address on the Config tab, or it cannot answer.</p>
+{:else if saved.email.enabled}
+  <p class="note">Mail is for users of {saved.email.domain} only, and it is not passed on to other domains. POP3 accepts any password and leaves the messages on the server. Mailboxes are not saved in the lab file.</p>
+{/if}
 
 <style>
   .row {
@@ -310,6 +369,15 @@
     resize: vertical;
     font-family: var(--font-mono);
     font-size: 12.5px;
+  }
+  .adduser {
+    display: flex;
+    gap: 8px;
+    margin-top: 8px;
+  }
+  .adduser .field {
+    flex: 1;
+    min-width: 0;
   }
   .toggle:disabled {
     opacity: 0.5;

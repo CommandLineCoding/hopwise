@@ -131,6 +131,12 @@ export function headers(info: FrameInfo): Header[] {
       ],
     });
   }
+  if (info.mail) {
+    out.push({
+      title: info.mail.protocol,
+      fields: [{ name: info.mail.text.includes('\n') ? 'Message' : 'Line', value: info.mail.text }],
+    });
+  }
   if (info.dns) {
     const d = info.dns;
     out.push({

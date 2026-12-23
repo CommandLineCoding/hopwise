@@ -22,6 +22,8 @@
   --pdu-dns: #f08c4f;
   --pdu-tcp: #6c8ebf;
   --pdu-http: #51cf66;
+  --pdu-smtp: #e599c9;
+  --pdu-pop3: #c0a14d;
   --term-bg: #f7f7f4;
   --scrim: rgb(30 30 30 / 0.32);
   --shadow-float: 0 1px 6px rgb(0 0 0 / 0.07);
@@ -68,6 +70,8 @@
     --pdu-dns: #d99a6a;
     --pdu-tcp: #8fa8d0;
     --pdu-http: #7cc489;
+    --pdu-smtp: #d19ab8;
+    --pdu-pop3: #c4ad6a;
     --term-bg: #101010;
     --scrim: rgb(0 0 0 / 0.55);
     --shadow-float: 0 1px 6px rgb(0 0 0 / 0.4);
@@ -98,6 +102,8 @@
   --pdu-dns: #d99a6a;
     --pdu-tcp: #8fa8d0;
     --pdu-http: #7cc489;
+    --pdu-smtp: #d19ab8;
+    --pdu-pop3: #c4ad6a;
   --term-bg: #101010;
   --scrim: rgb(0 0 0 / 0.55);
   --shadow-float: 0 1px 6px rgb(0 0 0 / 0.4);
