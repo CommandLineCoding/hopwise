@@ -8,6 +8,11 @@
   import { ui } from '../lib/ui.svelte';
   import type { Tool } from '../lib/workspace.svelte';
   import Canvas from './Canvas.svelte';
+  import FloorPlan from './FloorPlan.svelte';
+  import PhysicalBar from './PhysicalBar.svelte';
+  import PhysicalPanel from './PhysicalPanel.svelte';
+  import { floor } from '../lib/floor.svelte';
+  import { tooLong } from '../lib/physical';
   import CapturePanel from './CapturePanel.svelte';
   import EventPanel from './EventPanel.svelte';
   import PduDetails from './PduDetails.svelte';
@@ -120,8 +125,13 @@
       window.dispatchEvent(new CustomEvent('hopwise:search'));
     } else if (mod && key === '0') {
       event.preventDefault();
-      ws.fit();
+      if (floor.on) floor.fitter?.();
+      else ws.fit();
     } else if (mod || event.altKey) {
+      return;
+    } else if (floor.on) {
+      // The floor plan handles its own keys.
+      if (event.key === '?') ui.open({ kind: 'shortcuts' });
       return;
     } else if (key === 'escape') {
       ui.menuOpen = false;
@@ -145,6 +155,19 @@
     ws.setTool(ws.tool === id && id !== 'select' ? 'select' : (id as Tool));
   }
 
+  // A cable that is too long for its medium has no link, so the engine is told when that changes.
+  const longCables = $derived(tooLong(ws.lab));
+  $effect(() => {
+    const ids = longCables;
+    untrack(() => void sim.setTooLong(ids));
+  });
+
+  function zoomBy(factor: number) {
+    if (floor.on) floor.setZoom(floor.zoom * factor, 360, 240);
+    else ws.canvas?.setZoom(ws.zoom * factor);
+  }
+  const shownZoom = $derived(Math.round((floor.on ? floor.zoom : ws.zoom) * 100));
+
   const status = $derived(ws.lab.readOnly ? 'Read only' : ws.lab.unsaved ? 'Not saved' : 'Saved');
   const diagnosis = $derived(ws.diagnosis);
   const detail = $derived(sim.detail);
@@ -163,7 +186,11 @@
 <svelte:window onkeydown={onKey} onclick={onWindowClick} />
 
 <main class="workspace">
-  <Canvas left={labLeft} />
+  {#if floor.on}
+    <FloorPlan left={labLeft} />
+  {:else}
+    <Canvas left={labLeft} />
+  {/if}
 
   <div class="menu-island island" bind:this={menu}>
     <button class="burger" onclick={() => (ui.menuOpen = !ui.menuOpen)} aria-label="Main menu" aria-expanded={ui.menuOpen} aria-haspopup="menu"><Icon name="menu" /></button>
@@ -192,8 +219,8 @@
   </div>
 
   <div class="mode island" role="group" aria-label="View">
-    <button class="on" aria-pressed="true">Logical</button>
-    <button aria-pressed="false" disabled title="The floor plan view is not in this version yet">Physical</button>
+    <button class={{ on: !floor.on }} aria-pressed={!floor.on} onclick={() => (floor.on = false)}>Logical</button>
+    <button class={{ on: floor.on }} aria-pressed={floor.on} onclick={() => (floor.on = true)}>Physical</button>
   </div>
 
   {#if sim.mode === 'simulation'}
@@ -205,6 +232,7 @@
     <button class="share" onclick={() => ui.open({ kind: 'share' })} disabled={ws.lab.devices.length === 0}>Share link</button>
   </div>
 
+  {#if !floor.on}
   <div class={["tools island", { beside: ws.panelDevice !== null || sim.mode === 'simulation' }]} role="toolbar" aria-label="Tools" aria-orientation="vertical">
     {#each tools as t (t.id)}
       <button class={["tool", { on: t.id === ws.tool && ws.connection === 'none' && !ws.placing }]}
@@ -217,15 +245,16 @@
       ><Icon name={t.icon} /></button>
     {/each}
   </div>
+  {/if}
 
   <div class="zoom island">
     <button class="icon" onclick={() => void ws.undo()} disabled={!ws.lab.canUndo} aria-label="Undo" title="Undo (Ctrl Z)"><Icon name="undo" /></button>
     <button class="icon" onclick={() => void ws.redo()} disabled={!ws.lab.canRedo} aria-label="Redo" title="Redo (Ctrl Shift Z)"><Icon name="redo" /></button>
     <span class="bar"></span>
-    <button class="step" onclick={() => ws.canvas?.setZoom(ws.zoom / 1.2)} aria-label="Zoom out">−</button>
-    <span class="pct" aria-live="polite">{Math.round(ws.zoom * 100)}%</span>
-    <button class="step" onclick={() => ws.canvas?.setZoom(ws.zoom * 1.2)} aria-label="Zoom in">+</button>
-    <button class="fit" onclick={() => ws.fit()} title="Fit to screen (Ctrl 0)">Fit</button>
+    <button class="step" onclick={() => zoomBy(1 / 1.2)} aria-label="Zoom out">−</button>
+    <span class="pct" aria-live="polite">{shownZoom}%</span>
+    <button class="step" onclick={() => zoomBy(1.2)} aria-label="Zoom in">+</button>
+    <button class="fit" onclick={() => (floor.on ? floor.fitter?.() : ws.fit())} title="Fit to screen (Ctrl 0)">Fit</button>
   </div>
 
   {#if ws.lab.readOnly}
@@ -300,11 +329,19 @@
     </section>
   {/if}
 
-  <DevicePanel />
+  {#if floor.on}
+    <PhysicalPanel />
+  {:else}
+    <DevicePanel />
+  {/if}
   <LabPanel />
 
   <div class="bottom">
-    <DevicePicker />
+    {#if floor.on}
+      <PhysicalBar />
+    {:else}
+      <DevicePicker />
+    {/if}
     <PduPanel />
   </div>
 
