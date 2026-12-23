@@ -43,6 +43,14 @@
     };
   });
 
+  // A red mark is for the step the student asked about. It goes when another step becomes current.
+  $effect(() => {
+    const now = current;
+    untrack(() => {
+      if (guided.revealed !== null && guided.revealed !== now) guided.revealed = null;
+    });
+  });
+
   const checks = $derived(step ? step.checks.map((c, i) => ({ check: c, result: guided.result(current, i) })) : []);
   const passed = $derived(checks.filter((c) => c.result?.ok).length);
 </script>
@@ -87,9 +95,9 @@
           <ul>
             {#each checks as c, i (i)}
               <li>
-                <span class={['dot', { ok: c.result?.ok, bad: c.result && !c.result.ok }]} aria-hidden="true"></span>
-                <span><span class="sr">{c.result ? (c.result.ok ? 'Passed: ' : 'Failed: ') : 'Not checked: '}</span>{c.check.label}
-                  {#if c.result && !c.result.ok && c.result.detail}<span class="detail">{c.result.detail}</span>{/if}
+                <span class={['dot', { ok: c.result?.ok, bad: c.result && !c.result.ok && guided.showFailure(current) }]} aria-hidden="true"></span>
+                <span><span class="sr">{c.result?.ok ? 'Passed: ' : c.result && guided.showFailure(current) ? 'Failed: ' : 'Not yet: '}</span>{c.check.label}
+                  {#if c.result && !c.result.ok && c.result.detail && guided.showFailure(current)}<span class="detail">{c.result.detail}</span>{:else if !c.result?.ok}<span class="detail grey">not yet</span>{/if}
                 </span>
               </li>
             {/each}
@@ -99,7 +107,7 @@
         <p class="finished">Every step is done. Press Print lab report in the menu to keep a copy of your work.</p>
       {/if}
       <div class="actions">
-        <button type="button" class="btn" onclick={() => void guided.run(ws.lab)} disabled={guided.running}>{guided.running ? 'Checking' : 'Check my work'}</button>
+        <button type="button" class="btn" onclick={() => void guided.press(ws.lab)} disabled={guided.running}>{guided.running ? 'Checking' : 'Check my work'}</button>
       </div>
     {:else}
       <h2>Lab notes</h2>
@@ -304,6 +312,9 @@
     margin-top: 2px;
     font-size: 12px;
     color: var(--text-2);
+  }
+  .grey {
+    font-style: normal;
   }
   .finished {
     margin-top: 12px;
