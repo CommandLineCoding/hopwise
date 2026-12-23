@@ -31,6 +31,8 @@ export interface Chapter {
   summary: string[];
 }
 
+import { builtIn, joinWords, plannedFeatures } from './features';
+
 export const chapters: Chapter[] = [
   {
     n: 1,
@@ -44,7 +46,7 @@ export const chapters: Chapter[] = [
         blocks: [
           {
             t: 'p',
-            text: 'Hopwise is a network simulator that runs in a web browser. A simulator models the behaviour of network devices in software, so that a network can be built and tested without physical equipment. This version models PCs, laptops, servers, switches, bridges, hubs and routers, and the cables between them. It implements Ethernet framing, ARP and ICMP echo, which is the message that `ping` sends.',
+            text: `Hopwise is a network simulator that runs in a web browser. A simulator models the behaviour of network devices in software, so that a network can be built and tested without physical equipment. This version models ${joinWords(builtIn('Devices'))}. It implements ${joinWords(builtIn('Protocols'))}.`,
           },
           {
             t: 'p',
@@ -52,7 +54,7 @@ export const chapters: Chapter[] = [
           },
           {
             t: 'p',
-            text: 'Some parts of a real network are left out. Serial links, other routing protocols such as EIGRP and BGP, encrypted connections, firewalls and VLANs are not in this version, and the floor plan view, the guided lab with task checks and the printable report are planned. Controls for planned parts show as disabled, so you can see where they will go.',
+            text: `Some parts of a real network are left out. Other routing protocols such as EIGRP and BGP, encrypted connections and IPv6 are not in this version. Planned: ${joinWords(plannedFeatures().map((f) => f.name))}. Controls for planned parts show as disabled, so you can see where they will go.`,
           },
         ],
       },

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { LAB_FORMAT_VERSION } from '../lib/features';
   import Prose from '../components/site/Prose.svelte';
   import SiteFooter from '../components/site/SiteFooter.svelte';
   import SiteHeader from '../components/site/SiteHeader.svelte';
@@ -22,13 +23,13 @@
       <thead><tr><th>Item</th><th>Value</th></tr></thead>
       <tbody>
         <tr><td>Hopwise</td><td class="mono">0.1</td></tr>
-        <tr><td>Lab file format</td><td class="mono">1</td></tr>
+        <tr><td>Lab file format</td><td class="mono">{LAB_FORMAT_VERSION}</td></tr>
         <tr><td>Network engine</td><td>Rust, compiled to WebAssembly</td></tr>
       </tbody>
     </table>
     <h2>Icons and names</h2>
     <p>
-      The device icons are drawn for Hopwise. The router and switch commands, when they arrive, will use Cisco IOS command names so that what students type matches their lab manuals. Hopwise is not affiliated with Cisco.
+      The device icons are drawn for Hopwise. The router and switch commands use Cisco IOS command names so that what students type matches their lab manuals. Hopwise is not affiliated with Cisco.
     </p>
     <h2>License</h2>
     <p>Hopwise is released under the MIT license. To report a problem, <a href={ISSUES_URL} rel="noopener">open an issue on GitHub</a>.</p>
