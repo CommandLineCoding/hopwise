@@ -75,6 +75,12 @@ pub enum Command {
         #[serde(default)]
         dns_records: Vec<DnsRecordIn>,
     },
+    /// Shuts a switch port down, or switches it on.
+    SetPort {
+        device: DeviceId,
+        port: String,
+        up: bool,
+    },
     /// Sets the address of one router interface. An empty address clears it.
     SetInterface {
         device: DeviceId,
@@ -280,6 +286,10 @@ impl Network {
                         dns_records: records,
                     },
                 )?;
+                self.apply(Command::Snapshot { device })
+            }
+            Command::SetPort { device, port, up } => {
+                self.set_port_enabled(device, &port, up)?;
                 self.apply(Command::Snapshot { device })
             }
             Command::SetInterface {

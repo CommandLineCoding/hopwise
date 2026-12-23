@@ -1,0 +1,82 @@
+//! What the IOS-style command lines of routers and switches share: matching what was typed
+//! against a list of command patterns, and listing the words that can come next.
+//!
+//! A pattern is a list of words. A word in angle brackets, such as `<address>`, stands for an
+//! argument. Any other word matches a typed word that is a prefix of it.
+
+pub type Pattern<C> = (C, &'static [&'static str]);
+
+fn is_arg(token: &str) -> bool {
+    token.starts_with('<')
+}
+
+/// True when `word` is a prefix of the keyword, or the token is an argument.
+fn fits(token: &str, word: &str) -> bool {
+    is_arg(token) || token.starts_with(&word.to_lowercase())
+}
+
+pub enum Found<C> {
+    /// The command, and the words typed where the pattern has arguments.
+    Run(C, Vec<String>),
+    Message(String),
+}
+
+pub fn find<C: Copy + PartialEq>(all: &[Pattern<C>], words: &[&str]) -> Found<C> {
+    let matching: Vec<&Pattern<C>> = all
+        .iter()
+        .filter(|(_, toks)| {
+            toks.len() >= words.len() && words.iter().zip(toks.iter()).all(|(w, t)| fits(t, w))
+        })
+        .collect();
+    if matching.is_empty() {
+        return Found::Message("% Invalid input detected.".to_string());
+    }
+    let exact: Vec<&&Pattern<C>> = matching
+        .iter()
+        .filter(|(_, t)| t.len() == words.len())
+        .collect();
+    match exact.as_slice() {
+        [] => Found::Message("% Incomplete command.".to_string()),
+        [one] => {
+            let args = words
+                .iter()
+                .zip(one.1.iter())
+                .filter(|(_, t)| is_arg(t))
+                .map(|(w, _)| w.to_string())
+                .collect();
+            Found::Run(one.0, args)
+        }
+        _ => {
+            let same = exact.iter().all(|p| p.0 == exact[0].0);
+            if same {
+                Found::Run(exact[0].0, Vec::new())
+            } else {
+                Found::Message(format!("% Ambiguous command: \"{}\"", words.join(" ")))
+            }
+        }
+    }
+}
+
+/// The words that can follow what has been typed, for `?`.
+pub fn next_words<C>(all: &[Pattern<C>], typed: &[&str], partial: &str) -> Vec<String> {
+    let mut out: Vec<String> = Vec::new();
+    for (_, toks) in all {
+        if toks.len() < typed.len() || !typed.iter().zip(toks.iter()).all(|(w, t)| fits(t, w)) {
+            continue;
+        }
+        match toks.get(typed.len()) {
+            Some(t) if is_arg(t) => {
+                if partial.is_empty() {
+                    out.push((*t).to_string());
+                }
+            }
+            Some(t) if t.starts_with(&partial.to_lowercase()) => out.push((*t).to_string()),
+            Some(_) => {}
+            None if partial.is_empty() => out.push("<cr>".to_string()),
+            None => {}
+        }
+    }
+    out.sort();
+    out.dedup();
+    out
+}

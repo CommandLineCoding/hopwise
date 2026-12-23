@@ -129,6 +129,8 @@ pub struct PortRow {
     pub port: String,
     pub connected_to: Option<String>,
     pub up: bool,
+    /// False when the port was shut down.
+    pub admin_up: bool,
 }
 
 #[derive(Serialize)]
@@ -806,6 +808,7 @@ impl Network {
     pub fn terminal_input(&mut self, id: DeviceId, line: &str) -> Result<(), String> {
         match self.devices.get(&id) {
             Some(Device::Pc(_) | Device::Router(_)) => {}
+            Some(Device::Switch(s)) if s.has_cli() => {}
             Some(_) => return Err("this device has no terminal in this version".to_string()),
             None => return Err(format!("no device {id}")),
         }
@@ -814,6 +817,7 @@ impl Network {
         let recorded = self.run(id, |d, ctx| match d {
             Device::Pc(pc) => pc.exec(ctx, line),
             Device::Router(r) => r.exec(ctx, line),
+            Device::Switch(s) => s.exec(ctx, line),
             _ => {}
         })?;
         self.after_router_command(id)?;
@@ -827,6 +831,7 @@ impl Network {
     fn after_router_command(&mut self, id: DeviceId) -> Result<(), String> {
         let dirty = match self.devices.get_mut(&id) {
             Some(Device::Router(r)) => r.take_dirty(),
+            Some(Device::Switch(s)) => s.take_dirty(),
             _ => false,
         };
         if dirty {
@@ -844,6 +849,7 @@ impl Network {
         self.run(id, |d, ctx| match d {
             Device::Pc(pc) => pc.interrupt(ctx),
             Device::Router(r) => r.interrupt(ctx),
+            Device::Switch(s) if s.has_cli() => s.interrupt(ctx),
             _ => {}
         })
         .map(|_| ())
@@ -853,6 +859,7 @@ impl Network {
         match self.devices.get(&id) {
             Some(Device::Pc(pc)) => Ok(pc.prompt_text()),
             Some(Device::Router(r)) => Ok(r.prompt_text()),
+            Some(Device::Switch(s)) if s.has_cli() => Ok(s.prompt_text()),
             Some(_) => Err("this device has no terminal in this version".to_string()),
             None => Err(format!("no device {id}")),
         }
@@ -993,6 +1000,21 @@ impl Network {
     }
 
     /// Sets the address of one router interface and switches it on or off.
+    /// Shuts a switch port down or switches it on again. A port that is shut down has no link.
+    pub fn set_port_enabled(&mut self, id: DeviceId, port: &str, on: bool) -> Result<(), String> {
+        let index = {
+            let d = self.devices.get(&id).ok_or(format!("no device {id}"))?;
+            d.port_index(port)
+                .ok_or(format!("{} has no port {port}", d.name()))?
+        };
+        match self.devices.get_mut(&id) {
+            Some(Device::Switch(s)) => s.set_enabled(index, on),
+            _ => return Err("only a switch has ports that can be shut down".to_string()),
+        }
+        self.refresh_links_of(id);
+        Ok(())
+    }
+
     pub fn set_interface(
         &mut self,
         id: DeviceId,
@@ -1160,6 +1182,7 @@ impl Network {
                         port,
                         connected_to: self.peer_label(id, i),
                         up: s.port_up(i),
+                        admin_up: s.enabled(i),
                     })
                     .collect();
                 Snapshot::Switch {

@@ -8,6 +8,8 @@
 use serde::Serialize;
 use std::collections::HashMap;
 
+mod cli;
+
 use crate::addr::Mac;
 use crate::device::{Ctx, Kind, TrafficLog};
 use crate::event::{SimEvent, Time, TrafficRow};
@@ -34,6 +36,9 @@ pub struct Switch {
     ports: Vec<String>,
     table: HashMap<Mac, MacEntry>,
     up: Vec<bool>,
+    /// False for a port that was shut down from the command line.
+    admin_up: Vec<bool>,
+    cli: cli::Cli,
     traffic: TrafficLog,
 }
 
@@ -68,6 +73,8 @@ impl Switch {
             name,
             kind,
             up: vec![false; ports.len()],
+            admin_up: vec![true; ports.len()],
+            cli: cli::Cli::new(),
             ports,
             table: HashMap::new(),
             traffic: TrafficLog::default(),
@@ -262,6 +269,15 @@ impl Switch {
 
     pub fn port_up(&self, port: usize) -> bool {
         self.up[port]
+    }
+
+    /// False when the port was shut down.
+    pub fn enabled(&self, port: usize) -> bool {
+        self.admin_up[port]
+    }
+
+    pub fn set_enabled(&mut self, port: usize, on: bool) {
+        self.admin_up[port] = on;
     }
 
     pub fn clear_mac_table(&mut self) {

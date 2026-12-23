@@ -84,7 +84,7 @@ enum Cmd {
     NoAutoSummary,
 }
 
-type Pattern = (Cmd, &'static [&'static str]);
+type Pattern = crate::cli::Pattern<Cmd>;
 
 const SHOWS: &[Pattern] = &[
     (Cmd::ShowRoute, &["show", "ip", "route"]),
@@ -149,79 +149,14 @@ fn patterns(mode: Mode) -> Vec<Pattern> {
     p
 }
 
-fn is_arg(token: &str) -> bool {
-    token.starts_with('<')
-}
-
-/// True when `word` is a prefix of the keyword, or the token is an argument.
-fn fits(token: &str, word: &str) -> bool {
-    is_arg(token) || token.starts_with(&word.to_lowercase())
-}
-
-enum Found {
-    Run(Cmd, Vec<String>),
-    Message(String),
-}
+type Found = crate::cli::Found<Cmd>;
 
 fn find(mode: Mode, words: &[&str]) -> Found {
-    let all = patterns(mode);
-    let matching: Vec<&Pattern> = all
-        .iter()
-        .filter(|(_, toks)| {
-            toks.len() >= words.len() && words.iter().zip(toks.iter()).all(|(w, t)| fits(t, w))
-        })
-        .collect();
-    if matching.is_empty() {
-        return Found::Message("% Invalid input detected.".to_string());
-    }
-    let exact: Vec<&&Pattern> = matching
-        .iter()
-        .filter(|(_, t)| t.len() == words.len())
-        .collect();
-    match exact.as_slice() {
-        [] => Found::Message("% Incomplete command.".to_string()),
-        [one] => {
-            let args = words
-                .iter()
-                .zip(one.1.iter())
-                .filter(|(_, t)| is_arg(t))
-                .map(|(w, _)| w.to_string())
-                .collect();
-            Found::Run(one.0, args)
-        }
-        _ => {
-            let same = exact.iter().all(|p| p.0 == exact[0].0);
-            if same {
-                Found::Run(exact[0].0, Vec::new())
-            } else {
-                Found::Message(format!("% Ambiguous command: \"{}\"", words.join(" ")))
-            }
-        }
-    }
+    crate::cli::find(&patterns(mode), words)
 }
 
-/// The words that can follow what has been typed, for `?`.
 fn next_words(mode: Mode, typed: &[&str], partial: &str) -> Vec<String> {
-    let mut out: Vec<String> = Vec::new();
-    for (_, toks) in patterns(mode) {
-        if toks.len() < typed.len() || !typed.iter().zip(toks.iter()).all(|(w, t)| fits(t, w)) {
-            continue;
-        }
-        match toks.get(typed.len()) {
-            Some(t) if is_arg(t) => {
-                if partial.is_empty() {
-                    out.push((*t).to_string());
-                }
-            }
-            Some(t) if t.starts_with(&partial.to_lowercase()) => out.push((*t).to_string()),
-            Some(_) => {}
-            None if partial.is_empty() => out.push("<cr>".to_string()),
-            None => {}
-        }
-    }
-    out.sort();
-    out.dedup();
-    out
+    crate::cli::next_words(&patterns(mode), typed, partial)
 }
 
 impl Router {
