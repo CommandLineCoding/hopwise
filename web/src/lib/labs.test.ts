@@ -1,3 +1,4 @@
+import { baseName } from './kinds';
 import { describe, expect, it } from 'vitest';
 import { parse } from './labfile';
 import { parseCommunityToml, prebuilt, labFor } from './library';
@@ -80,6 +81,12 @@ describe('guided labs', () => {
     // A lab that starts empty names the devices the student is told to place.
     if (lab.devices.length === 0) return;
     const names = new Set(lab.devices.map((d) => d.name.toLowerCase()));
+    // A step that asks for more devices of a kind can name the ones the student adds, such as Switch1.
+    for (const step of lab.guide!.steps) {
+      for (const check of step.checks) {
+        if (check.kind === 'devices') for (let i = 0; i < check.min; i++) names.add(`${baseName[check.deviceKind]}${i}`.toLowerCase());
+      }
+    }
     for (const step of lab.guide!.steps) {
       for (const check of step.checks) {
         const named = 'device' in check ? [check.device] : 'a' in check ? [check.a, check.b] : 'from' in check ? [check.from, ...(/^[\d.]+$/.test(check.to) ? [] : [check.to])] : [];

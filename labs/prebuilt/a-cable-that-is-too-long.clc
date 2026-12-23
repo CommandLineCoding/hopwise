@@ -1,0 +1,203 @@
+{
+  "format": "hopwise-lab",
+  "version": 1,
+  "name": "a-cable-that-is-too-long",
+  "devices": [
+    {
+      "id": 1,
+      "kind": "switch",
+      "name": "Switch0",
+      "x": 312,
+      "y": 240
+    },
+    {
+      "id": 2,
+      "kind": "pc",
+      "name": "PC0",
+      "x": 96,
+      "y": 240,
+      "config": {
+        "ip": "192.168.1.10",
+        "mask": "255.255.255.0",
+        "gateway": "",
+        "dns": ""
+      }
+    },
+    {
+      "id": 3,
+      "kind": "pc",
+      "name": "PC1",
+      "x": 528,
+      "y": 240,
+      "config": {
+        "ip": "192.168.1.11",
+        "mask": "255.255.255.0",
+        "gateway": "",
+        "dns": ""
+      }
+    }
+  ],
+  "links": [
+    {
+      "id": 4,
+      "a": {
+        "device": 2,
+        "port": "eth0"
+      },
+      "b": {
+        "device": 1,
+        "port": "fa0/1"
+      },
+      "cable": "straight"
+    },
+    {
+      "id": 5,
+      "a": {
+        "device": 3,
+        "port": "eth0"
+      },
+      "b": {
+        "device": 1,
+        "port": "fa0/2"
+      },
+      "cable": "straight"
+    }
+  ],
+  "notes": [
+    {
+      "id": 6,
+      "x": 264,
+      "y": 168,
+      "text": "Wiring closet"
+    },
+    {
+      "id": 7,
+      "x": 480,
+      "y": 312,
+      "text": "Lab 103, 120 m away"
+    }
+  ],
+  "nextId": 12,
+  "guide": {
+    "title": "A cable that is too long",
+    "steps": [
+      {
+        "text": "PC0 and PC1 are cabled to Switch0 and are on one subnet. This lab has a floor plan. Choose Physical at the top and look at the length written on the cable from PC1 to Switch0. Copper Ethernet reaches 100 m, so that cable is red",
+        "checks": []
+      },
+      {
+        "text": "Ping PC1 from PC0. It fails, because a cable that is too long has no link",
+        "checks": [
+          {
+            "kind": "ping",
+            "from": "PC0",
+            "to": "PC1",
+            "label": "PC0 cannot reach PC1 yet",
+            "hint": "Open PC0, choose Terminal and run ping 192.168.1.11",
+            "fail": true
+          }
+        ]
+      },
+      {
+        "text": "Add a second switch from the Switches list. In the Physical view place it in the corridor, about 90 m from the closet",
+        "checks": [
+          {
+            "kind": "devices",
+            "deviceKind": "switch",
+            "min": 2,
+            "label": "There are two switches",
+            "hint": "Add a switch from the bottom bar."
+          }
+        ]
+      },
+      {
+        "text": "Delete the cable from PC1 to Switch0. Cable Switch0 to the new switch, and the new switch to PC1. Each cable must be 100 m or less",
+        "checks": [
+          {
+            "kind": "cabled",
+            "a": "Switch0",
+            "b": "Switch1",
+            "label": "Switch0 is cabled to Switch1",
+            "hint": "Choose Connections, then click each device in turn."
+          },
+          {
+            "kind": "cabled",
+            "a": "Switch1",
+            "b": "PC1",
+            "label": "Switch1 is cabled to PC1",
+            "hint": "Choose Connections, then click each device in turn."
+          }
+        ]
+      },
+      {
+        "text": "Ping PC1 from PC0 again. The link is up now, because every cable is under 100 m",
+        "checks": [
+          {
+            "kind": "ping",
+            "from": "PC0",
+            "to": "PC1",
+            "label": "PC0 can reach PC1"
+          }
+        ]
+      }
+    ]
+  },
+  "physical": {
+    "rooms": [
+      {
+        "id": 8,
+        "name": "Wiring closet",
+        "x": 0,
+        "y": 0,
+        "w": 16,
+        "h": 14
+      },
+      {
+        "id": 9,
+        "name": "Corridor",
+        "x": 16,
+        "y": 4,
+        "w": 100,
+        "h": 6
+      },
+      {
+        "id": 10,
+        "name": "Lab 101",
+        "x": 16,
+        "y": 10,
+        "w": 30,
+        "h": 24
+      },
+      {
+        "id": 11,
+        "name": "Lab 103",
+        "x": 96,
+        "y": 10,
+        "w": 36,
+        "h": 26
+      }
+    ],
+    "places": {
+      "1": {
+        "x": 8,
+        "y": 7
+      },
+      "2": {
+        "x": 30,
+        "y": 18
+      },
+      "3": {
+        "x": 115,
+        "y": 22
+      }
+    },
+    "routes": {
+      "5": [
+        {
+          "x": 115,
+          "y": 7
+        }
+      ]
+    }
+  }
+}

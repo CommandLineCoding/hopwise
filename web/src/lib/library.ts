@@ -37,6 +37,24 @@ export interface LibraryLab {
 
 const catalog: LibraryLab[] = [
   {
+    id: 'a-cable-that-is-too-long',
+    title: 'A cable that is too long',
+    unit: 1,
+    file: 'a-cable-that-is-too-long.clc',
+    devices: 3,
+    preview: ['pc', 'switch', 'pc'],
+    covers:
+      'A lab with a floor plan. One PC is 120 m of cable from its switch, and copper Ethernet reaches 100 m, so the link is down. You read the length in the Physical view, add a switch in the corridor, and bring the link up with two shorter cables.',
+    tasks: [
+      'PC0 and PC1 are cabled to Switch0 and are on one subnet. This lab has a floor plan. Choose Physical at the top and look at the length written on the cable from PC1 to Switch0. Copper Ethernet reaches 100 m, so that cable is red',
+      'Ping PC1 from PC0. It fails, because a cable that is too long has no link',
+      'Add a second switch from the Switches list. In the Physical view place it in the corridor, about 90 m from the closet',
+      'Delete the cable from PC1 to Switch0. Cable Switch0 to the new switch, and the new switch to PC1. Each cable must be 100 m or less',
+      'Ping PC1 from PC0 again. The link is up now, because every cable is under 100 m',
+    ],
+    source: 'prebuilt',
+  },
+  {
     id: 'serial-wan-link',
     title: 'A serial WAN link between two routers',
     unit: 3,
