@@ -214,6 +214,7 @@ export const prebuilt: LibraryLab[] = [
       'Ping 192.168.3.2 from PC0. It fails, because neither router knows the far network.',
       'Turn RIP on for both routers. Give R1 the networks 192.168.1.0 and 10.0.0.0, and R2 the networks 10.0.0.0 and 192.168.3.0.',
       'Open the Tables tab of R1. A route marked R to 192.168.3.0/24 appears at once, with a cost of 1 hop. Ping the server again.',
+      'Run traceroute 192.168.3.2 in the terminal of PC0. The first hop is R1, the second is R2, and the server is the third.',
       'Switch to Simulation mode and step through the first events after RIP starts: a request, then responses. Press Next again later to reach the regular update, 30 seconds on.',
       'Delete the cable between the routers and watch the R route disappear from R1 at once.',
     ],

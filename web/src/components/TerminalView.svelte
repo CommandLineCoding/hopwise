@@ -12,7 +12,7 @@
   const COMMANDS = $derived(
     cli
       ? ['clear', 'configure', 'disable', 'enable', 'end', 'exit', 'hostname', 'interface', 'ip', 'network', 'no', 'ping', 'router', 'show', 'shutdown', 'version']
-      : ['arp', 'clear', 'dhclient', 'help', 'hostname', 'ip', 'nslookup', 'ping'],
+      : ['arp', 'clear', 'curl', 'dhclient', 'help', 'hostname', 'ip', 'nslookup', 'ping', 'traceroute'],
   );
   /** A prompt ends in $, # or > followed by a space. Until one arrives a command is still running. */
   const PROMPT = /[$#>] $/;
