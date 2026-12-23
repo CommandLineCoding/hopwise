@@ -35,7 +35,7 @@ export interface LibraryLab {
   source: 'prebuilt' | 'community';
 }
 
-export const prebuilt: LibraryLab[] = [
+const catalog: LibraryLab[] = [
   {
     id: 'spanning-tree-loop',
     title: 'Spanning tree: a loop with three switches',
@@ -130,7 +130,7 @@ export const prebuilt: LibraryLab[] = [
   },
   {
     id: 'first-ping-and-arp',
-    title: 'Your first ping and ARP',
+    title: 'Two PCs and a switch',
     unit: 2,
     file: 'two-pcs-and-a-switch.clc',
     devices: 3,
@@ -378,7 +378,7 @@ export const prebuilt: LibraryLab[] = [
     devices: 4,
     preview: ['pc', 'switch', 'server'],
     covers:
-      'A DNS server with three records, and two PCs that use it. A name is looked up first, and the packet to the address follows. The records show that a name can resolve to an address where nobody answers.',
+      'Only the lookup, with no web page. A DNS server has three records, and two PCs use it with nslookup and ping by name. A name is looked up first, and the packet to the address follows. A record can send a name to an address where nobody answers. The next lab, DNS and a web server, builds on this one and adds the page.',
     tasks: [
       'Open the terminal of PC0 and run nslookup www.lab.local. The answer comes from 192.168.1.2.',
       'Ping www.lab.local. The first line shows the name and the address it resolved to.',
@@ -398,7 +398,7 @@ export const prebuilt: LibraryLab[] = [
     devices: 4,
     preview: ['pc', 'switch', 'server'],
     covers:
-      'One server that is both the DNS server and a web server, and two PCs. A page is asked for by name: the name is looked up first, then a TCP connection opens on port 80 and an HTTP request follows.',
+      'The step after Names with DNS: use the name to get a page. One server is both the DNS server and a web server. The PCs look the name up, and then a TCP connection opens on port 80 and an HTTP request follows. The lab shows the lookup and the page request together, in the terminal, the Browser tab and Simulation mode.',
     tasks: [
       'Open the terminal of PC0 and run curl http://www.lab.local. The page text comes back.',
       'Open the Browser tab of PC1, enter www.lab.local and press Go. The page shows with its heading.',
@@ -432,9 +432,19 @@ export const prebuilt: LibraryLab[] = [
   },
 ];
 
+/** The pre-built labs by unit. Inside a unit they keep the order they were written in. */
+export const prebuilt: LibraryLab[] = [...catalog].sort((a, b) => a.unit - b.unit);
+
+/** The tasks a lab page lists. A guided lab shows its own steps, so the page and the panel agree. */
+export function tasksOfEntry(entry: LibraryLab): string[] {
+  const lab = labFor(entry);
+  return lab?.guide ? lab.guide.steps.map((s) => s.text) : entry.tasks;
+}
+
 /** The tasks of a library lab, by the name its file carries. Empty for any other lab. */
 export function tasksFor(name: string): string[] {
-  return prebuilt.find((l) => l.id === name)?.tasks ?? [];
+  const entry = prebuilt.find((l) => l.id === name);
+  return entry ? tasksOfEntry(entry) : [];
 }
 
 export function labFor(entry: Pick<LibraryLab, 'file' | 'source'>): LabData | null {
@@ -450,6 +460,15 @@ export function labFor(entry: Pick<LibraryLab, 'file' | 'source'>): LabData | nu
 export function deviceRows(lab: LabData): { device: string; address: string }[] {
   return lab.devices.map((d) => {
     if (d.kind === 'switch') return { device: d.name, address: 'no address' };
+    if (d.router) {
+      const list = Object.entries(d.router.interfaces)
+        .filter(([, i]) => i.ip)
+        .map(([port, i]) => {
+          const bits = i.mask.split('.').reduce((n, p) => n + Number(p).toString(2).replace(/0/g, '').length, 0);
+          return `${port} ${i.ip}/${bits}`;
+        });
+      return { device: d.name, address: list.length > 0 ? list.join(', ') : 'not set' };
+    }
     const c = d.config;
     if (!c || !c.ip) return { device: d.name, address: 'not set' };
     const prefix = c.mask ? c.mask.split('.').reduce((n, p) => n + Number(p).toString(2).replace(/0/g, '').length, 0) : null;

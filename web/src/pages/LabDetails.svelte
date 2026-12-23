@@ -1,13 +1,14 @@
 <script lang="ts">
   import LabPreview from '../components/site/LabPreview.svelte';
   import { copyLibraryLink, openLibraryLab, saveLibraryLab } from '../lib/labactions';
-  import { deviceRows, findLab, labFor, unitLabel } from '../lib/library';
+  import { deviceRows, findLab, labFor, tasksOfEntry, unitLabel } from '../lib/library';
   import { link, router } from '../lib/router.svelte';
 
   let { id }: { id: string } = $props();
 
   const entry = $derived(findLab(id));
   const lab = $derived(entry ? labFor(entry) : null);
+  const tasks = $derived(entry ? tasksOfEntry(entry) : []);
   const rows = $derived(lab ? deviceRows(lab) : []);
   let copied = $state(false);
 
@@ -54,10 +55,10 @@
             <h2>What this lab covers</h2>
             <p>{entry.covers}</p>
           {/if}
-          {#if entry.tasks.length > 0}
+          {#if tasks.length > 0}
             <h2>Tasks</h2>
             <ol>
-              {#each entry.tasks as task, i (i)}
+              {#each tasks as task, i (i)}
                 <li><span class="n">{String(i + 1).padStart(2, '0')}</span><span>{task}</span></li>
               {/each}
             </ol>

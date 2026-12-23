@@ -28,12 +28,15 @@
         devices: lab.devices.map((d) => ({ x: d.x - ICON_W / 2, y: d.y - ICON_H / 2, icon: kindIcon[d.kind] })),
       };
     }
-    // A row of icons joined by lines.
-    const gap = 112;
-    const width = Math.max(1, icons.length - 1) * gap + ICON_W + 48;
-    const devices = icons.map((icon, i) => ({ x: 24 + i * gap, y: 36, icon }));
-    const paths = icons.slice(1).map((_, i) => `${24 + i * gap + ICON_W},${36 + ICON_H / 2} ${24 + (i + 1) * gap},${36 + ICON_H / 2}`);
-    return { box: `0 0 ${width} ${ICON_H + 72}`, paths, devices };
+    // A row of icons joined by lines, in a box as large as a typical lab, so the icons come out the same size as on the other cards.
+    const gap = 160;
+    const boxW = 560;
+    const boxH = 260;
+    const startX = (boxW - ((icons.length - 1) * gap + ICON_W)) / 2;
+    const y = (boxH - ICON_H) / 2;
+    const devices = icons.map((icon, i) => ({ x: startX + i * gap, y, icon }));
+    const paths = icons.slice(1).map((_, i) => `${startX + i * gap + ICON_W},${y + ICON_H / 2} ${startX + (i + 1) * gap},${y + ICON_H / 2}`);
+    return { box: `0 0 ${boxW} ${boxH}`, paths, devices };
   });
 </script>
 
