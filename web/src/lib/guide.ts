@@ -81,7 +81,7 @@ export const chapters: Chapter[] = [
         blocks: [
           {
             t: 'p',
-            text: 'The workspace consists of five regions, shown in Figure 1.1. The canvas holds the devices and cables. The top bar holds the lab file name and its save state, the Logical and Physical views, and the Save and Share link commands. Only the Logical view exists in this version. The tools sit in a column beside the canvas: Select, Inspect, Delete, Add a note and Send a simple PDU.',
+            text: 'The workspace consists of five regions, shown in Figure 1.1. The canvas holds the devices and cables. The top bar holds the lab file name and its save state, the Logical and Physical views, and the Save and Share link commands. The Physical view shows the same lab as a floor plan. The tools sit in a column beside the canvas: Select, Inspect, Delete, Add a note and Send a simple PDU.',
           },
           {
             t: 'p',
@@ -627,6 +627,25 @@ export const chapters: Chapter[] = [
           {
             t: 'p',
             text: 'A serial line is slower than a LAN cable: it adds 4 ms to every frame in each direction here, and a ping across it shows a longer time. Give a serial port an address like any other port, add routes or run RIP or OSPF over it, and ping across. In the CLI, `clock rate 64000`, `encapsulation ppp` and `bandwidth 1544` are accepted on a serial interface and have no effect, because the line comes up without a clock and has no framing to choose. A line has no ARP of its own in a real network, and here the frames still carry MAC addresses of the two ends.',
+          },
+        ],
+      },
+      {
+        id: '3.20',
+        num: '3.20',
+        title: 'The Physical view and cable length',
+        blocks: [
+          {
+            t: 'p',
+            text: 'Choose Physical at the top to see the lab as a floor plan. One square of the grid is 4 m. Devices you add in the Logical view wait in the tray at the bottom until you place them: click one to put it on the plan, or drag it. Place all from the Logical view puts each device where it is in the Logical view, at 12 pixels to the metre. Choose Draw a room and drag on the plan to make a room, then name it and set its size in the panel on the right. Moving a room moves the devices and cable bends inside it.',
+          },
+          {
+            t: 'p',
+            text: 'A cable is measured along its route, rounded up to a whole metre, and the length is written on it. With no bends the cable runs along one axis and then the other. Click a cable and drag a square in the middle of a run to add a bend, so the cable can follow a corridor. Drag a circle to move a bend, and double click it to remove it. A cable with a device in the tray has no length yet.',
+          },
+          {
+            t: 'p',
+            text: 'Copper Ethernet reaches 100 m, so a straight-through or cross-over cable longer than that is shown in red and its link is down: the link lights go off, no frames cross it, and a ping through it fails. Move a device closer or lay a shorter route and the link comes back. A serial cable has no limit here. The same cable stays selected when you switch back to the Logical view. The floor plan is saved in the .clc file and travels in share links. A lab with no floor plan is never affected by the limit.',
           },
         ],
       },

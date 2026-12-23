@@ -69,7 +69,8 @@ export const features: Feature[] = [
   built('Sharing', 'a picture of the canvas, saved or copied'),
   built('Sharing', 'use without a network'),
 
-  planned('Views', 'a physical view with a floor plan and a wiring closet rack'),
+  built('Views', 'a physical view with rooms, devices on a floor plan, and cable lengths with the 100 m copper limit'),
+  planned('Views', 'a wiring closet rack and Wi-Fi range in metres'),
 ];
 
 /** The names of the features in an area that are built, for a sentence. */
@@ -116,6 +117,6 @@ export const topics: Topic[][] = [
     { name: 'HTTP and email', status: 'built' },
     { name: 'Access lists', status: 'built' },
     { name: 'Hubs, bridges and collision domains', status: 'built' },
-    { name: 'A physical view of a network', status: 'planned' },
+    { name: 'Cable length and the 100 m copper limit', status: 'built' },
   ],
 ];
