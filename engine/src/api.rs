@@ -28,6 +28,22 @@ fn one() -> u16 {
 }
 
 #[derive(Deserialize)]
+pub struct AclIn {
+    pub name: String,
+    pub kind: String,
+    pub rules: Vec<String>,
+}
+
+#[derive(Deserialize)]
+pub struct AclBindingIn {
+    pub port: String,
+    #[serde(default)]
+    pub inbound: String,
+    #[serde(default)]
+    pub outbound: String,
+}
+
+#[derive(Deserialize)]
 pub struct VlanIn {
     pub id: u16,
     pub name: String,
@@ -164,6 +180,13 @@ pub enum Command {
         enabled: bool,
         #[serde(default = "default_priority")]
         priority: u16,
+    },
+    /// Replaces the access lists of a router and where each is applied. A rule is a line such as
+    /// `deny tcp host 192.168.1.10 any eq www`. A list is `standard` or `extended`.
+    SetAcls {
+        device: DeviceId,
+        acls: Vec<AclIn>,
+        bindings: Vec<AclBindingIn>,
     },
     /// Replaces the VLANs of a switch. VLAN 1 is always there.
     SetVlans {
@@ -531,6 +554,29 @@ impl Network {
                 priority,
             } => {
                 self.set_stp(device, enabled, priority)?;
+                self.apply(Command::Snapshot { device })
+            }
+            Command::SetAcls {
+                device,
+                acls,
+                bindings,
+            } => {
+                let mut lists = Vec::new();
+                for a in acls {
+                    let extended = match a.kind.as_str() {
+                        "extended" => true,
+                        "standard" => false,
+                        other => {
+                            return Err(format!("A list is standard or extended, not {other}"));
+                        }
+                    };
+                    lists.push((a.name, extended, a.rules));
+                }
+                let bindings = bindings
+                    .into_iter()
+                    .map(|b| (b.port, b.inbound, b.outbound))
+                    .collect();
+                self.set_acls(device, lists, bindings)?;
                 self.apply(Command::Snapshot { device })
             }
             Command::SetVlans { device, vlans } => {

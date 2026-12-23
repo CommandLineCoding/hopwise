@@ -22,6 +22,8 @@ pub(super) enum Mode {
     Interface(usize),
     RouterRip,
     RouterOspf,
+    /// Inside a named access list. True for an extended one.
+    Acl(bool),
 }
 
 #[derive(Clone)]
@@ -41,6 +43,8 @@ pub(super) struct Cli {
     ident: u16,
     /// Set when a command changed an address, a switch or RIP, so the network can update links.
     pub(super) dirty: bool,
+    /// The named access list that is being written.
+    acl_name: String,
 }
 
 impl Cli {
@@ -50,6 +54,7 @@ impl Cli {
             ping: None,
             ident: (id as u16).wrapping_mul(131).wrapping_add(7),
             dirty: false,
+            acl_name: String::new(),
         }
     }
 }
@@ -66,6 +71,10 @@ enum Cmd {
     ShowRun,
     ShowArp,
     ShowRip,
+    ShowAcl,
+    AclNamed,
+    AccessGroup,
+    NoAccessGroup,
     ShowOspf,
     ShowOspfNeighbor,
     ShowOspfDatabase,
@@ -102,6 +111,8 @@ const SHOWS: &[Pattern] = &[
     (Cmd::ShowArp, &["show", "ip", "arp"]),
     (Cmd::ShowArp, &["show", "arp"]),
     (Cmd::ShowRip, &["show", "ip", "protocols"]),
+    (Cmd::ShowAcl, &["show", "access-lists"]),
+    (Cmd::ShowAcl, &["show", "access-lists", "<name>"]),
     (Cmd::ShowOspf, &["show", "ip", "ospf"]),
     (Cmd::ShowOspfNeighbor, &["show", "ip", "ospf", "neighbor"]),
     (Cmd::ShowOspfDatabase, &["show", "ip", "ospf", "database"]),
@@ -128,6 +139,7 @@ fn patterns(mode: Mode) -> Vec<Pattern> {
             p.push((Cmd::Hostname, &["hostname", "<name>"]));
             p.push((Cmd::Interface, &["interface", "<interface>"]));
             p.push((Cmd::NoInterface, &["no", "interface", "<interface>"]));
+            p.push((Cmd::AclNamed, &["ip", "access-list", "<kind>", "<name>"]));
             p.push((
                 Cmd::IpRoute,
                 &["ip", "route", "<network>", "<mask>", "<next-hop>"],
@@ -149,7 +161,19 @@ fn patterns(mode: Mode) -> Vec<Pattern> {
             p.push((Cmd::Shutdown, &["shutdown"]));
             p.push((Cmd::NoShutdown, &["no", "shutdown"]));
             p.push((Cmd::Encapsulation, &["encapsulation", "dot1q", "<number>"]));
+            p.push((
+                Cmd::AccessGroup,
+                &["ip", "access-group", "<name>", "<direction>"],
+            ));
+            p.push((
+                Cmd::NoAccessGroup,
+                &["no", "ip", "access-group", "<name>", "<direction>"],
+            ));
             p.push((Cmd::Interface, &["interface", "<interface>"]));
+            p.push((Cmd::Exit, &["exit"]));
+            p.push((Cmd::End, &["end"]));
+        }
+        Mode::Acl(_) => {
             p.push((Cmd::Exit, &["exit"]));
             p.push((Cmd::End, &["end"]));
         }
@@ -203,6 +227,8 @@ impl Router {
             Mode::Config => "(config)#",
             Mode::Interface(_) => "(config-if)#",
             Mode::RouterRip | Mode::RouterOspf => "(config-router)#",
+            Mode::Acl(true) => "(config-ext-nacl)#",
+            Mode::Acl(false) => "(config-std-nacl)#",
         };
         format!("{}{suffix} ", self.name)
     }
@@ -281,6 +307,23 @@ impl Router {
             }
             return waiting;
         }
+        if self.cli.mode == Mode::Config && words[0] == "access-list" {
+            self.cmd_access_list(ctx, &words[1..]);
+            return false;
+        }
+        if let Mode::Acl(extended) = self.cli.mode {
+            if words[0] == "permit" || words[0] == "deny" {
+                match acl::parse_rule(extended, &words.join(" ")) {
+                    Ok(rule) => {
+                        let name = self.cli.acl_name.clone();
+                        self.acl_add_rule(name, extended, rule);
+                        self.changed(ctx);
+                    }
+                    Err(e) => ctx.terminal(format!("% {e}.\r\n")),
+                }
+                return false;
+            }
+        }
         match find(self.cli.mode, words) {
             Found::Message(m) => {
                 ctx.terminal(format!("{m}\r\n"));
@@ -310,7 +353,7 @@ impl Router {
         ctx.terminal(text);
     }
 
-    fn changed(&mut self, ctx: &mut Ctx) {
+    pub(super) fn changed(&mut self, ctx: &mut Ctx) {
         self.cli.dirty = true;
         ctx.event(SimEvent::ConfigChanged { device: ctx.device });
     }
@@ -321,7 +364,9 @@ impl Router {
             Cmd::Disable => self.cli.mode = Mode::User,
             Cmd::Exit => {
                 self.cli.mode = match self.cli.mode {
-                    Mode::Interface(_) | Mode::RouterRip | Mode::RouterOspf => Mode::Config,
+                    Mode::Interface(_) | Mode::RouterRip | Mode::RouterOspf | Mode::Acl(_) => {
+                        Mode::Config
+                    }
                     Mode::Config => Mode::Privileged,
                     Mode::Privileged => Mode::User,
                     Mode::User => Mode::User,
@@ -339,6 +384,73 @@ impl Router {
             Cmd::ShowRun => ctx.terminal(self.show_running()),
             Cmd::ShowArp => ctx.terminal(self.show_arp(ctx.now)),
             Cmd::ShowRip => ctx.terminal(self.show_protocols()),
+            Cmd::ShowAcl => ctx.terminal(self.show_access_lists(args.first().map(String::as_str))),
+            Cmd::AclNamed => {
+                let extended = match args[0].as_str() {
+                    "extended" => true,
+                    "standard" => false,
+                    _ => {
+                        ctx.terminal("% Write standard or extended.\r\n");
+                        return false;
+                    }
+                };
+                let name = args[1].clone();
+                if name.parse::<u32>().is_ok() {
+                    ctx.terminal(
+                        "% A name is not a number. Numbered lists use the access-list command.\r\n",
+                    );
+                    return false;
+                }
+                match self.acl_extended(&name) {
+                    Some(e) if e != extended => {
+                        ctx.terminal("% That name is used by a list of the other kind.\r\n");
+                        return false;
+                    }
+                    Some(_) => {}
+                    None => self.acls.push(acl::Acl {
+                        name: name.clone(),
+                        extended,
+                        rules: Vec::new(),
+                    }),
+                }
+                self.cli.acl_name = name;
+                self.cli.mode = Mode::Acl(extended);
+                self.changed(ctx);
+            }
+            Cmd::AccessGroup | Cmd::NoAccessGroup => {
+                if let Mode::Interface(p) = self.cli.mode {
+                    let name = args[0].clone();
+                    let inbound = match args[1].as_str() {
+                        "in" => true,
+                        "out" => false,
+                        _ => {
+                            ctx.terminal("% Write in or out.\r\n");
+                            return false;
+                        }
+                    };
+                    if cmd == Cmd::AccessGroup {
+                        if self.acl_extended(&name).is_none() {
+                            ctx.terminal("% That access list does not exist yet. Packets are not filtered until it does.\r\n");
+                        }
+                        let slot = if inbound {
+                            &mut self.ifaces[p].acl.inbound
+                        } else {
+                            &mut self.ifaces[p].acl.outbound
+                        };
+                        *slot = Some(name);
+                    } else {
+                        let slot = if inbound {
+                            &mut self.ifaces[p].acl.inbound
+                        } else {
+                            &mut self.ifaces[p].acl.outbound
+                        };
+                        if slot.as_deref() == Some(name.as_str()) {
+                            *slot = None;
+                        }
+                    }
+                    self.changed(ctx);
+                }
+            }
             Cmd::ShowOspf => ctx.terminal(self.show_ospf()),
             Cmd::ShowOspfNeighbor => ctx.terminal(self.show_ospf_neighbors(ctx.now)),
             Cmd::ShowOspfDatabase => ctx.terminal(self.show_ospf_database()),
@@ -678,6 +790,12 @@ impl Router {
             if let Some(v) = i.vlan {
                 out.push_str(&format!(" encapsulation dot1q {v}\r\n"));
             }
+            if let Some(n) = &i.acl.inbound {
+                out.push_str(&format!(" ip access-group {n} in\r\n"));
+            }
+            if let Some(n) = &i.acl.outbound {
+                out.push_str(&format!(" ip access-group {n} out\r\n"));
+            }
             match i.addr {
                 Some((ip, mask)) => out.push_str(&format!(" ip address {ip} {mask}\r\n")),
                 None => out.push_str(" no ip address\r\n"),
@@ -702,6 +820,7 @@ impl Router {
             }
             out.push_str("!\r\n");
         }
+        out.push_str(&self.acl_running_lines());
         for s in &self.statics {
             out.push_str(&format!(
                 "ip route {} {} {}\r\n",

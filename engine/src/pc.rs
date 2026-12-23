@@ -641,6 +641,7 @@ impl Pc {
                 let text = match why {
                     Unreachable::Net => "Destination Net Unreachable",
                     Unreachable::Host => "Destination Host Unreachable",
+                    Unreachable::Prohibited => "Packet filtered",
                 };
                 ctx.note(format!(
                     "ICMP: {} says the destination is unreachable. It could not deliver sequence {seq}.",
@@ -663,6 +664,7 @@ impl Pc {
         let flag = match text {
             "Destination Net Unreachable" => Some("!N"),
             "Destination Host Unreachable" => Some("!H"),
+            "Packet filtered" => Some("!X"),
             _ => None,
         };
         if self.trace_reply(ctx, from, id, seq, flag) {
