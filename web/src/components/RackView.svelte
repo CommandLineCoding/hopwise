@@ -105,6 +105,7 @@
             <text class="sub" x={NUMBERS + 58} y={r.y + 42}>{summaryFor(r.d.kind, r.d.ports, r.d.serial)}</text>
             {#each r.ports as p (p.port)}
               <text class="port-name" x={p.x + 8} y={p.y - 4} text-anchor="middle">{p.port}</text>
+              {#if !samePatch(plan, p.link)}<path class="leaves" d="M {p.x + 8} {p.y + 10} V {r.y + BLOCK + 6} m -3 -4 l 3 4 l 3 -4" />{/if}
               <rect class={['port', { down: sim.linkUp[p.link.id] === false }]} x={p.x} y={p.y} width="16" height="10" rx="2" />
             {/each}
           </g>
@@ -202,6 +203,13 @@
   }
   .port.down {
     stroke: var(--bad);
+  }
+  .leaves {
+    fill: none;
+    stroke: var(--text-2);
+    stroke-width: 1.5;
+    stroke-linecap: round;
+    stroke-linejoin: round;
   }
   .patch {
     fill: none;
