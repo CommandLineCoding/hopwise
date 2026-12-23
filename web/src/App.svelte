@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { onMount } from 'svelte';
+  import { onMount, untrack } from 'svelte';
   import { openFileObject } from './lib/actions';
   import { ws } from './lib/app';
   import { settings } from './lib/settings.svelte';
@@ -29,9 +29,13 @@
   let slow = $state(false);
   const route = $derived(router.route);
 
-  // The engine starts for the workspace only. The information pages and the not found page do not need it.
+  // The engine starts where a lab can be opened: the workspace and the library. The information pages
+  // and the not found page do not need it. A lab that was loaded before the engine was ready is sent to it.
   $effect(() => {
-    if (route.name === 'app') void sim.start();
+    if (route.name !== 'app' && route.name !== 'library' && route.name !== 'lab') return;
+    void sim.start().then((started) => {
+      if (started) void untrack(() => sim.syncLab(ws.lab.data())).catch(() => undefined);
+    });
   });
 
   onMount(() => {
