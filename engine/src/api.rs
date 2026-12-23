@@ -98,6 +98,16 @@ pub enum Command {
         /// Each record is a name and an address.
         #[serde(default)]
         dns_records: Vec<DnsRecordIn>,
+        #[serde(default)]
+        http_enabled: bool,
+        /// The text of the page. Empty means a short page that names the site.
+        #[serde(default)]
+        http_page: String,
+    },
+    /// A web request from the Browser tab of a device. The answer comes back as an `http` event.
+    HttpGet {
+        device: DeviceId,
+        url: String,
     },
     /// Shuts a switch port down, or switches it on.
     SetPort {
@@ -340,6 +350,8 @@ impl Network {
                 dhcp_size,
                 dns_enabled,
                 dns_records,
+                http_enabled,
+                http_page,
             } => {
                 let first = parse_optional("The first address", &dhcp_first)?;
                 let mut records = Vec::new();
@@ -360,8 +372,14 @@ impl Network {
                         dhcp_size,
                         dns_enabled,
                         dns_records: records,
+                        http_enabled,
+                        http_page,
                     },
                 )?;
+                self.apply(Command::Snapshot { device })
+            }
+            Command::HttpGet { device, url } => {
+                self.http_get(device, &url)?;
                 self.apply(Command::Snapshot { device })
             }
             Command::SetPort { device, port, up } => {

@@ -164,6 +164,8 @@ pub struct ServiceSettings {
     pub dhcp_size: u16,
     pub dns_enabled: bool,
     pub dns_records: Vec<(String, std::net::Ipv4Addr)>,
+    pub http_enabled: bool,
+    pub http_page: String,
 }
 
 /// What a home router shows besides the routing: its internet side, its DHCP pool and its NAT table.
@@ -194,6 +196,8 @@ pub struct ServicesView {
     pub leases: Vec<crate::services::LeaseRow>,
     pub dns_enabled: bool,
     pub dns_records: Vec<DnsRecordRow>,
+    pub http_enabled: bool,
+    pub http_page: String,
 }
 
 /// A snapshot is built, serialised and dropped at once, so the size of the largest variant does not matter.
@@ -1075,7 +1079,25 @@ impl Network {
         dhcp.trim_leases();
         pc.services.dns.enabled = s.dns_enabled;
         pc.services.dns.records = s.dns_records;
+        if s.http_page.len() > 2000 {
+            return Err("The page can have up to 2000 characters".to_string());
+        }
+        pc.services.http.enabled = s.http_enabled;
+        pc.services.http.page = s.http_page;
         Ok(())
+    }
+
+    /// Starts a web request for a device, as the Browser tab does.
+    pub fn http_get(&mut self, id: DeviceId, url: &str) -> Result<(), String> {
+        if !matches!(self.devices.get(&id), Some(Device::Pc(_))) {
+            return Err("this device has no browser".to_string());
+        }
+        self.run(id, |d, ctx| {
+            if let Device::Pc(pc) = d {
+                pc.http_get(ctx, url, true);
+            }
+        })
+        .map(|_| ())
     }
 
     pub fn clear_arp(&mut self, id: DeviceId) -> Result<(), String> {
@@ -1328,6 +1350,8 @@ impl Network {
                         dhcp_size: pc.services.dhcp.size,
                         leases: pc.leases(),
                         dns_enabled: pc.services.dns.enabled,
+                        http_enabled: pc.services.http.enabled,
+                        http_page: pc.services.http.page.clone(),
                         dns_records: pc
                             .services
                             .dns

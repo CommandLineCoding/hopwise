@@ -22,6 +22,30 @@ pub struct DhcpService {
 pub struct Services {
     pub dhcp: DhcpService,
     pub dns: DnsService,
+    pub http: HttpService,
+}
+
+/// A web server that answers GET requests on port 80.
+#[derive(Clone, Debug, Default)]
+pub struct HttpService {
+    pub enabled: bool,
+    /// The text of the page. When it is empty the server makes a short page that names the site.
+    pub page: String,
+}
+
+impl HttpService {
+    /// The status and body for a request, as the server sends them.
+    pub fn answer(&self, host: &str, path: &str) -> (u16, String) {
+        let path = path.split(['?', '#']).next().unwrap_or("/");
+        if path != "/" && path != "/index.html" {
+            return (404, "404 Not Found".to_string());
+        }
+        if self.page.is_empty() {
+            (200, format!("Welcome to {host}"))
+        } else {
+            (200, self.page.clone())
+        }
+    }
 }
 
 /// One row of the lease table in a server's panel.

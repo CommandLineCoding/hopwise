@@ -58,6 +58,15 @@ pub enum SimEvent {
         time_us: Time,
         text: String,
     },
+    /// A web request from the Browser tab ended.
+    Http {
+        time_us: Time,
+        device: DeviceId,
+        url: String,
+        status: Option<u16>,
+        body: String,
+        error: String,
+    },
     /// An entry was added to the event log. Read it with the `event_log` command.
     FrameEvent {
         index: usize,

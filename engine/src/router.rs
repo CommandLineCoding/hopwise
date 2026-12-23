@@ -575,6 +575,9 @@ impl Router {
                 IpBody::Dns(_) => {
                     ctx.note("DNS: this router is not a DNS server, so the message is ignored.")
                 }
+                IpBody::Tcp(_) => ctx.note(
+                    "TCP: nothing on this router listens on that port, so the segment is ignored.",
+                ),
                 IpBody::Icmp(Icmp::EchoReply { id, seq }) => self.on_ping_reply(ctx, id, seq),
                 IpBody::Icmp(Icmp::Unreachable { id, seq, .. }) => {
                     self.on_ping_error(ctx, id, seq, 'U')

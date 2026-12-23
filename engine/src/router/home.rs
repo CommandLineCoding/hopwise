@@ -21,6 +21,7 @@ const NAT_LIMIT: usize = 256;
 enum NatKind {
     Icmp,
     Udp,
+    Tcp,
 }
 
 #[derive(Clone)]
@@ -115,6 +116,7 @@ impl Router {
                 protocol: match e.kind {
                     NatKind::Icmp => "ICMP",
                     NatKind::Udp => "UDP",
+                    NatKind::Tcp => "TCP",
                 },
                 inside: format!("{}:{}", e.inside, e.inside_key),
                 outside: format!(
@@ -327,6 +329,7 @@ impl Router {
                 Some((NatKind::Icmp, *id))
             }
             IpBody::Dns(d) if d.kind != DnsKind::Query => Some((NatKind::Udp, d.client_port)),
+            IpBody::Tcp(t) => Some((NatKind::Tcp, t.dst_port)),
             _ => None,
         };
         let entry = found.and_then(|(kind, key)| {
@@ -358,6 +361,7 @@ impl Router {
                 | Icmp::TimeExceeded { id, .. },
             ) => *id = entry.inside_key,
             IpBody::Dns(d) => d.client_port = entry.inside_key,
+            IpBody::Tcp(t) => t.dst_port = entry.inside_key,
             _ => {}
         }
         Some(packet)
@@ -383,6 +387,7 @@ impl Router {
         let (kind, key) = match &packet.body {
             IpBody::Icmp(Icmp::EchoRequest { id, .. }) => (NatKind::Icmp, *id),
             IpBody::Dns(d) if d.kind == DnsKind::Query => (NatKind::Udp, d.client_port),
+            IpBody::Tcp(t) => (NatKind::Tcp, t.src_port),
             _ => {
                 // Errors and other protocols have no entry to make, so they keep their address.
                 return packet;
@@ -430,6 +435,7 @@ impl Router {
         match &mut packet.body {
             IpBody::Icmp(Icmp::EchoRequest { id, .. }) => *id = outside_key,
             IpBody::Dns(Dns { client_port, .. }) => *client_port = outside_key,
+            IpBody::Tcp(t) => t.src_port = outside_key,
             _ => {}
         }
         packet
