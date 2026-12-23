@@ -1,0 +1,235 @@
+{
+  "format": "hopwise-lab",
+  "version": 1,
+  "name": "spanning-tree-loop",
+  "devices": [
+    {
+      "id": 1,
+      "kind": "pc",
+      "name": "PC0",
+      "x": 96,
+      "y": 336,
+      "config": {
+        "ip": "192.168.1.10",
+        "mask": "255.255.255.0",
+        "gateway": "",
+        "dns": ""
+      }
+    },
+    {
+      "id": 2,
+      "kind": "pc",
+      "name": "PC1",
+      "x": 624,
+      "y": 336,
+      "config": {
+        "ip": "192.168.1.11",
+        "mask": "255.255.255.0",
+        "gateway": "",
+        "dns": ""
+      }
+    },
+    {
+      "id": 3,
+      "kind": "switch",
+      "name": "Switch0",
+      "x": 264,
+      "y": 336
+    },
+    {
+      "id": 4,
+      "kind": "switch",
+      "name": "Switch1",
+      "x": 360,
+      "y": 144
+    },
+    {
+      "id": 5,
+      "kind": "switch",
+      "name": "Switch2",
+      "x": 456,
+      "y": 336
+    }
+  ],
+  "links": [
+    {
+      "id": 6,
+      "a": {
+        "device": 1,
+        "port": "eth0"
+      },
+      "b": {
+        "device": 3,
+        "port": "fa0/1"
+      },
+      "cable": "straight"
+    },
+    {
+      "id": 7,
+      "a": {
+        "device": 2,
+        "port": "eth0"
+      },
+      "b": {
+        "device": 5,
+        "port": "fa0/1"
+      },
+      "cable": "straight"
+    },
+    {
+      "id": 8,
+      "a": {
+        "device": 3,
+        "port": "fa0/2"
+      },
+      "b": {
+        "device": 4,
+        "port": "fa0/2"
+      },
+      "cable": "cross"
+    },
+    {
+      "id": 9,
+      "a": {
+        "device": 4,
+        "port": "fa0/3"
+      },
+      "b": {
+        "device": 5,
+        "port": "fa0/3"
+      },
+      "cable": "cross"
+    },
+    {
+      "id": 10,
+      "a": {
+        "device": 3,
+        "port": "fa0/3"
+      },
+      "b": {
+        "device": 5,
+        "port": "fa0/2"
+      },
+      "cable": "cross"
+    }
+  ],
+  "notes": [],
+  "nextId": 11,
+  "guide": {
+    "title": "Spanning tree",
+    "steps": [
+      {
+        "text": "Look at the loop. The three switches are joined in a triangle, and spanning tree is off. A broadcast would circle until the hop limit ends it",
+        "checks": []
+      },
+      {
+        "text": "Turn spanning tree on for all three switches",
+        "checks": [
+          {
+            "kind": "command",
+            "device": "Switch0",
+            "lines": [
+              "enable",
+              "show running-config"
+            ],
+            "expect": "spanning-tree mode",
+            "label": "Spanning tree is on at Switch0",
+            "hint": "Open the Config tab of the switch, turn on Spanning tree and press Apply."
+          },
+          {
+            "kind": "command",
+            "device": "Switch1",
+            "lines": [
+              "enable",
+              "show running-config"
+            ],
+            "expect": "spanning-tree mode",
+            "label": "Spanning tree is on at Switch1"
+          },
+          {
+            "kind": "command",
+            "device": "Switch2",
+            "lines": [
+              "enable",
+              "show running-config"
+            ],
+            "expect": "spanning-tree mode",
+            "label": "Spanning tree is on at Switch2"
+          }
+        ]
+      },
+      {
+        "text": "Wait about 10 seconds. The ports listen, then learn, then forward. Switch0 has the lowest MAC address, so it is the root bridge",
+        "checks": [
+          {
+            "kind": "command",
+            "device": "Switch0",
+            "lines": [
+              "enable",
+              "show spanning-tree"
+            ],
+            "expect": "This bridge is the root",
+            "label": "Switch0 is the root bridge",
+            "hint": "Give it a few seconds. A port needs 5 seconds to listen and 5 to learn."
+          }
+        ]
+      },
+      {
+        "text": "Find the blocked port. It is on Switch2, on the cable to Switch1",
+        "checks": [
+          {
+            "kind": "command",
+            "device": "Switch2",
+            "lines": [
+              "enable",
+              "show spanning-tree"
+            ],
+            "expect": "BLK",
+            "label": "One port of Switch2 is blocking",
+            "hint": "The Tables tab of Switch2 lists each port with its role and state."
+          },
+          {
+            "kind": "command",
+            "device": "Switch2",
+            "lines": [
+              "enable",
+              "show spanning-tree"
+            ],
+            "expect": "Altn",
+            "label": "That port is the alternate port"
+          }
+        ]
+      },
+      {
+        "text": "Ping PC1 from PC0. The frames use the tree and never loop",
+        "checks": [
+          {
+            "kind": "command",
+            "device": "PC0",
+            "lines": [
+              "ping -c 1 192.168.1.11"
+            ],
+            "expect": "1 received",
+            "label": "PC0 can reach PC1"
+          }
+        ]
+      },
+      {
+        "text": "Make Switch2 the root with priority 4096 and see the blocked port move",
+        "checks": [
+          {
+            "kind": "command",
+            "device": "Switch2",
+            "lines": [
+              "enable",
+              "show spanning-tree"
+            ],
+            "expect": "This bridge is the root",
+            "label": "Switch2 is now the root bridge",
+            "hint": "Set a priority lower than 32768 on Switch2 and press Apply."
+          }
+        ]
+      }
+    ]
+  }
+}

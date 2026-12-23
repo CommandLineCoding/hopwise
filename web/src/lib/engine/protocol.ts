@@ -1,6 +1,6 @@
 /** Shapes of what the engine sends. They mirror engine/src/event.rs and network.rs. */
 
-export type Proto = 'arp' | 'icmp' | 'udp' | 'dhcp' | 'dns' | 'tcp' | 'http' | 'smtp' | 'pop3' | 'ospf';
+export type Proto = 'arp' | 'icmp' | 'udp' | 'dhcp' | 'dns' | 'tcp' | 'http' | 'smtp' | 'pop3' | 'ospf' | 'stp';
 
 export interface FrameInfo {
   ethernet: { dst: string; src: string; ethertype: string; vlan: number | null };
@@ -15,6 +15,7 @@ export interface FrameInfo {
   http: { start_line: string; host: string; length: number } | null;
   mail: { protocol: string; text: string } | null;
   ospf: { packet: string; router_id: string; area: string; lines: string[] } | null;
+  stp: { root: string; cost: number; sender: string; port: number } | null;
 }
 
 export interface MailMessage {
@@ -69,6 +70,7 @@ export type SimEvent =
   | { type: 'config_changed'; device: number }
   | { type: 'notice'; time_us: number; text: string }
   | { type: 'info'; time_us: number; text: string }
+  | { type: 'stp'; device: number; port: string; state: 'blocking' | 'listening' | 'learning' | 'forwarding' }
   | { type: 'mail'; time_us: number; device: number; action: 'send' | 'fetch'; ok: boolean; error: string; messages: MailMessage[] }
   | { type: 'http'; time_us: number; device: number; url: string; status: number | null; body: string; error: string }
   | { type: 'frame_event'; index: number }
@@ -142,6 +144,7 @@ export interface SwitchSnapshot {
   name: string;
   mac_table: { vlan: number; mac: string; port: string; age_s: number }[];
   vlans: { id: number; name: string; ports: string[] }[];
+  stp: { enabled: boolean; priority: number; bridge_id: string; root_id: string; is_root: boolean; root_cost: number; root_port: string | null; ports: { port: string; role: 'root' | 'designated' | 'alternate' | 'disabled'; state: 'blocking' | 'listening' | 'learning' | 'forwarding'; cost: number }[] };
   ports: { port: string; connected_to: string | null; up: boolean; admin_up: boolean; mode: 'access' | 'trunk'; vlan: number; allowed: number[] }[];
   traffic: TrafficRow[];
 }

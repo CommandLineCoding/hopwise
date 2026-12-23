@@ -399,3 +399,20 @@ describe('VLANs in lab files', () => {
     expect(r.router?.subs).toEqual([{ port: 'g0/0.10', vlan: 10, ip: '192.168.10.1', mask: '255.255.255.0', up: true }]);
   });
 });
+
+describe('spanning tree in lab files', () => {
+  const open = (stp: unknown) => {
+    const text = JSON.stringify({ format: 'hopwise-lab', version: 1, links: [], devices: [{ id: 1, kind: 'switch', name: 'Switch0', x: 0, y: 0, switch: { shutdown: [], stp } }] });
+    const result = parse(text);
+    return result.ok ? result.lab.devices[0].switch?.stp : undefined;
+  };
+  it('keeps it when on, with the priority', () => {
+    expect(open({ enabled: true, priority: 4096 })).toEqual({ enabled: true, priority: 4096 });
+  });
+  it('uses the default priority when the number is not a multiple of 4096', () => {
+    expect(open({ enabled: true, priority: 100 })?.priority).toBe(32768);
+  });
+  it('leaves it out when off', () => {
+    expect(open({ enabled: false, priority: 4096 })).toBeUndefined();
+  });
+});

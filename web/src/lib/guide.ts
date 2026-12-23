@@ -538,6 +538,44 @@ export const chapters: Chapter[] = [
           },
         ],
       },
+      {
+        id: '3.15',
+        num: '3.15',
+        title: 'VLANs and trunks',
+        blocks: [
+          {
+            t: 'p',
+            text: 'A VLAN splits one switch into separate broadcast domains. In the Config tab of a switch add a VLAN with a number and a name, and in the Ports table give each port a mode. An access port carries one VLAN and sends its frames without a tag. A trunk carries several VLANs on one cable and puts an 802.1Q tag with the VLAN number on every frame, except those of its native VLAN. Leave Allowed empty and a trunk carries every VLAN, or list the VLANs to limit it. VLAN 1 is the default, and every port starts in it.',
+          },
+          {
+            t: 'p',
+            text: 'A switch keeps one MAC table for each VLAN and floods a broadcast only to the ports of the VLAN it came in on, so two PCs in different VLANs cannot reach each other, even in the same subnet. A frame for a VLAN that is not in the list is dropped, and a port in a missing VLAN carries nothing. The Tables tab shows the VLAN of every MAC address and a VLAN table. In the layer view of a frame on a trunk the 802.1Q VLAN field shows the tag.',
+          },
+          {
+            t: 'p',
+            text: 'To join two VLANs a router is needed, because each VLAN is its own network. Router on a stick uses one cable: connect a router port to a trunk, and on the router add a sub-interface for each VLAN, such as g0/0.10 for VLAN 10, with the VLAN number and an address in that VLAN. The PCs use that address as their default gateway. A packet from one VLAN goes up to the router and comes back down the same cable with the tag of the other VLAN. In the CLI the same is `interface g0/0.10`, `encapsulation dot1q 10` and `ip address ...`. The switch takes `vlan 10`, `name sales`, `switchport mode access`, `switchport access vlan 10`, `switchport mode trunk` and `switchport trunk allowed vlan 10,20`, and shows the result with `show vlan brief` and `show interfaces trunk`. Hopwise has no VLAN trunking protocol, so each switch is set by hand.',
+          },
+        ],
+      },
+      {
+        id: '3.16',
+        num: '3.16',
+        title: 'Spanning tree',
+        blocks: [
+          {
+            t: 'p',
+            text: 'Cables that form a loop make frames circle for ever. Spanning tree keeps the loop from carrying any. Turn it on in the Config tab of each switch, or with `spanning-tree` in the CLI. The switches choose a root bridge, the one with the lowest priority and then the lowest MAC address. Every other switch picks the port with the cheapest path to the root as its root port, and on each cable one end is the designated port. A port that is neither is blocked. A Fast Ethernet link costs 19 and a Gigabit link costs 4.',
+          },
+          {
+            t: 'p',
+            text: 'Switches talk by BPDUs, small frames sent to a group address every 2 seconds out of the designated ports. A port begins in blocking, listens for 5 seconds, learns addresses for 5 more, and then forwards. A cable end on the canvas is orange while its port is blocking and yellow while it listens or learns. The Tables tab lists the role and the state of every port. If a cable is lost, a blocked port opens after the BPDUs stop for 6 seconds. Give a switch a lower priority, a multiple of 4096, to make it the root.',
+          },
+          {
+            t: 'p',
+            text: 'The timers are shorter than the standard 15 seconds. There is one tree for all VLANs, and no rapid spanning tree. Spanning tree is off in a new switch, so that a loop can be tried first as a lesson, where a real switch has it on.',
+          },
+        ],
+      },
     ],
     summary: [
       'A PC has Config, Terminal, Browser, Mail, Tables and Traffic tabs. A switch has Config, CLI, Tables and Traffic.',

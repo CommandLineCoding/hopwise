@@ -132,6 +132,18 @@ export function headers(info: FrameInfo): Header[] {
       ],
     });
   }
+  if (info.stp) {
+    const s = info.stp;
+    out.push({
+      title: 'Spanning tree BPDU',
+      fields: [
+        { name: 'Root bridge', value: s.root },
+        { name: 'Cost to the root', value: String(s.cost) },
+        { name: 'Sending bridge', value: s.sender },
+        { name: 'Sending port', value: String(s.port) },
+      ],
+    });
+  }
   if (info.ospf) {
     const o = info.ospf;
     out.push({

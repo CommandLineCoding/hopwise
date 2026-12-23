@@ -37,6 +37,26 @@ export interface LibraryLab {
 
 export const prebuilt: LibraryLab[] = [
   {
+    id: 'spanning-tree-loop',
+    title: 'Spanning tree: a loop with three switches',
+    unit: 2,
+    file: 'spanning-tree-loop.clc',
+    devices: 5,
+    preview: ['switch', 'switch', 'switch'],
+    covers: 'Three switches cabled in a triangle, which is a loop, with a PC on two of them. Spanning tree is off. You turn it on, watch the switches choose a root and block one port, and then move the root by changing a priority.',
+    tasks: [
+      'Look at the cables. Switch0, Switch1 and Switch2 form a loop. With spanning tree off, a broadcast frame would circle until the hop limit ends it.',
+      'Open the Config tab of each switch, turn Spanning tree on and press Apply.',
+      'Wait about 10 seconds. The cable ends change colour as ports go from blocking to listening, learning and forwarding. One end stays orange, the blocked port.',
+      'Open the Tables tab of Switch2. It lists each port with its role and state. The root port is the cheapest path to the root, and the alternate port is blocked.',
+      'Ping PC1 from PC0. The frames follow the tree.',
+      'Switch to Simulation mode and step through the first events. Each switch sends BPDUs to a group address, and every switch says in its notes who it thinks the root is.',
+      'Give Switch2 the priority 4096. It becomes the root, and the blocked port moves.',
+      'Delete the cable between Switch0 and Switch2. After about 6 seconds the blocked port opens and the ping still works.',
+    ],
+    source: 'prebuilt',
+  },
+  {
     id: 'vlans-on-one-switch',
     title: 'VLANs on one switch',
     unit: 2,
@@ -47,7 +67,7 @@ export const prebuilt: LibraryLab[] = [
     tasks: [
       'Ping PC2 from PC0. It works, because every port is in VLAN 1.',
       'Open the Config tab of Switch0. Add VLAN 10 named sales and VLAN 20 named lab.',
-      'In the Ports table, put fa0/1 and fa0/2 in VLAN 10 and fa0/3 and fa0/4 in VLAN 20, then press Apply VLANs.',
+      'In the Ports table, put fa0/1 and fa0/2 in VLAN 10 and fa0/3 and fa0/4 in VLAN 20, then press Apply.',
       'Ping PC1 from PC0 and PC3 from PC2. Both work. Ping PC2 from PC0. It fails.',
       'Open the Tables tab. The MAC table now has a VLAN column, and the VLAN table lists the access ports.',
       'Switch to Simulation mode and ping PC1 from PC0. The broadcast is flooded only to the ports of VLAN 10.',

@@ -81,6 +81,10 @@ function readSwitch(value: unknown): SwitchSettings | undefined {
     }
     if (Object.keys(ports).length > 0) settings.ports = ports;
   }
+  if (isObject(value.stp) && value.stp.enabled === true) {
+    const priority = isInt(value.stp.priority) && value.stp.priority <= 61440 && value.stp.priority % 4096 === 0 ? value.stp.priority : 32768;
+    settings.stp = { enabled: true, priority };
+  }
   return switchIsEmpty(settings) ? undefined : settings;
 }
 

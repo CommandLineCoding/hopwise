@@ -31,6 +31,8 @@
   let newVlanName = $state('');
   let vlanProblem = $state('');
   let showAll = $state(false);
+  let stpOn = $state(false);
+  let stpPriority = $state(32768);
   let vlanKey = '';
 
   $effect(() => {
@@ -39,6 +41,8 @@
     vlanKey = now;
     vlans = (device?.switch?.vlans ?? []).map((v) => ({ ...v }));
     ports = Object.fromEntries(Object.entries(device?.switch?.ports ?? {}).map(([p, s]) => [p, { ...s, allowed: [...s.allowed] }]));
+    stpOn = device?.switch?.stp?.enabled === true;
+    stpPriority = device?.switch?.stp?.priority ?? 32768;
     vlanProblem = '';
   });
 
@@ -94,6 +98,7 @@
     const next: SwitchSettings = { shutdown: [...(device?.switch?.shutdown ?? [])] };
     if (vlans.length > 0) next.vlans = vlans.map((v) => ({ ...v }));
     if (Object.keys(ports).length > 0) next.ports = $state.snapshot(ports) as Record<string, SwitchPortSetting>;
+    if (stpOn) next.stp = { enabled: true, priority: stpPriority };
     vlanProblem = (await ws.applySwitch(id, next)) ?? '';
     if (!vlanProblem) ws.toast('Settings applied.');
   }
@@ -125,6 +130,21 @@
 </form>
 
 {#if isSwitch}
+  <h3>Spanning tree</h3>
+  <div class="stp">
+    <span id="stp-label">Keep loops from forming</span>
+    <button type="button" class="toggle" role="switch" aria-checked={stpOn} aria-labelledby="stp-label" onclick={() => (stpOn = !stpOn)} disabled={ws.lab.readOnly}></button>
+  </div>
+  {#if stpOn}
+    <label class="label" for="stp-priority">Priority</label>
+    <select id="stp-priority" class="field slim" bind:value={stpPriority} disabled={ws.lab.readOnly}>
+      {#each Array.from({ length: 16 }, (_, i) => i * 4096) as p (p)}<option value={p}>{p}</option>{/each}
+    </select>
+    <p class="facts">The switch with the lowest priority, and then the lowest MAC address, becomes the root bridge. Give a switch a low number to choose it as the root. Press Apply below.</p>
+  {:else}
+    <p class="facts">Off, as in a lab where a loop of cables is meant to cause a storm. A real switch has it on.</p>
+  {/if}
+
   <h3>VLANs</h3>
   <table class="data">
     <thead><tr><th>VLAN</th><th>Name</th><th></th></tr></thead>
@@ -179,7 +199,7 @@
   <p class="facts">An access port carries one VLAN and sends frames without a tag. A trunk carries several VLANs, with a tag on each frame except those of its native VLAN. Leave Allowed empty to carry every VLAN. A port in a VLAN that is not in the list carries nothing.</p>
   {#if vlanProblem}<p class="problem" role="alert">{vlanProblem}</p>{/if}
   <div class="actions">
-    <button type="button" class="btn primary" onclick={() => void applyVlans()} disabled={ws.lab.readOnly}>Apply VLANs</button>
+    <button type="button" class="btn primary" onclick={() => void applyVlans()} disabled={ws.lab.readOnly}>Apply</button>
   </div>
 {/if}
 
@@ -219,6 +239,12 @@
     font-size: 12.5px;
     color: var(--accent);
     text-decoration: underline;
+  }
+  .stp {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    font-size: 13px;
   }
   .dim {
     font-size: 12.5px;

@@ -93,6 +93,20 @@
     <p class="help">The switch learns each sender's MAC from the port its frame came in on. Frames for an unknown MAC go out of every other port.</p>
   {/if}
 
+  {#if device.kind === 'switch' && sw.stp.enabled}
+    <h3>Spanning tree</h3>
+    <p class="help">{sw.stp.is_root ? 'This switch is the root bridge.' : `The root bridge is ${sw.stp.root_id}, ${sw.stp.root_cost} away through ${sw.stp.root_port ?? 'no port'}.`} This bridge is {sw.stp.bridge_id}.</p>
+    <table class="data">
+      <thead><tr><th>Port</th><th>Role</th><th>State</th><th>Cost</th></tr></thead>
+      <tbody>
+        {#each sw.stp.ports as row (row.port)}
+          <tr><td>{row.port}</td><td>{row.role}</td><td>{row.state}</td><td>{row.cost}</td></tr>
+        {/each}
+      </tbody>
+    </table>
+    <p class="help">A port begins in blocking. It listens for 5 seconds, learns for 5 more, and then forwards. A blocked port is the one that closes a loop. The timers are shorter than the standard 15 seconds.</p>
+  {/if}
+
   {#if device.kind === 'switch' && (sw.vlans.length > 1 || sw.ports.some((p) => p.mode === 'trunk'))}
     <h3>VLANs</h3>
     <table class="data">
