@@ -628,6 +628,9 @@ impl Pc {
             IpBody::Rip(_) => {
                 ctx.note("RIP: a PC does not run a routing protocol, so it ignores the message.")
             }
+            IpBody::Ospf(_) => {
+                ctx.note("OSPF: a PC does not run a routing protocol, so it ignores the message.")
+            }
             IpBody::Dhcp(_) => {}
             IpBody::Dns(d) => self.on_dns(ctx, packet.src, packet.dst, d),
             IpBody::Tcp(t) => self.on_tcp(ctx, packet.src, packet.dst, t),

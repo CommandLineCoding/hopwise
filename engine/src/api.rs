@@ -20,6 +20,12 @@ pub struct DnsRecordIn {
 }
 
 #[derive(Deserialize)]
+pub struct OspfNetworkIn {
+    pub network: String,
+    pub wildcard: String,
+}
+
+#[derive(Deserialize)]
 pub struct Endpoint {
     pub device: DeviceId,
     pub port: String,
@@ -180,6 +186,13 @@ pub enum Command {
         device: DeviceId,
         enabled: bool,
         networks: Vec<String>,
+    },
+    /// Turns OSPF on or off. Every network is in area 0. The wildcard is a mask with its bits turned over, such as 0.0.0.255.
+    SetOspf {
+        device: DeviceId,
+        enabled: bool,
+        process: u16,
+        networks: Vec<OspfNetworkIn>,
     },
     AddStaticRoute {
         device: DeviceId,
@@ -560,6 +573,31 @@ impl Network {
                     parsed.push(ip);
                 }
                 self.set_rip(device, enabled, parsed)?;
+                self.apply(Command::Snapshot { device })
+            }
+            Command::SetOspf {
+                device,
+                enabled,
+                process,
+                networks,
+            } => {
+                let mut parsed = Vec::new();
+                for n in &networks {
+                    let network = parse_optional("The network", &n.network)?
+                        .ok_or("A network statement is empty".to_string())?;
+                    let wildcard = parse_optional("The wildcard mask", &n.wildcard)?
+                        .ok_or("A network statement has no wildcard mask".to_string())?;
+                    if crate::router::ospf::wildcard_prefix(wildcard).is_none() {
+                        return Err(format!(
+                            "{wildcard} is not a wildcard mask. It is a run of 0 bits followed by 1 bits, such as 0.0.0.255"
+                        ));
+                    }
+                    parsed.push((network, wildcard));
+                }
+                if process == 0 {
+                    return Err("The process number is a whole number from 1 to 65535".to_string());
+                }
+                self.set_ospf(device, enabled, process, parsed)?;
                 self.apply(Command::Snapshot { device })
             }
             Command::AddStaticRoute {

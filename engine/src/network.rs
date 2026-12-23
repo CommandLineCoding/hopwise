@@ -270,6 +270,7 @@ pub enum Snapshot {
         routes: Vec<RoutingRow>,
         static_routes: Vec<StaticRow>,
         rip: RipRow,
+        ospf: crate::router::OspfView,
         arp: Vec<RouterArpRow>,
         home: Option<HomeView>,
         traffic: Vec<TrafficRow>,
@@ -1286,6 +1287,31 @@ impl Network {
         Ok(())
     }
 
+    pub fn set_ospf(
+        &mut self,
+        id: DeviceId,
+        enabled: bool,
+        process: u16,
+        networks: Vec<(std::net::Ipv4Addr, std::net::Ipv4Addr)>,
+    ) -> Result<(), String> {
+        match self.devices.get(&id) {
+            Some(Device::Router(_)) => {}
+            Some(_) => return Err("only a router runs OSPF".to_string()),
+            None => return Err(format!("no device {id}")),
+        }
+        self.storming = false;
+        self.push_history();
+        let recorded = self.run(id, |d, ctx| {
+            if let Device::Router(r) = d {
+                r.set_ospf(ctx, enabled, process, networks);
+            }
+        })?;
+        if !self.log_origination(id, recorded) {
+            self.drop_history_entry();
+        }
+        Ok(())
+    }
+
     pub fn set_rip(
         &mut self,
         id: DeviceId,
@@ -1497,6 +1523,7 @@ impl Network {
                 routes: r.routing_rows(),
                 static_routes: r.static_rows(),
                 rip: r.rip_row(),
+                ospf: r.ospf_view(self.now),
                 arp: r.arp_rows(self.now),
                 home: r.wan_state().map(|state| HomeView {
                     wan_state: state.label(),

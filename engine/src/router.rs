@@ -20,7 +20,9 @@ use crate::frame::{
 
 mod cli;
 mod home;
+pub mod ospf;
 pub use home::NatRow;
+pub use ospf::OspfView;
 
 const SECOND: Time = 1_000_000;
 const ARP_LIFETIME: Time = 240 * SECOND;
@@ -65,6 +67,7 @@ enum RouteKind {
     Connected,
     Static,
     Rip,
+    Ospf,
 }
 
 impl RouteKind {
@@ -73,6 +76,7 @@ impl RouteKind {
         match self {
             RouteKind::Connected => 0,
             RouteKind::Static => 1,
+            RouteKind::Ospf => 110,
             RouteKind::Rip => 120,
         }
     }
@@ -159,6 +163,7 @@ pub struct Router {
     resolving: HashMap<Ipv4Addr, u8>,
     waiting: Vec<Waiting>,
     rip: RipState,
+    ospf: ospf::OspfState,
     cli: cli::Cli,
     /// Set on a home router: DHCP on both sides and NAT.
     home: Option<home::Home>,
@@ -178,7 +183,7 @@ pub struct InterfaceRow {
 
 #[derive(Serialize)]
 pub struct RoutingRow {
-    /// `C` for connected, `S` for static, `R` for RIP.
+    /// `C` for connected, `S` for static, `R` for RIP, `O` for OSPF.
     #[serde(rename = "type")]
     pub kind: &'static str,
     pub network: String,
@@ -224,6 +229,7 @@ impl Router {
             resolving: HashMap::new(),
             waiting: Vec::new(),
             rip: RipState::default(),
+            ospf: ospf::OspfState::default(),
             cli: cli::Cli::new(id),
             home: None,
             traffic: TrafficLog::default(),
@@ -308,9 +314,13 @@ impl Router {
         if !up {
             self.forget_port(port);
             self.rip_port_down(ctx, port);
-        } else if self.rip.enabled && self.rip_ports().contains(&port) {
-            self.send_rip_request(ctx, port);
-            self.send_rip_update(ctx, port, None);
+            self.ospf_port_down(ctx, port);
+        } else {
+            if self.rip.enabled && self.rip_ports().contains(&port) {
+                self.send_rip_request(ctx, port);
+                self.send_rip_update(ctx, port, None);
+            }
+            self.ospf_port_up(ctx, port);
         }
         self.home_link(ctx, port, up);
     }
@@ -366,6 +376,7 @@ impl Router {
                 }
             }
         }
+        out.extend(self.ospf_routes());
         out.extend(self.home_default_route());
         // Two sources for one network: the lower distance is the one that goes in the table.
         out.sort_by_key(|r| (u32::from(r.network), u32::from(r.mask), r.kind.distance()));
@@ -395,7 +406,8 @@ impl Router {
         ctx.note(format!("Layer 1: the frame came in on {name}."));
         let mac = self.ifaces[port].mac;
         let rip_group = frame.dst == Mac::RIP_GROUP && self.rip.enabled;
-        if frame.dst != mac && !frame.dst.is_broadcast() && !rip_group {
+        let ospf_group = frame.dst == Mac::OSPF_GROUP && self.ospf.enabled;
+        if frame.dst != mac && !frame.dst.is_broadcast() && !rip_group && !ospf_group {
             ctx.note(format!(
                 "Layer 2: the destination {} is not the address of {name} ({}), so the frame is dropped.",
                 frame.dst.cisco(),
@@ -410,6 +422,10 @@ impl Router {
         } else if rip_group {
             ctx.note(
                 "Layer 2: the destination is the group address RIP uses, and RIP is on, so the frame is accepted.",
+            );
+        } else if ospf_group {
+            ctx.note(
+                "Layer 2: the destination is the group address OSPF uses, and OSPF is on, so the frame is accepted.",
             );
         } else {
             ctx.note(format!(
@@ -531,6 +547,9 @@ impl Router {
                 IpBody::Rip(rip) if packet.dst == RIP_GROUP => {
                     self.on_rip(ctx, in_port, src_mac, packet.src, rip)
                 }
+                IpBody::Ospf(o) if packet.dst == crate::frame::OSPF_GROUP => {
+                    self.on_ospf(ctx, in_port, src_mac, packet.src, o)
+                }
                 _ => ctx.note(
                     "Layer 3: a router does not forward a group address, so the packet is dropped.",
                 ),
@@ -569,6 +588,7 @@ impl Router {
                     );
                 }
                 IpBody::Rip(rip) => self.on_rip(ctx, in_port, src_mac, packet.src, rip),
+                IpBody::Ospf(o) => self.on_ospf(ctx, in_port, src_mac, packet.src, o),
                 IpBody::Dhcp(_) => {
                     ctx.note("DHCP: this router is not a DHCP server, so the message is ignored.")
                 }
@@ -634,6 +654,10 @@ impl Router {
                 format!("a route learned from RIP, so the next hop is {hop}")
             }
             (RouteKind::Rip, None) => "a route learned from RIP".to_string(),
+            (RouteKind::Ospf, Some(hop)) => {
+                format!("a route learned from OSPF, so the next hop is {hop}")
+            }
+            (RouteKind::Ospf, None) => "a route learned from OSPF".to_string(),
         };
         ctx.note(format!(
             "Layer 3: the best match is {}/{}, {how}. The packet leaves by {}.",
@@ -791,7 +815,7 @@ impl Router {
             return;
         }
         if matches!(timer, Timer::RipTick) {
-            self.rip_tick(ctx);
+            self.tick(ctx);
             return;
         }
         if matches!(timer, Timer::PingNext(_) | Timer::PingTimeout(..)) {
@@ -857,6 +881,7 @@ impl Router {
                     RouteKind::Connected => "C",
                     RouteKind::Static => "S",
                     RouteKind::Rip => "R",
+                    RouteKind::Ospf => "O",
                 },
                 network: format!("{}/{}", r.network, r.prefix()),
                 next_hop: r
@@ -973,16 +998,16 @@ impl Router {
     /// Called when the ports or the networks changed: forget routes from ports that no longer
     /// take part, start the timer if it is not running, and tell the neighbours.
     pub fn rip_refresh(&mut self, ctx: &mut Ctx) {
+        self.ospf_refresh(ctx);
         if !self.rip.enabled {
             return;
         }
         let ports = self.rip_ports();
         self.rip.routes.retain(|_, r| ports.contains(&r.port));
         if !self.rip.ticking {
-            self.rip.ticking = true;
             self.rip.next_update = ctx.now + RIP_UPDATE;
-            ctx.timer(SECOND, Timer::RipTick);
         }
+        self.ensure_ticking(ctx);
         for p in ports {
             self.send_rip_request(ctx, p);
             self.send_rip_update(ctx, p, None);
@@ -1240,12 +1265,31 @@ impl Router {
         self.rip_triggered(ctx);
     }
 
-    /// Once a second: age the routes, send the regular update when it is due.
-    fn rip_tick(&mut self, ctx: &mut Ctx) {
-        if !self.rip.enabled {
-            self.rip.ticking = false;
-            return;
+    /// Starts the one-second timer that RIP and OSPF share, unless it is running.
+    pub(super) fn ensure_ticking(&mut self, ctx: &mut Ctx) {
+        if !self.rip.ticking {
+            self.rip.ticking = true;
+            ctx.timer(SECOND, Timer::RipTick);
         }
+    }
+
+    /// Once a second, for whichever protocols are on.
+    fn tick(&mut self, ctx: &mut Ctx) {
+        if self.rip.enabled {
+            self.rip_tick(ctx);
+        }
+        if self.ospf.enabled {
+            self.ospf_tick(ctx);
+        }
+        if self.rip.enabled || self.ospf.enabled {
+            ctx.timer(SECOND, Timer::RipTick);
+        } else {
+            self.rip.ticking = false;
+        }
+    }
+
+    /// Age the routes, send the regular update when it is due.
+    fn rip_tick(&mut self, ctx: &mut Ctx) {
         let now = ctx.now;
         let silent: Vec<(Ipv4Addr, Ipv4Addr)> = self
             .rip
@@ -1271,6 +1315,5 @@ impl Router {
                 self.send_rip_update(ctx, p, None);
             }
         }
-        ctx.timer(SECOND, Timer::RipTick);
     }
 }

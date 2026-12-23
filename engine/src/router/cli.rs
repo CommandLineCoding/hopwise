@@ -21,6 +21,7 @@ pub(super) enum Mode {
     Config,
     Interface(usize),
     RouterRip,
+    RouterOspf,
 }
 
 #[derive(Clone)]
@@ -65,6 +66,9 @@ enum Cmd {
     ShowRun,
     ShowArp,
     ShowRip,
+    ShowOspf,
+    ShowOspfNeighbor,
+    ShowOspfDatabase,
     Ping,
     ClearArp,
     Hostname,
@@ -77,6 +81,10 @@ enum Cmd {
     NoIpRoute,
     RouterRip,
     NoRouterRip,
+    RouterOspf,
+    NoRouterOspf,
+    OspfNetwork,
+    NoOspfNetwork,
     Network,
     NoNetwork,
     Version,
@@ -92,6 +100,9 @@ const SHOWS: &[Pattern] = &[
     (Cmd::ShowArp, &["show", "ip", "arp"]),
     (Cmd::ShowArp, &["show", "arp"]),
     (Cmd::ShowRip, &["show", "ip", "protocols"]),
+    (Cmd::ShowOspf, &["show", "ip", "ospf"]),
+    (Cmd::ShowOspfNeighbor, &["show", "ip", "ospf", "neighbor"]),
+    (Cmd::ShowOspfDatabase, &["show", "ip", "ospf", "database"]),
     (Cmd::Ping, &["ping", "<address>"]),
 ];
 
@@ -124,6 +135,8 @@ fn patterns(mode: Mode) -> Vec<Pattern> {
             ));
             p.push((Cmd::RouterRip, &["router", "rip"]));
             p.push((Cmd::NoRouterRip, &["no", "router", "rip"]));
+            p.push((Cmd::RouterOspf, &["router", "ospf", "<number>"]));
+            p.push((Cmd::NoRouterOspf, &["no", "router", "ospf", "<number>"]));
             p.push((Cmd::Exit, &["exit"]));
             p.push((Cmd::End, &["end"]));
         }
@@ -133,6 +146,25 @@ fn patterns(mode: Mode) -> Vec<Pattern> {
             p.push((Cmd::Shutdown, &["shutdown"]));
             p.push((Cmd::NoShutdown, &["no", "shutdown"]));
             p.push((Cmd::Interface, &["interface", "<interface>"]));
+            p.push((Cmd::Exit, &["exit"]));
+            p.push((Cmd::End, &["end"]));
+        }
+        Mode::RouterOspf => {
+            p.push((
+                Cmd::OspfNetwork,
+                &["network", "<network>", "<wildcard>", "area", "<number>"],
+            ));
+            p.push((
+                Cmd::NoOspfNetwork,
+                &[
+                    "no",
+                    "network",
+                    "<network>",
+                    "<wildcard>",
+                    "area",
+                    "<number>",
+                ],
+            ));
             p.push((Cmd::Exit, &["exit"]));
             p.push((Cmd::End, &["end"]));
         }
@@ -166,7 +198,7 @@ impl Router {
             Mode::Privileged => "#",
             Mode::Config => "(config)#",
             Mode::Interface(_) => "(config-if)#",
-            Mode::RouterRip => "(config-router)#",
+            Mode::RouterRip | Mode::RouterOspf => "(config-router)#",
         };
         format!("{}{suffix} ", self.name)
     }
@@ -275,7 +307,7 @@ impl Router {
             Cmd::Disable => self.cli.mode = Mode::User,
             Cmd::Exit => {
                 self.cli.mode = match self.cli.mode {
-                    Mode::Interface(_) | Mode::RouterRip => Mode::Config,
+                    Mode::Interface(_) | Mode::RouterRip | Mode::RouterOspf => Mode::Config,
                     Mode::Config => Mode::Privileged,
                     Mode::Privileged => Mode::User,
                     Mode::User => Mode::User,
@@ -293,6 +325,9 @@ impl Router {
             Cmd::ShowRun => ctx.terminal(self.show_running()),
             Cmd::ShowArp => ctx.terminal(self.show_arp(ctx.now)),
             Cmd::ShowRip => ctx.terminal(self.show_protocols()),
+            Cmd::ShowOspf => ctx.terminal(self.show_ospf()),
+            Cmd::ShowOspfNeighbor => ctx.terminal(self.show_ospf_neighbors(ctx.now)),
+            Cmd::ShowOspfDatabase => ctx.terminal(self.show_ospf_database()),
             Cmd::ClearArp => {
                 self.arp.clear();
             }
@@ -344,6 +379,41 @@ impl Router {
             Cmd::NoRouterRip => {
                 self.set_rip(ctx, false, Vec::new());
                 self.changed(ctx);
+            }
+            Cmd::RouterOspf => match args[0].parse::<u16>() {
+                Ok(process) if process >= 1 => {
+                    let (_, nets) = self.ospf_settings();
+                    self.set_ospf(ctx, true, process, nets);
+                    self.cli.mode = Mode::RouterOspf;
+                    self.changed(ctx);
+                }
+                _ => ctx.terminal("% The process number is a whole number from 1 to 65535.\r\n"),
+            },
+            Cmd::NoRouterOspf => {
+                self.set_ospf(ctx, false, 0, Vec::new());
+                self.changed(ctx);
+            }
+            Cmd::OspfNetwork | Cmd::NoOspfNetwork => {
+                let parsed = (
+                    args[0].parse::<Ipv4Addr>(),
+                    args[1].parse::<Ipv4Addr>(),
+                    args[2].parse::<u32>(),
+                );
+                let (Ok(network), Ok(wildcard), Ok(area)) = parsed else {
+                    ctx.terminal("% Invalid input detected.\r\n");
+                    return false;
+                };
+                if super::ospf::wildcard_prefix(wildcard).is_none() {
+                    ctx.terminal("% A wildcard mask is a run of 0 bits followed by 1 bits, such as 0.0.0.255.\r\n");
+                } else if area != 0 {
+                    ctx.terminal("% Hopwise runs OSPF in area 0 only.\r\n");
+                } else if cmd == Cmd::OspfNetwork {
+                    self.ospf_add_network(ctx, network, wildcard);
+                    self.changed(ctx);
+                } else {
+                    self.ospf_remove_network(ctx, network, wildcard);
+                    self.changed(ctx);
+                }
             }
             Cmd::Network => match args[0].parse::<Ipv4Addr>() {
                 Ok(ip) => {
@@ -427,7 +497,7 @@ impl Router {
     // show commands
 
     fn show_route(&self) -> String {
-        let mut out = String::from("Codes: C - connected, S - static, R - RIP\r\n\r\n");
+        let mut out = String::from("Codes: C - connected, S - static, R - RIP, O - OSPF\r\n\r\n");
         let routes = self.routing_rows();
         if routes.is_empty() {
             out.push_str("Gateway of last resort is not set\r\n");
@@ -513,10 +583,23 @@ impl Router {
     }
 
     fn show_protocols(&self) -> String {
-        if !self.rip.enabled {
+        if !self.rip.enabled && !self.ospf_row_enabled() {
             return "No routing protocol is running.\r\n".to_string();
         }
-        let mut out = String::from(
+        let mut out = String::new();
+        if let Some(id) = self.ospf_router_id().filter(|_| self.ospf_row_enabled()) {
+            let (process, _) = self.ospf_settings();
+            out.push_str(&format!(
+                "Routing Protocol is \"ospf {process}\"\r\n  Router ID {id}\r\n  Number of areas in this router is 1. 1 normal 0 stub 0 nssa\r\n  Routing for Networks:\r\n"
+            ));
+            for line in self.ospf_network_lines() {
+                out.push_str(&format!("    {}\r\n", line.trim_start_matches("network ")));
+            }
+        }
+        if !self.rip.enabled {
+            return out;
+        }
+        out.push_str(
             "Routing Protocol is \"rip\"\r\n  Version 2, updates every 30 seconds\r\n  Routing for Networks:\r\n",
         );
         for n in &self.rip.networks {
@@ -537,6 +620,14 @@ impl Router {
             }
             if !i.admin_up {
                 out.push_str(" shutdown\r\n");
+            }
+            out.push_str("!\r\n");
+        }
+        if self.ospf_row_enabled() {
+            let (process, _) = self.ospf_settings();
+            out.push_str(&format!("router ospf {process}\r\n"));
+            for line in self.ospf_network_lines() {
+                out.push_str(&format!(" {line}\r\n"));
             }
             out.push_str("!\r\n");
         }
