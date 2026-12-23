@@ -1,7 +1,7 @@
 import { withLeases } from './addressing';
 import type { PcSnapshot, PduView } from './engine/protocol';
 import type { LabStore } from './lab.svelte';
-import { isHost, type LabDevice } from './types';
+import { hasRadio, isHost, type LabDevice } from './types';
 
 export interface Diagnosis {
   title: string;
@@ -29,11 +29,19 @@ export function diagnose(lab: LabStore, pdu: PduView, linkUp: Record<number, boo
   const head = `Ping from ${source.name} to ${target.name} failed`;
 
   const cable = (d: LabDevice) => lab.linksOf(d.id)[0];
+  // A laptop with a radio can reach the network without a cable.
+  const onWifi = (d: LabDevice) => hasRadio(d) && snapshotOf(d.id)?.wifi?.status === 'joined';
+  const wifiHint = (d: LabDevice) => {
+    const status = snapshotOf(d.id)?.wifi?.status;
+    if (status === 'wrong_key') return `${d.name} has the wrong passphrase for its Wi-Fi network. Open its Wireless tab and enter the one the access point uses.`;
+    if (status === 'not_found') return `${d.name} cannot see the Wi-Fi network it is set to join. Drag it closer to the access point, or check the network name on its Wireless tab.`;
+    return `${d.name} is not connected to a Wi-Fi network. Open its Wireless tab and connect.`;
+  };
   const srcCable = cable(source);
-  if (!srcCable) {
-    return { title: head, body: `${source.name} has no cable plugged in. Choose Connections and join it to a switch.` };
+  if (!srcCable && !onWifi(source)) {
+    return { title: head, body: hasRadio(source) ? wifiHint(source) : `${source.name} has no cable plugged in. Choose Connections and join it to a switch.` };
   }
-  if (linkUp[srcCable.id] === false) {
+  if (srcCable && linkUp[srcCable.id] === false) {
     return {
       title: head,
       body: `The cable from ${source.name} is the wrong type for the device at the other end, so the link is down. Replace it with a ${srcCable.cable === 'straight' ? 'cross-over' : 'straight-through'} cable.`,
@@ -66,8 +74,8 @@ export function diagnose(lab: LabStore, pdu: PduView, linkUp: Record<number, boo
     targetIp = t.ip;
   }
   const tgtCable = cable(target);
-  if (!tgtCable) return { title: head, body: `${target.name} has no cable plugged in.` };
-  if (linkUp[tgtCable.id] === false) {
+  if (!tgtCable && !onWifi(target)) return { title: head, body: hasRadio(target) ? wifiHint(target) : `${target.name} has no cable plugged in.` };
+  if (tgtCable && linkUp[tgtCable.id] === false) {
     return { title: head, body: `The cable from ${target.name} is the wrong type, so its link is down. Replace it with a ${tgtCable.cable === 'straight' ? 'cross-over' : 'straight-through'} cable.` };
   }
   const sameNet = sameSubnet(s.ip, targetIp, s.mask);

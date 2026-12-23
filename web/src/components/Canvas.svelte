@@ -44,6 +44,7 @@
       },
       deviceMoved(id, x, y) {
         ws.lab.moveDevice(id, x, y);
+        ws.deviceMoved(id, x, y);
       },
       linkContext(id, at) {
         menu = null;
@@ -139,6 +140,18 @@
     };
   });
 
+  /** The laptops that are joined, read from their snapshots, with the access point each one reached. */
+  function wirelessPairs(): SceneModel['wireless'] {
+    const pairs: SceneModel['wireless'] = [];
+    for (const d of ws.lab.devices) {
+      const wifi = d.wireless && d.kind === 'laptop' ? sim.pcSnapshot(d.id)?.wifi : null;
+      if (!wifi || wifi.status !== 'joined' || !wifi.ap || !wifi.signal) continue;
+      const ap = ws.lab.devices.find((x) => x.kind === 'access_point' && x.name === wifi.ap);
+      if (ap) pairs.push({ ap: ap.id, station: d.id, signal: wifi.signal });
+    }
+    return pairs;
+  }
+
   $effect(() => {
     const s = scene;
     if (!s) return;
@@ -160,6 +173,7 @@
         sim.mode === 'simulation' && sim.detail
           ? { device: sim.detail.at_device, from: sim.detail.last_device, link: sim.detail.link, proto: sim.detail.proto }
           : null,
+      wireless: wirelessPairs(),
       captureLinks: [...sim.captureLinks],
     };
     void s.draw(model);

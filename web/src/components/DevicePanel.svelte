@@ -13,11 +13,14 @@
   import TablesView from './TablesView.svelte';
   import TerminalView from './TerminalView.svelte';
   import TrafficView from './TrafficView.svelte';
+  import WirelessAp from './WirelessAp.svelte';
+  import WirelessLaptop from './WirelessLaptop.svelte';
 
   const device = $derived(ws.panelDevice !== null ? ws.lab.device(ws.panelDevice) : undefined);
 
   const labels: Record<PanelTab, string> = {
     config: 'Config',
+    wireless: 'Wireless',
     cli: 'CLI',
     services: 'Services',
     terminal: 'Terminal',
@@ -25,7 +28,7 @@
     traffic: 'Traffic',
     info: 'Info',
   };
-  const tabs = $derived((device ? tabsFor(device.kind) : []).map((id) => ({ id, label: labels[id] })));
+  const tabs = $derived((device ? tabsFor(device.kind, device.ports) : []).map((id) => ({ id, label: labels[id] })));
 
   function onKey(event: KeyboardEvent) {
     const i = tabs.findIndex((t) => t.id === ws.panelTab);
@@ -57,6 +60,8 @@
       {#key `${device.id}:${ws.panelTab}`}
         {#if ws.panelTab === 'config'}
           {#if isHost(device.kind)}<PcConfig id={device.id} />{:else if device.kind === 'router'}<RouterConfig id={device.id} />{:else}<SwitchConfig id={device.id} />{/if}
+        {:else if ws.panelTab === 'wireless'}
+          {#if device.kind === 'access_point'}<WirelessAp id={device.id} />{:else}<WirelessLaptop id={device.id} />{/if}
         {:else if ws.panelTab === 'info'}
           <HubInfo id={device.id} />
         {:else if ws.panelTab === 'cli'}
