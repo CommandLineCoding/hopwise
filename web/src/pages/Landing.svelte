@@ -55,6 +55,7 @@
     [
       { name: 'Routers and static routes', ready: true },
       { name: 'RIP', ready: true },
+      { name: 'OSPF in one area', ready: true },
       { name: 'ICMP and ping', ready: true },
       { name: 'Traceroute', ready: true },
       { name: 'TCP and UDP', ready: true },

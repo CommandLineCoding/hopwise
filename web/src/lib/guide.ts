@@ -52,7 +52,7 @@ export const chapters: Chapter[] = [
           },
           {
             t: 'p',
-            text: 'Wireless devices are planned and are not in this version. A router carries connected networks and static routes. The routing protocols RIP and OSPF, and DHCP, DNS and HTTP, are planned too. A server is a PC for now: its Services tab is there, but the switches stay off. A laptop has its Ethernet port only. Controls for these show as disabled, so you can see where they will go.',
+            text: 'Some parts of a real network are left out. Serial links, other routing protocols such as EIGRP and BGP, encrypted connections, firewalls and VLANs are not in this version, and the floor plan view, the guided lab with task checks and the printable report are planned. Controls for planned parts show as disabled, so you can see where they will go.',
           },
         ],
       },
@@ -342,6 +342,8 @@ export const chapters: Chapter[] = [
               ['shutdown, no shutdown', 'Switches an interface off or on.'],
               ['ip route NETWORK MASK NEXT-HOP', 'Adds a static route. `no ip route` removes it.'],
               ['router rip, network NETWORK', 'Turns RIP on and names a classful network it covers.'],
+              ['router ospf 1, network ADDRESS WILDCARD area 0', 'Turns OSPF on and names the addresses it runs on. The wildcard is the subnet mask turned over, such as 0.0.0.255 for a /24. Only area 0 exists.'],
+              ['show ip ospf neighbor, show ip ospf database, show ip ospf', 'Show the neighbours with their state, the database of router LSAs, and a summary of the process.'],
               ['show ip route', 'Lists the routing table.'],
               ['show ip interface brief', 'Lists the interfaces with their addresses and status.'],
               ['show running-config', 'Prints the settings as commands.'],
@@ -510,6 +512,29 @@ export const chapters: Chapter[] = [
           {
             t: 'p',
             text: 'The server refuses a recipient that has no mailbox with 550, and refuses mail for any other domain, because it does not pass mail on to other servers. POP3 accepts any password and leaves the messages on the server, so Fetch lists everything in the mailbox each time. Mailboxes live in the engine and are not saved in the lab file. The account of a Mail tab, the address and the server, is saved. Encryption, attachments, a separate message list for each folder and mail between servers are not in this version.',
+          },
+        ],
+      },
+      {
+        id: '3.14',
+        num: '3.14',
+        title: 'OSPF in one area',
+        blocks: [
+          {
+            t: 'p',
+            text: 'OSPF is a link state protocol. Each router tells every other router what it is connected to, and each router works out the shortest path to every network on its own. Turn it on in the Config tab of a router with the OSPF switch, a process number and network statements. A statement is an address and a wildcard mask, and it turns OSPF on for every interface whose address matches. In the CLI the same is `router ospf 1` and `network 10.0.0.0 0.255.255.255 area 0`. Everything is in area 0.',
+          },
+          {
+            t: 'p',
+            text: 'A router sends a hello out of each OSPF interface to the group address 224.0.0.5 every 10 seconds, and it lists the routers it has heard on that cable. A router that hears its own ID in a hello from another has a two-way link, and the two become neighbours in the FULL state. They swap their databases in link state updates. Each router writes one LSA that lists its links: the networks it is on and the routers it is adjacent to. An update is passed on to the other neighbours, so after a short time every router holds the same database, which the Tables tab lists. A neighbour that is silent for 40 seconds is dropped, and a cable that goes down takes its neighbours away at once.',
+          },
+          {
+            t: 'p',
+            text: 'Each router runs shortest path first on the database. A link counts only when both of its routers list it. Every link costs 1, so a route costs the number of links on the way plus one for the final network. The result goes in the routing table marked O, and OSPF wins over RIP for the same network, because its administrative distance is 110 and RIP has 120. Delete a cable in a ring of routers and the routes move to the long way round within a moment.',
+          },
+          {
+            t: 'p',
+            text: 'Left out: there is no designated router, so on a cable with several routers every pair becomes a neighbour. There is no database description exchange, acknowledgement or LSA ageing, because the virtual network does not lose frames. The router ID is the highest address of the router when OSPF starts, and it cannot be set. Costs cannot be changed, and there is one area.',
           },
         ],
       },
