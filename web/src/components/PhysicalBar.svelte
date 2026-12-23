@@ -129,15 +129,22 @@
     flex-direction: column;
     gap: 8px;
     min-width: 0;
+    overflow: auto;
+  }
+  .head strong,
+  .racks strong {
+    white-space: nowrap;
   }
   .head {
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
     justify-content: space-between;
     gap: 8px;
   }
   .racks {
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
     gap: 8px;
   }

@@ -116,6 +116,15 @@
     ws.selectedLink = id;
     ws.selected = null;
   }
+  // A pointer that is captured sends its click to the plan, not to the shape, so a double click is found here.
+  let lastDown = { key: '', at: 0 };
+  function isDouble(key: string): boolean {
+    const now = performance.now();
+    const twice = lastDown.key === key && now - lastDown.at < 400;
+    lastDown = { key, at: twice ? 0 : now };
+    return twice;
+  }
+
   function pickRack(id: number) {
     floor.pick('rack', id);
     ws.selected = null;
@@ -144,6 +153,10 @@
     event.stopPropagation();
     if (event.button !== 0) return;
     pickRack(rack.id);
+    if (isDouble(`rack:${rack.id}`)) {
+      openRack(rack.id);
+      return;
+    }
     if (!editable || floor.tool !== 'select') return;
     svg.setPointerCapture(event.pointerId);
     const p = toMetres(event);
@@ -210,6 +223,10 @@
   function onBendDown(event: PointerEvent, link: number, index: number) {
     event.stopPropagation();
     if (!editable) return;
+    if (isDouble(`bend:${link}:${index}`)) {
+      removeBend(link, index);
+      return;
+    }
     svg.setPointerCapture(event.pointerId);
     drag = { kind: 'bend', link, index, started: false };
   }
@@ -423,7 +440,9 @@
     const x1 = Math.max(...xs) + 4;
     const y0 = Math.min(...ys) - 4;
     const y1 = Math.max(...ys) + 4;
-    const room = { w: Math.max(200, width - 80), h: Math.max(200, height - 380) };
+    // Keep clear of the details panel on the right, which is 372 px wide when something is picked.
+    const aside = width > 900 ? 372 : 0;
+    const room = { w: Math.max(200, width - 80 - aside), h: Math.max(200, height - 380) };
     const z = Math.min(2, Math.max(0.25, Math.min(room.w / ((x1 - x0) * 12), room.h / ((y1 - y0) * 12))));
     floor.zoom = z;
     floor.panX = 40 + (room.w - (x1 - x0) * 12 * z) / 2 - x0 * 12 * z;
@@ -505,12 +524,11 @@
         tabindex="0"
         aria-label="Rack {rack.name}, {mountedIn(plan, rack.id).length} of {rack.units} units used. Press Enter to open it."
         onpointerdown={(e) => onRackDown(e, rack)}
-        ondblclick={() => openRack(rack.id)}
         onkeydown={(e) => (e.key === 'Enter' || e.key === ' ') && openRack(rack.id)}
       >
         <rect width={RACK_FOOTPRINT * S} height={RACK_FOOTPRINT * S} rx="2" />
         <text class="rack-name" x={(RACK_FOOTPRINT * S) / 2} y="-6" text-anchor="middle">{rack.name}</text>
-        <text class="rack-count" x={(RACK_FOOTPRINT * S) / 2} y={(RACK_FOOTPRINT * S) / 2 + 4} text-anchor="middle">{mountedIn(plan, rack.id).length}/{rack.units}</text>
+        {#if S >= 10}<text class="rack-count" x={(RACK_FOOTPRINT * S) / 2} y={(RACK_FOOTPRINT * S) / 2 + 4} text-anchor="middle">{mountedIn(plan, rack.id).length}/{rack.units}</text>{/if}
       </g>
     {/each}
 
@@ -554,11 +572,11 @@
 
     {#if pickedCable !== null && handleRoute}
       {#each handleRoute.slice(1, -1) as b, i (i)}
-        <circle class="bend" cx={px(b.x)} cy={py(b.y)} r="6" role="button" tabindex="0" aria-label="Bend {i + 1}. Drag to move it. Double click to remove it." onpointerdown={(e) => onBendDown(e, pickedCable, i)} ondblclick={() => removeBend(pickedCable, i)} />
+        <circle class="bend" cx={px(b.x)} cy={py(b.y)} r="6" role="button" tabindex="0" aria-label="Bend {i + 1}. Drag to move it. Double click to remove it." onpointerdown={(e) => onBendDown(e, pickedCable, i)} />
       {/each}
       {#each handleRoute.slice(1) as end, i (i)}
         {#if Math.hypot(end.x - handleRoute[i].x, end.y - handleRoute[i].y) * S > 40}
-          <rect class="mid" x={px((handleRoute[i].x + end.x) / 2) - 5} y={py((handleRoute[i].y + end.y) / 2) - 5} width="10" height="10" rx="2" onpointerdown={(e) => onMidDown(e, pickedCable, i)} role="button" tabindex="-1" aria-label="Drag to add a bend" />
+          <rect class="mid" x={px(handleRoute[i].x + (end.x - handleRoute[i].x) * 0.3) - 5} y={py(handleRoute[i].y + (end.y - handleRoute[i].y) * 0.3) - 5} width="10" height="10" rx="2" onpointerdown={(e) => onMidDown(e, pickedCable, i)} role="button" tabindex="-1" aria-label="Drag to add a bend" />
         {/if}
       {/each}
     {/if}
@@ -793,7 +811,10 @@
     top: 72px;
     z-index: 3;
     display: flex;
+    flex-direction: column;
+    align-items: flex-start;
     gap: 8px;
+    max-width: calc(100vw - 32px - 380px);
   }
   .chip {
     padding: 8px 12px;
