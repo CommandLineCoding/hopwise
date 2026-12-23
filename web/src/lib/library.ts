@@ -136,6 +136,26 @@ export const prebuilt: LibraryLab[] = [
     source: 'prebuilt',
   },
   {
+    id: 'nat-behind-a-home-router',
+    title: 'NAT behind a home router',
+    unit: 3,
+    file: 'nat-behind-a-home-router.clc',
+    devices: 4,
+    preview: ['pc', 'wireless-router', 'server', 'laptop'],
+    covers:
+      'A home router with four LAN ports, a radio, DHCP and NAT. PC0 is on a cable and Laptop0 joins over Wi-Fi. Server0 stands for the provider and the internet: it gives the router its address and answers names. Inside, addresses are private, and outside they are not.',
+    tasks: [
+      'Open HomeRouter0 and its Config tab. The internet port got its address from Server0 by DHCP, and the router hands out 192.168.0.100 and up.',
+      'Open PC0. It got a private address, and the router as its gateway and Server0 as its DNS server.',
+      'Open the Wireless tab of Laptop0 and connect it to home-wifi with the passphrase home-secret. It gets an address from the same pool.',
+      'Ping 203.0.113.10 from PC0. Then open the Tables tab of HomeRouter0: the NAT table shows 192.168.0.100 on the inside and 203.0.113.100 on the outside.',
+      'Open the Tables tab of Server0 and read its ARP cache. It knows the router by its outside address and never saw 192.168.0.100.',
+      'Ping 203.0.113.100 from the terminal of Server0. Nothing inside asked for it, so the router drops it.',
+      'In Simulation mode, send a ping from Laptop0 and open the frames on the router. The notes explain the address change and the TTL.',
+    ],
+    source: 'prebuilt',
+  },
+  {
     id: 'subnetting-practice',
     title: 'Subnetting practice',
     unit: 3,

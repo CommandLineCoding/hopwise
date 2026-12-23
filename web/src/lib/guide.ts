@@ -450,6 +450,29 @@ export const chapters: Chapter[] = [
           },
         ],
       },
+      {
+        id: '3.11',
+        num: '3.11',
+        title: 'The wireless router and NAT',
+        blocks: [
+          {
+            t: 'p',
+            text: 'A wireless router is four LAN ports, a Wi-Fi radio and a router in one box. Place one from the Wireless category. Its first port, internet, goes to the provider. The others, lan1 to lan4, go to PCs, switches and access points, and laptops join its radio. Its ports sense the cable, so either cable works and Auto picks straight-through. Inside, a switch joins the LAN ports and the radio to the router part. A frame between the parts takes no time, and the layer notes in Simulation mode say when it happens.',
+          },
+          {
+            t: 'p',
+            text: 'The Config tab holds the router address on the home network, such as 192.168.0.1/24, and the pool it hands out by DHCP. Devices set to DHCP get an address from the pool, the router as their gateway, and the DNS server that the provider side named. The internet port asks for its own address by DHCP, and the default route comes from that answer. It reads Got 203.0.113.100 by DHCP once a server on the provider side has answered. The provider side can be a server with DHCP turned on, standing for the internet.',
+          },
+          {
+            t: 'p',
+            text: 'NAT lets many devices share the one address on the internet side. When a packet leaves for the internet, the router changes its source to its own outside address and stores an entry, which holds the inside address and the echo identifier or the UDP port. When the answer comes back, the entry says which device asked, and the destination is changed back. The Tables tab shows the table. A packet from the internet that matches no entry is dropped, so a device inside cannot be reached unless it started the conversation. Ping the outside address of the router from the provider side to see that.',
+          },
+          {
+            t: 'p',
+            text: 'NAT covers echo requests and DNS in this version. Entries are worked out again each time the lab runs and are not saved, and an entry never times out. DHCP leases show no time left, because leases do not expire here. Port forwarding, TCP and a firewall are not in this version.',
+          },
+        ],
+      },
     ],
     summary: [
       'A PC has Config, Terminal, Tables and Traffic tabs. A switch has Config, CLI, Tables and Traffic.',

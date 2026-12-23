@@ -1,0 +1,55 @@
+{
+  "format": "hopwise-lab",
+  "version": 1,
+  "name": "nat-behind-a-home-router",
+  "devices": [
+    {
+      "id": 1,
+      "kind": "pc",
+      "name": "PC0",
+      "x": 144,
+      "y": 312,
+      "config": { "ip": "", "mask": "", "gateway": "", "dns": "", "dhcp": true }
+    },
+    {
+      "id": 2,
+      "kind": "wireless_router",
+      "name": "HomeRouter0",
+      "x": 384,
+      "y": 216,
+      "wireless": { "ssid": "home-wifi", "channel": 6, "security": "wpa2", "passphrase": "home-secret" },
+      "home": { "address": "192.168.0.1", "mask": "255.255.255.0", "pool": { "enabled": true, "first": "192.168.0.100", "size": 50 } }
+    },
+    {
+      "id": 3,
+      "kind": "server",
+      "name": "Server0",
+      "x": 672,
+      "y": 216,
+      "config": { "ip": "203.0.113.10", "mask": "255.255.255.0", "gateway": "", "dns": "" },
+      "services": {
+        "dhcp": { "enabled": true, "first": "203.0.113.100", "size": 10 },
+        "dns": { "enabled": true, "records": [{ "name": "example.org", "ip": "203.0.113.10" }] }
+      }
+    },
+    {
+      "id": 4,
+      "kind": "laptop",
+      "name": "Laptop0",
+      "x": 384,
+      "y": 72,
+      "ports": 1,
+      "config": { "ip": "", "mask": "", "gateway": "", "dns": "", "dhcp": true },
+      "wireless": { "ssid": "", "channel": 6, "security": "open", "passphrase": "" }
+    }
+  ],
+  "links": [
+    { "id": 5, "a": { "device": 1, "port": "eth0" }, "b": { "device": 2, "port": "lan1" }, "cable": "straight" },
+    { "id": 6, "a": { "device": 3, "port": "eth0" }, "b": { "device": 2, "port": "internet" }, "cable": "straight" }
+  ],
+  "notes": [
+    { "id": 7, "x": 120, "y": 408, "text": "192.168.0.0/24 (private)" },
+    { "id": 8, "x": 624, "y": 312, "text": "203.0.113.0/24 (provider)" }
+  ],
+  "nextId": 9
+}
