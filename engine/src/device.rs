@@ -11,6 +11,7 @@ use crate::hub::Hub;
 use crate::pc::Pc;
 use crate::router::Router;
 use crate::switch::Switch;
+use crate::wifi::ApSettings;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -256,6 +257,24 @@ impl Device {
             Device::Switch(d) => d.link_changed(ctx, port, up),
             Device::Hub(d) => d.link_changed(port, up),
             Device::Router(d) => d.link_changed(ctx, port, up),
+        }
+    }
+
+    /// The Wi-Fi network this device offers and the port numbers of its radio slots,
+    /// or none when it has no radio to offer a network with.
+    pub fn radio(&self) -> Option<(&ApSettings, Vec<usize>)> {
+        match self {
+            Device::Switch(s) if s.kind() == Kind::AccessPoint => {
+                Some((&s.ap, (1..=crate::wifi::SLOTS).collect()))
+            }
+            _ => None,
+        }
+    }
+
+    pub fn radio_mut(&mut self) -> Option<&mut ApSettings> {
+        match self {
+            Device::Switch(s) if s.kind() == Kind::AccessPoint => Some(&mut s.ap),
+            _ => None,
         }
     }
 

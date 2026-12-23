@@ -25,6 +25,8 @@ struct ApView {
     security: Security,
     passphrase: String,
     pos: (f64, f64),
+    /// Port numbers of the radio slots.
+    slots: Vec<usize>,
 }
 
 /// One row of the networks a laptop can see.
@@ -104,15 +106,17 @@ impl Network {
     ) -> Result<(), String> {
         crate::wifi::ApSettings::check(&ssid, channel, security, &passphrase)?;
         match self.devices.get_mut(&id) {
-            Some(Device::Switch(s)) if s.kind() == Kind::AccessPoint => {
-                s.ap = crate::wifi::ApSettings {
-                    ssid,
-                    channel,
-                    security,
-                    passphrase,
-                };
-            }
-            Some(_) => return Err("only an access point has a network to offer".to_string()),
+            Some(device) => match device.radio_mut() {
+                Some(ap) => {
+                    *ap = crate::wifi::ApSettings {
+                        ssid,
+                        channel,
+                        security,
+                        passphrase,
+                    };
+                }
+                None => return Err("only an access point has a network to offer".to_string()),
+            },
             None => return Err(format!("no device {id}")),
         }
         self.wifi_update();
@@ -122,21 +126,24 @@ impl Network {
     fn access_points(&self) -> Vec<ApView> {
         self.devices
             .iter()
-            .filter_map(|(id, d)| match d {
-                Device::Switch(s) if s.kind() == Kind::AccessPoint => Some(ApView {
+            .filter_map(|(id, d)| {
+                d.radio().map(|(ap, slots)| ApView {
                     id: *id,
-                    ssid: s.ap.ssid.clone(),
-                    security: s.ap.security,
-                    passphrase: s.ap.passphrase.clone(),
+                    ssid: ap.ssid.clone(),
+                    security: ap.security,
+                    passphrase: ap.passphrase.clone(),
                     pos: self.position(*id),
-                }),
-                _ => None,
+                    slots,
+                })
             })
             .collect()
     }
 
-    fn free_slot(&self, ap: DeviceId) -> Option<usize> {
-        (1..=crate::wifi::SLOTS).find(|slot| !self.ports.contains_key(&(ap, *slot)))
+    fn free_slot(&self, ap: &ApView) -> Option<usize> {
+        ap.slots
+            .iter()
+            .copied()
+            .find(|slot| !self.ports.contains_key(&(ap.id, *slot)))
     }
 
     /// Works out again which laptop is joined to which access point.
@@ -170,7 +177,7 @@ impl Network {
                         key_wrong = true;
                         continue;
                     }
-                    if !held && self.free_slot(ap.id).is_none() {
+                    if !held && self.free_slot(ap).is_none() {
                         continue;
                     }
                     // A laptop that is joined stays with its access point while it can.
@@ -236,16 +243,16 @@ impl Network {
     }
 
     fn wifi_join(&mut self, station: DeviceId, ap: DeviceId, here: (f64, f64), aps: &[ApView]) {
-        let Some(slot) = self.free_slot(ap) else {
+        let Some(view) = aps.iter().find(|a| a.id == ap) else {
+            return;
+        };
+        let Some(slot) = self.free_slot(view) else {
             return;
         };
         let Some(radio) = (match self.devices.get(&station) {
             Some(Device::Pc(pc)) => pc.radio_port(),
             _ => None,
         }) else {
-            return;
-        };
-        let Some(view) = aps.iter().find(|a| a.id == ap) else {
             return;
         };
         let Some(signal) = Signal::at(distance(here, view.pos)) else {
@@ -334,12 +341,10 @@ impl Network {
         let here = self.position(id);
         let mut heard: Vec<(f64, &str, Security)> = Vec::new();
         for (ap_id, d) in &self.devices {
-            if let Device::Switch(s) = d {
-                if s.kind() == Kind::AccessPoint {
-                    let dist = distance(here, self.position(*ap_id));
-                    if dist <= RANGE {
-                        heard.push((dist, &s.ap.ssid, s.ap.security));
-                    }
+            if let Some((ap, _)) = d.radio() {
+                let dist = distance(here, self.position(*ap_id));
+                if dist <= RANGE {
+                    heard.push((dist, &ap.ssid, ap.security));
                 }
             }
         }
