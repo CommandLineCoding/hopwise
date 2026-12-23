@@ -17,9 +17,9 @@ export interface Example {
 
 export const examples: Example[] = [
   { id: 'two-pcs', title: 'Two PCs and a switch', unit: 'Unit 2: MAC table and ARP', preview: ['pc', 'switch', 'pc'], file: 'two-pcs-and-a-switch.clc' },
-  { id: 'rip', title: 'Two routers with RIP', unit: 'Unit 3: routing', preview: ['pc', 'router', 'router', 'pc'], needs: 'Needs routers' },
-  { id: 'subnetting', title: 'Subnetting practice', unit: 'Unit 3: addressing', preview: ['router', 'switch', 'switch'], needs: 'Needs routers' },
-  { id: 'dns', title: 'DNS and a web server', unit: 'Unit 5: application layer', preview: ['pc', 'switch', 'server'], needs: 'Needs servers' },
+  { id: 'rip', title: 'Two routers with RIP', unit: 'Unit 3: routing', preview: ['pc', 'router', 'router', 'pc'], file: 'two-routers-with-rip.clc' },
+  { id: 'subnetting', title: 'Subnetting practice', unit: 'Unit 3: addressing', preview: ['router', 'switch', 'switch'], file: 'subnetting-practice.clc' },
+  { id: 'dns', title: 'Names with DNS', unit: 'Unit 5: application layer', preview: ['pc', 'switch', 'server'], file: 'names-with-dns.clc' },
 ];
 
 export function loadExample(example: Example): LabData | null {

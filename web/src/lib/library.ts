@@ -198,7 +198,7 @@ export const prebuilt: LibraryLab[] = [
     preview: ['router', 'router', 'router'],
     covers: 'Three routers in a single OSPF area, and the neighbour and route tables they build.',
     tasks: ['Enable OSPF on every router.', 'Read the neighbour table.'],
-    ...unavailable('Needs routers'),
+    ...unavailable('Needs OSPF'),
     source: 'prebuilt',
   },
   {
@@ -209,7 +209,7 @@ export const prebuilt: LibraryLab[] = [
     preview: ['pc', 'switch', 'server'],
     covers: 'A capture on the cable between a PC and a server while a connection opens.',
     tasks: ['Start a capture.', 'Open a web page and read the three handshake segments.'],
-    ...unavailable('Needs servers and capture'),
+    ...unavailable('Needs TCP and capture'),
     source: 'prebuilt',
   },
   {
@@ -232,6 +232,26 @@ export const prebuilt: LibraryLab[] = [
     source: 'prebuilt',
   },
   {
+    id: 'names-with-dns',
+    title: 'Names with DNS',
+    unit: 5,
+    file: 'names-with-dns.clc',
+    devices: 4,
+    preview: ['pc', 'switch', 'server'],
+    covers:
+      'A DNS server with three records, and two PCs that use it. A name is looked up first, and the packet to the address follows. The records show that a name can resolve to an address where nobody answers.',
+    tasks: [
+      'Open the terminal of PC0 and run nslookup www.lab.local. The answer comes from 192.168.1.2.',
+      'Ping www.lab.local. The first line shows the name and the address it resolved to.',
+      'Run nslookup with a name that is not in the records. The server answers that it does not exist.',
+      'Ping printer.lab.local. The name resolves to 192.168.1.50, but no device has that address, so the ping reports the host unreachable.',
+      'Switch to Simulation mode, send the lookup again and open the DNS frames. Read the port numbers and the response code.',
+      'Turn DNS off on Server0 and look up a name again. The query goes unanswered, and the lookup gives up after two tries.',
+      'Clear the DNS server on the Config tab of PC0 and ping a name. With nobody to ask, the name cannot be resolved.',
+    ],
+    source: 'prebuilt',
+  },
+  {
     id: 'dns-and-a-web-server',
     title: 'DNS and a web server',
     unit: 5,
@@ -239,7 +259,7 @@ export const prebuilt: LibraryLab[] = [
     preview: ['pc', 'switch', 'server'],
     covers: 'A name lookup followed by a page request, with a DNS server and a web server on one network.',
     tasks: ['Look up the web server by name.', 'Open its page in the browser.'],
-    ...unavailable('Needs servers'),
+    ...unavailable('Needs HTTP and the browser'),
     source: 'prebuilt',
   },
   {
@@ -250,7 +270,7 @@ export const prebuilt: LibraryLab[] = [
     preview: ['laptop', 'switch', 'server'],
     covers: 'A mail server, two users, and the SMTP and POP3 exchanges between them.',
     tasks: ['Send a message from one laptop.', 'Fetch it from the other.'],
-    ...unavailable('Needs servers'),
+    ...unavailable('Needs SMTP and POP3'),
     source: 'prebuilt',
   },
 ];
