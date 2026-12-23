@@ -1,6 +1,6 @@
 <script lang="ts">
   import { iconSvg, inlineIcon, kindIcon, type IconName } from '../../lib/kinds';
-  import { ICON_H, ICON_W, routeCable } from '../../lib/geometry';
+  import { ICON_H, ICON_W, routeAll } from '../../lib/geometry';
   import type { LabData } from '../../lib/types';
 
   /** Draws a lab from its own file. A lab that cannot be opened yet gets a row of icons instead. */
@@ -17,14 +17,11 @@
       const maxX = Math.max(...xs) + ICON_W / 2 + pad;
       const minY = Math.min(...ys) - ICON_H / 2 - pad;
       const maxY = Math.max(...ys) + ICON_H / 2 + pad;
-      const placed = new Map(lab.devices.map((d) => [d.id, d]));
-      const paths = lab.links
-        .map((l) => {
-          const a = placed.get(l.a.device);
-          const b = placed.get(l.b.device);
-          return a && b ? routeCable(a, b).map((p) => `${p.x},${p.y}`).join(' ') : '';
-        })
-        .filter(Boolean);
+      const routes = routeAll(
+        lab.devices.map((d) => ({ id: d.id, x: d.x, y: d.y, kind: d.kind })),
+        lab.links.map((l) => ({ id: l.id, a: l.a.device, b: l.b.device })),
+      );
+      const paths = [...routes.values()].map((path) => path.map((p) => `${p.x},${p.y}`).join(' '));
       return {
         box: `${minX} ${minY} ${maxX - minX} ${maxY - minY}`,
         paths,
