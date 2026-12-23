@@ -57,9 +57,10 @@
       { name: 'RIP', ready: true },
       { name: 'ICMP and ping', ready: true },
       { name: 'Traceroute', ready: false },
-      { name: 'TCP and UDP', ready: false },
+      { name: 'TCP and UDP', ready: true },
       { name: 'DHCP, DNS and NAT', ready: true },
-      { name: 'HTTP and email', ready: false },
+      { name: 'HTTP', ready: true },
+      { name: 'Email', ready: false },
       { name: 'Hubs, bridges and collision domains', ready: true },
     ],
   ];
