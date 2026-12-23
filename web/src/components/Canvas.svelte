@@ -248,10 +248,10 @@
   function onDrop(event: DragEvent) {
     const data = event.dataTransfer?.getData('application/x-hopwise-kind');
     if (!data || !scene) return;
-    const [kind, ports] = data.split(':');
+    const [kind, ports, serial] = data.split(':');
     event.preventDefault();
     const p = scene.snap(scene.hostPoint(event.clientX, event.clientY));
-    void ws.placeDevice(kind as DeviceKind, p.x, p.y, ports ? Number(ports) : undefined);
+    void ws.placeDevice(kind as DeviceKind, p.x, p.y, ports ? Number(ports) : undefined, serial ? Number(serial) : undefined);
   }
 
   function hostOffset(): { left: number; top: number } {

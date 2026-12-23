@@ -615,6 +615,21 @@ export const chapters: Chapter[] = [
           },
         ],
       },
+      {
+        id: '3.19',
+        num: '3.19',
+        title: 'Serial links',
+        blocks: [
+          {
+            t: 'p',
+            text: 'A router that comes as 2 ports + serial has two Gigabit ports and two serial ports, named s0/0 and s0/1 in the Config tab and Serial0/0 and Serial0/1 in the CLI. A serial line joins two routers over a long distance, such as a branch office and a head office. Choose Serial under Connections and click the two serial ports, or use Auto, which picks a serial cable between two serial ports. A serial cable is drawn with a zigzag. An Ethernet cable does not bring a serial link up, and a serial cable does not fit an Ethernet port, so the cable is red and the link is down.',
+          },
+          {
+            t: 'p',
+            text: 'A serial line is slower than a LAN cable: it adds 4 ms to every frame in each direction here, and a ping across it shows a longer time. Give a serial port an address like any other port, add routes or run RIP or OSPF over it, and ping across. In the CLI, `clock rate 64000`, `encapsulation ppp` and `bandwidth 1544` are accepted on a serial interface and have no effect, because the line comes up without a clock and has no framing to choose. A line has no ARP of its own in a real network, and here the frames still carry MAC addresses of the two ends.',
+          },
+        ],
+      },
     ],
     summary: [
       'A PC has Config, Terminal, Browser, Mail, Tables and Traffic tabs. A switch has Config, CLI, Tables and Traffic.',

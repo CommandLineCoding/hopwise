@@ -5,7 +5,7 @@ export const isHost = (kind: DeviceKind): boolean => kind === 'pc' || kind === '
 
 /** Devices that learn MAC addresses. */
 export const isSwitching = (kind: DeviceKind): boolean => kind === 'switch' || kind === 'bridge';
-export type CableKind = 'straight' | 'cross';
+export type CableKind = 'straight' | 'cross' | 'serial';
 
 /**
  * For laptops, `ports` counts the interfaces: 1 is Wi-Fi only, 2 is Wi-Fi and an Ethernet port.
@@ -233,6 +233,8 @@ export interface LabDevice {
   config?: IpSettings;
   /** Port count, for devices that come in more than one size, such as hubs and routers. */
   ports?: number;
+  /** Serial ports of a router, named s0/0 and up. Left out when there are none. */
+  serial?: number;
   /** Interface addresses and static routes. Only routers have them. */
   router?: RouterSettings;
   /** What the server hands out. Only servers have it. */

@@ -35,7 +35,7 @@ export function tabsFor(kind: DeviceKind, ports?: number): PanelTab[] {
       return ['config', 'tables', 'traffic'];
   }
 }
-export type ConnectionChoice = 'none' | 'auto' | 'straight' | 'cross';
+export type ConnectionChoice = 'none' | 'auto' | 'straight' | 'cross' | 'serial';
 
 export interface Toast {
   id: number;
@@ -66,7 +66,7 @@ export class Workspace {
   tool = $state<Tool>('select');
   /** What the picker will place or draw next. */
   connection = $state<ConnectionChoice>('none');
-  placing = $state<{ kind: DeviceKind; ports?: number } | null>(null);
+  placing = $state<{ kind: DeviceKind; ports?: number; serial?: number } | null>(null);
   selected = $state<number | null>(null);
   selectedNote = $state<number | null>(null);
   selectedLink = $state<number | null>(null);
@@ -184,11 +184,11 @@ export class Workspace {
     this.portPrompt = null;
   }
 
-  choosePlacing(kind: DeviceKind | null, ports?: number) {
+  choosePlacing(kind: DeviceKind | null, ports?: number, serial?: number) {
     this.tool = 'select';
     this.connection = 'none';
     this.cableFrom = null;
-    this.placing = kind ? { kind, ports } : null;
+    this.placing = kind ? { kind, ports, serial } : null;
   }
 
   openPanel(device: number, tab?: PanelTab) {
@@ -207,12 +207,12 @@ export class Workspace {
 
   // Editing
 
-  async placeDevice(kind: DeviceKind, x: number, y: number, ports?: number) {
+  async placeDevice(kind: DeviceKind, x: number, y: number, ports?: number, serial?: number) {
     if (this.lab.readOnly) return;
     this.lab.checkpoint();
-    const d = this.lab.addDevice(kind, x, y, ports);
+    const d = this.lab.addDevice(kind, x, y, ports, serial);
     await this.guard(async () => {
-      await sim.addDevice(d.id, d.kind, d.name, d.ports);
+      await sim.addDevice(d.id, d.kind, d.name, d.ports, d.serial);
       if (d.wireless) await sim.setPosition(d.id, d.x, d.y);
       if (d.home) await sim.setHome(d.id, d.home);
       if (d.cloud) await sim.setCloud(d.id, d.cloud);
@@ -442,7 +442,7 @@ export class Workspace {
     const d = this.lab.device(device);
     if (!d) return null;
     const all = this.lab.freePorts(d);
-    const ports = (isHost(d.kind) ? portNames(d.kind, d.ports) : [...all, ...this.lab.linksOf(device).flatMap((l) => [l.a, l.b]).filter((e) => e.device === device).map((e) => e.port)])
+    const ports = (isHost(d.kind) ? portNames(d.kind, d.ports, d.serial) : [...all, ...this.lab.linksOf(device).flatMap((l) => [l.a, l.b]).filter((e) => e.device === device).map((e) => e.port)])
       .filter((name, i, list) => list.indexOf(name) === i)
       .map((name) => {
         const link = this.lab.linkAt(device, name);

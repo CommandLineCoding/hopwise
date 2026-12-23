@@ -37,6 +37,25 @@ export interface LibraryLab {
 
 const catalog: LibraryLab[] = [
   {
+    id: 'serial-wan-link',
+    title: 'A serial WAN link between two routers',
+    unit: 3,
+    file: 'serial-wan-link.clc',
+    devices: 4,
+    preview: ['pc', 'router', 'router', 'pc'],
+    covers:
+      'Two LANs joined by a serial line, as a branch office was once joined to a head office. The routers have serial ports next to their Gigabit ports, and a serial cable joins them. You add the routes, ping across the slower line, and see that an Ethernet cable does not fit a serial port.',
+    tasks: [
+      'Two LANs are joined by a serial line, the way a branch office once was joined to a head office. The routers have serial ports named s0/0 next to their Gigabit ports, and a serial cable joins them. Look at the zigzag on the cable',
+      'Ping PC1 from PC0. It fails, because neither router has a route to the far LAN yet',
+      'On R1 add a static route to 192.168.2.0/24 through 10.0.0.2, and on R2 a route to 192.168.1.0/24 through 10.0.0.1',
+      'Ping PC1 from PC0. The ping crosses the serial line, which is slower than a LAN cable',
+      'Read the interface list of R1. The serial port is Serial0/0 in the command line: run show ip interface brief',
+      'Replace the serial cable with a straight-through cable and see the link go down. An Ethernet cable does not fit a serial port',
+    ],
+    source: 'prebuilt',
+  },
+  {
     id: 'packet-loss-and-retransmission',
     title: 'Packet loss and TCP retransmission',
     unit: 4,
