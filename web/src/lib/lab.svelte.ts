@@ -1,7 +1,7 @@
 import { baseName } from './kinds';
 import { portNames } from './ports';
-import { isHost, type DeviceKind, type IpSettings, type LabData, type LabDevice, type LabLink, type LabNote, type RouterSettings } from './types';
-import { emptyIp, emptyRouter } from './types';
+import { isHost, type DeviceKind, type IpSettings, type LabData, type LabDevice, type LabLink, type LabNote, type RouterSettings, type ServerServices } from './types';
+import { emptyIp, emptyRouter, emptyServices } from './types';
 
 const HISTORY_LIMIT = 100;
 
@@ -76,7 +76,7 @@ export class LabStore {
   /** Changes whenever something the engine knows about changes. Positions and notes do not count. */
   structureKey(): string {
     return JSON.stringify([
-      this.devices.map((d) => [d.id, d.kind, d.name, d.ports ?? null, d.config ?? null, d.router ?? null]),
+      this.devices.map((d) => [d.id, d.kind, d.name, d.ports ?? null, d.config ?? null, d.router ?? null, d.services ?? null]),
       this.links.map((l) => [l.id, l.a, l.b, l.cable]),
     ]);
   }
@@ -121,6 +121,7 @@ export class LabStore {
   addDevice(kind: DeviceKind, x: number, y: number, ports?: number): LabDevice {
     const device: LabDevice = { id: this.nextId++, kind, name: this.suggestName(kind), x, y };
     if (isHost(kind)) device.config = emptyIp();
+    if (kind === 'server') device.services = emptyServices();
     if (kind === 'hub') device.ports = ports ?? 6;
     if (kind === 'router') {
       device.ports = ports ?? 2;
@@ -159,6 +160,11 @@ export class LabStore {
   setRouter(id: number, settings: RouterSettings) {
     const d = this.device(id);
     if (d) d.router = $state.snapshot(settings) as RouterSettings;
+  }
+
+  setServices(id: number, services: ServerServices) {
+    const d = this.device(id);
+    if (d) d.services = $state.snapshot(services) as ServerServices;
   }
 
   setConfig(id: number, config: IpSettings) {

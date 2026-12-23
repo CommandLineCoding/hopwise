@@ -38,7 +38,7 @@ export interface SceneModel {
   /** True when a click on a device should start a drag rather than a cable or a delete. */
   draggable: boolean;
   /** The event that simulation mode is showing: an envelope near the device it happened at. */
-  marker: { device: number; from: number | null; link: number | null; proto: 'arp' | 'icmp' | 'udp' } | null;
+  marker: { device: number; from: number | null; link: number | null; proto: 'arp' | 'icmp' | 'udp' | 'dhcp' } | null;
   /** Cables that have a capture running. */
   captureLinks: number[];
 }
@@ -74,6 +74,7 @@ interface Colors {
   arp: string;
   icmp: string;
   udp: string;
+  dhcp: string;
 }
 
 function readColors(): Colors {
@@ -91,6 +92,7 @@ function readColors(): Colors {
     arp: get('--pdu-arp'),
     icmp: get('--pdu-icmp'),
     udp: get('--pdu-udp'),
+    dhcp: get('--pdu-dhcp'),
   };
 }
 

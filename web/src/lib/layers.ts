@@ -91,6 +91,22 @@ export function headers(info: FrameInfo): Header[] {
       fields: [{ name: 'Command', value: info.rip.command }, { name: 'Version', value: String(info.rip.version) }, ...rows],
     });
   }
+  if (info.dhcp) {
+    const d = info.dhcp;
+    out.push({
+      title: 'DHCP',
+      fields: [
+        { name: 'Message', value: d.message },
+        { name: 'Transaction', value: d.transaction },
+        { name: 'Client MAC', value: d.client },
+        { name: 'Offered address', value: d.your_ip },
+        { name: 'Server', value: d.server },
+        { name: 'Subnet mask', value: d.mask },
+        { name: 'Default gateway', value: d.gateway },
+        { name: 'DNS server', value: d.dns },
+      ],
+    });
+  }
   if (info.icmp) {
     out.push({
       title: 'ICMP',

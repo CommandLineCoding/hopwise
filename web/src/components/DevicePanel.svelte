@@ -62,7 +62,7 @@
         {:else if ws.panelTab === 'cli'}
           <TerminalView id={device.id} cli />
         {:else if ws.panelTab === 'services'}
-          <ServicesView />
+          <ServicesView id={device.id} />
         {:else if ws.panelTab === 'terminal' && isHost(device.kind)}
           <TerminalView id={device.id} />
         {:else if ws.panelTab === 'tables'}

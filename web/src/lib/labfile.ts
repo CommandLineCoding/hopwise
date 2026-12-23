@@ -1,5 +1,5 @@
 import { portNames } from './ports';
-import { emptyRouter, isHost, type RouterSettings, type CableKind, type DeviceKind, type IpSettings, type LabData, type LabDevice, type LabLink, type LabNote } from './types';
+import { emptyRouter, emptyServices, isHost, type RouterSettings, type CableKind, type DeviceKind, type IpSettings, type LabData, type LabDevice, type LabLink, type LabNote, type ServerServices } from './types';
 
 export const FORMAT = 'hopwise-lab';
 export const VERSION = 1;
@@ -49,7 +49,21 @@ function fail(title: string, detail: string): ParseResult {
 function readIp(value: unknown): IpSettings | undefined {
   if (!isObject(value)) return undefined;
   const text = (key: string) => (typeof value[key] === 'string' ? (value[key] as string).slice(0, 15) : '');
-  return { ip: text('ip'), mask: text('mask'), gateway: text('gateway'), dns: text('dns') };
+  const settings: IpSettings = { ip: text('ip'), mask: text('mask'), gateway: text('gateway'), dns: text('dns') };
+  if (value.dhcp === true) settings.dhcp = true;
+  return settings;
+}
+
+function readServices(value: unknown): ServerServices {
+  const services = emptyServices();
+  if (!isObject(value) || !isObject(value.dhcp)) return services;
+  const d = value.dhcp;
+  services.dhcp = {
+    enabled: d.enabled === true,
+    first: typeof d.first === 'string' ? d.first.slice(0, 15) : '',
+    size: isInt(d.size) && d.size >= 1 && d.size <= 254 ? d.size : 50,
+  };
+  return services;
 }
 
 const MAX_ROUTES = 64;
@@ -118,6 +132,7 @@ export function parse(text: string): ParseResult {
     seen.add(d.id);
     const device: LabDevice = { id: d.id, kind: d.kind as DeviceKind, name: d.name.slice(0, 40), x: d.x, y: d.y };
     if (isHost(device.kind)) device.config = readIp(d.config) ?? { ip: '', mask: '', gateway: '', dns: '' };
+    if (device.kind === 'server') device.services = readServices(d.services);
     if (device.kind === 'hub') device.ports = isInt(d.ports) && d.ports >= 2 && d.ports <= 24 ? d.ports : 6;
     if (device.kind === 'router') {
       device.ports = isInt(d.ports) && d.ports >= 1 && d.ports <= 8 ? d.ports : 2;

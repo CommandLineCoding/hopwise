@@ -12,7 +12,22 @@ export interface IpSettings {
   mask: string;
   gateway: string;
   dns: string;
+  /** True when the address comes from a DHCP server. The other fields are then what was typed before. */
+  dhcp?: boolean;
 }
+
+export interface DhcpSettings {
+  enabled: boolean;
+  /** First address of the pool. */
+  first: string;
+  size: number;
+}
+
+export interface ServerServices {
+  dhcp: DhcpSettings;
+}
+
+export const emptyServices = (): ServerServices => ({ dhcp: { enabled: false, first: '', size: 50 } });
 
 export interface RouterInterface {
   ip: string;
@@ -64,6 +79,8 @@ export interface LabDevice {
   ports?: number;
   /** Interface addresses and static routes. Only routers have them. */
   router?: RouterSettings;
+  /** What the server hands out. Only servers have it. */
+  services?: ServerServices;
 }
 
 export interface LabLink {

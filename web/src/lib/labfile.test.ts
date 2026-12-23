@@ -84,7 +84,7 @@ describe('lab files with more devices', () => {
         { id: 1, kind: 'laptop', name: 'Laptop0', x: 0, y: 0, config: { ip: '10.0.0.1', mask: '255.255.255.0', gateway: '', dns: '' } },
         { id: 2, kind: 'hub', name: 'Hub0', x: 100, y: 0, ports: 12 },
         { id: 3, kind: 'bridge', name: 'Bridge0', x: 200, y: 0 },
-        { id: 4, kind: 'server', name: 'Server0', x: 300, y: 0, config: { ip: '', mask: '', gateway: '', dns: '' } },
+        { id: 4, kind: 'server', name: 'Server0', x: 300, y: 0, config: { ip: '', mask: '', gateway: '', dns: '' }, services: { dhcp: { enabled: false, first: '', size: 50 } } },
       ],
       links: [],
       notes: [],
@@ -135,5 +135,34 @@ describe('router settings in lab files', () => {
     const text = JSON.stringify({ format: 'hopwise-lab', version: 1, devices: [{ id: 1, kind: 'router', name: 'R1', x: 0, y: 0, ports: 4 }], links: [] });
     const result = parse(text);
     expect(result.ok && Object.keys(result.lab.devices[0].router!.interfaces)).toEqual(['g0/0', 'g0/1', 'g0/2', 'g0/3']);
+  });
+});
+
+describe('DHCP in lab files', () => {
+  it('round trips a pool and a client set to DHCP', () => {
+    const lab: LabData = {
+      name: 'dhcp',
+      devices: [
+        { id: 1, kind: 'pc', name: 'PC0', x: 0, y: 0, config: { ip: '', mask: '', gateway: '', dns: '', dhcp: true } },
+        { id: 2, kind: 'server', name: 'Server0', x: 100, y: 0, config: { ip: '192.168.1.2', mask: '255.255.255.0', gateway: '', dns: '' }, services: { dhcp: { enabled: true, first: '192.168.1.100', size: 20 } } },
+      ],
+      links: [],
+      notes: [],
+      nextId: 3,
+    };
+    const result = parse(serialize(lab));
+    expect(result.ok && result.lab).toEqual(lab);
+  });
+
+  it('opens a server saved before services existed with DHCP off', () => {
+    const text = JSON.stringify({ format: 'hopwise-lab', version: 1, devices: [{ id: 1, kind: 'server', name: 'Server0', x: 0, y: 0, config: { ip: '10.0.0.2', mask: '255.0.0.0' } }], links: [] });
+    const result = parse(text);
+    expect(result.ok && result.lab.devices[0].services).toEqual({ dhcp: { enabled: false, first: '', size: 50 } });
+  });
+
+  it('ignores a pool size that makes no sense', () => {
+    const text = JSON.stringify({ format: 'hopwise-lab', version: 1, devices: [{ id: 1, kind: 'server', name: 'Server0', x: 0, y: 0, services: { dhcp: { enabled: true, first: '10.0.0.5', size: 9000 } } }], links: [] });
+    const result = parse(text);
+    expect(result.ok && result.lab.devices[0].services?.dhcp.size).toBe(50);
   });
 });
