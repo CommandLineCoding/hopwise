@@ -166,6 +166,7 @@
       links: $state.snapshot(ws.lab.links) as LabLink[],
       notes: $state.snapshot(ws.lab.notes) as LabNote[],
       linkUp: $state.snapshot(sim.linkUp),
+      portStates: $state.snapshot(sim.portStates),
       selected: ws.selected,
       selectedLink: ws.selectedLink,
       selectedNote: ws.selectedNote,

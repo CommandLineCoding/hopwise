@@ -174,10 +174,12 @@ export interface SwitchSettings {
   vlans?: { id: number; name: string }[];
   /** Ports that are not access ports in VLAN 1. */
   ports?: Record<string, SwitchPortSetting>;
+  /** Left out until spanning tree is turned on. */
+  stp?: { enabled: boolean; priority: number };
 }
 
 /** A switch with nothing set has nothing to store, which keeps files and share links short. */
-export const switchIsEmpty = (s: SwitchSettings): boolean => s.shutdown.length === 0 && !(s.vlans?.length) && Object.keys(s.ports ?? {}).length === 0;
+export const switchIsEmpty = (s: SwitchSettings): boolean => s.shutdown.length === 0 && !(s.vlans?.length) && Object.keys(s.ports ?? {}).length === 0 && !s.stp?.enabled;
 
 /** A sub-interface of a router port, tagged with a VLAN. */
 export interface SubInterfaceSetting {

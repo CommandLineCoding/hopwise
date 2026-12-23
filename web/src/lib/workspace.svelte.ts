@@ -559,5 +559,6 @@ export function switchSettingsFrom(snapshot: SwitchSnapshot): SwitchSettings {
     if (p.mode === 'trunk' || p.vlan !== 1) ports[p.port] = { mode: p.mode, vlan: p.vlan, allowed: p.allowed };
   }
   if (Object.keys(ports).length > 0) settings.ports = ports;
+  if (snapshot.stp.enabled) settings.stp = { enabled: true, priority: snapshot.stp.priority };
   return settings;
 }

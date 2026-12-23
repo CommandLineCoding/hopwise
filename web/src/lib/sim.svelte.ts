@@ -85,9 +85,11 @@ export class SimStore {
   peak = $state(0);
   selected = $state<number | null>(null);
   detail = $state<FrameEvent | null>(null);
-  filters = $state<Record<Proto, boolean>>({ arp: true, icmp: true, udp: true, dhcp: true, dns: true, tcp: true, http: true, smtp: true, pop3: true, ospf: true });
+  filters = $state<Record<Proto, boolean>>({ arp: true, icmp: true, udp: true, dhcp: true, dns: true, tcp: true, http: true, smtp: true, pop3: true, ospf: true, stp: true });
   /** The page each Browser tab shows, or that it is waiting for one. */
   pages = $state<Record<number, BrowserPage>>({});
+  /** The spanning tree state of switch ports that are not forwarding, by `device:port`. */
+  portStates = $state<Record<string, string>>({});
   /** What each Mail tab last did, and the messages it fetched. */
   mail = $state<Record<number, MailState>>({});
   finished = $state<Finished | null>(null);
@@ -187,6 +189,12 @@ export class SimStore {
       case 'config_changed':
         this.onConfigChanged(event.device);
         break;
+      case 'stp': {
+        const key = `${event.device}:${event.port}`;
+        if (event.state === 'forwarding') delete this.portStates[key];
+        else this.portStates[key] = event.state;
+        break;
+      }
       case 'mail': {
         const before = this.mail[event.device];
         this.mail[event.device] = {
@@ -522,6 +530,7 @@ export class SimStore {
       }
     }
     await this.call({ cmd: 'set_vlans', device, vlans: settings.vlans ?? [] });
+    await this.call({ cmd: 'set_stp', device, enabled: settings.stp?.enabled ?? false, priority: settings.stp?.priority ?? 32768 });
     for (const [port, p] of Object.entries(settings.ports ?? {})) {
       await this.call({ cmd: 'set_switchport', device, port, mode: p.mode, vlan: p.vlan, allowed: p.allowed });
     }
@@ -706,6 +715,7 @@ export class SimStore {
 
   /** Clears the engine and rebuilds it from a lab. Used when a lab is opened, and by Undo and Redo. */
   async syncLab(lab: LabData) {
+    this.portStates = {};
     await this.call({ cmd: 'reset' });
     this.snapshots = {};
     this.linkUp = {};

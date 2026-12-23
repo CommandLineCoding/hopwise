@@ -29,6 +29,8 @@ export interface SceneModel {
   links: LabLink[];
   notes: LabNote[];
   linkUp: Record<number, boolean>;
+  /** Switch ports that spanning tree is not forwarding on, by `device:port`. */
+  portStates: Record<string, string>;
   selected: number | null;
   selectedLink: number | null;
   selectedNote: number | null;
@@ -85,6 +87,7 @@ interface Colors {
   smtp: string;
   pop3: string;
   ospf: string;
+  stp: string;
 }
 
 function readColors(): Colors {
@@ -109,6 +112,7 @@ function readColors(): Colors {
     smtp: get('--pdu-smtp'),
     pop3: get('--pdu-pop3'),
     ospf: get('--pdu-ospf'),
+    stp: get('--pdu-stp'),
   };
 }
 
@@ -487,7 +491,10 @@ export class Scene {
       g.stroke({ width, color });
       for (const [index, atStart] of [[0, true], [path.length - 1, false]] as const) {
         const p = path[index];
-        g.circle(p.x, p.y, 3.5).fill(up ? this.colors.good : this.colors.bad).stroke({ width: 1, color: this.colors.text });
+        const end = atStart ? link.a : link.b;
+        const state = model.portStates[`${end.device}:${end.port}`];
+        const dot = !up ? this.colors.bad : state === 'blocking' ? '#e8590c' : state ? '#f59f00' : this.colors.good;
+        g.circle(p.x, p.y, state ? 5 : 3.5).fill(dot).stroke({ width: 1, color: this.colors.text });
         if (model.showPortNames) {
           const end = atStart ? link.a : link.b;
           const at = portLabelPoint(path, atStart);
