@@ -635,7 +635,9 @@ impl Network {
             }
             Command::Prompt { device } => Ok(json!({ "prompt": self.prompt(device)? })),
             Command::SendPdu { src, dst } => Ok(json!({ "pdu": self.send_pdu(src, dst)? })),
-            Command::Probe { device, lines } => Ok(json!({ "output": self.probe(device, &lines)? })),
+            Command::Probe { device, lines } => {
+                Ok(json!({ "output": self.probe(device, &lines)? }))
+            }
             Command::ClearPdus => {
                 self.clear_pdus();
                 Ok(json!({}))
