@@ -232,12 +232,14 @@ export const chapters: Chapter[] = [
               ['`arp -d 10.0.0.2`', 'Removes one entry from the ARP cache.'],
               ['`ip link`', 'Shows whether the link is up.'],
               ['`ping -c 4 10.0.0.2`', 'Sends echo requests. Four are sent when -c is left out.'],
+              ['`traceroute 10.0.2.10`', 'Lists the routers on the way, one line for each hop, with the time of the answer. It sends one probe for each hop, with a time to live that grows by one. A hop that does not answer shows *, and the trace stops after five of them in a row. A name works too.'],
+              ['`curl http://www.lab.local`', 'Fetches a web page and prints its text. See section 3.12.'],
               ['`hostname`, `clear`, `help`', 'Show the host name, clear the screen, list the commands.'],
             ],
           },
           {
             t: 'p',
-            text: 'A change made with `ip addr add` also appears in the Config tab, and the other way round. Commands that need routers or servers, such as `traceroute`, `nslookup` and `curl`, print a message that they are not available yet.',
+            text: 'A change made with `ip addr add` also appears in the Config tab, and the other way round. `nslookup`, `traceroute` and `curl` need a DNS server, routers or a web server on the network, and say so when the answer does not come.',
           },
           {
             t: 'figure',

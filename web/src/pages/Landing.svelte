@@ -56,7 +56,7 @@
       { name: 'Routers and static routes', ready: true },
       { name: 'RIP', ready: true },
       { name: 'ICMP and ping', ready: true },
-      { name: 'Traceroute', ready: false },
+      { name: 'Traceroute', ready: true },
       { name: 'TCP and UDP', ready: true },
       { name: 'DHCP, DNS and NAT', ready: true },
       { name: 'HTTP', ready: true },
