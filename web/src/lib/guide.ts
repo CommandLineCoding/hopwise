@@ -377,10 +377,29 @@ export const chapters: Chapter[] = [
           },
         ],
       },
+      {
+        id: '3.8',
+        num: '3.8',
+        title: 'DNS',
+        blocks: [
+          {
+            t: 'p',
+            text: 'Turn DNS on in the Services tab of a server, then choose Add record. A record joins a name, such as `www.lab.local`, to an IPv4 address. Names use letters, digits and hyphens with dots between the parts, and they are not case sensitive. Only address records exist in this version.',
+          },
+          {
+            t: 'p',
+            text: 'A device needs to know where to ask. Enter the address of the server in the DNS server field of its Config tab, or let a DHCP server pass it on: a server with DNS on gives its own address as the DNS server in every lease. In the terminal, `nslookup www.lab.local` prints the answer, and `ping www.lab.local` looks the name up first and then pings the address, with both shown in its first line.',
+          },
+          {
+            t: 'p',
+            text: 'A lookup is a query to port 53 and an answer back, as two UDP frames. A name that is not in the records gets an answer saying it does not exist. If nothing answers, because the server is off, has no address, or the address is wrong, the client asks twice, two seconds apart, and then gives up. The query is an ordinary unicast packet, so a server can be on the other side of a router.',
+          },
+        ],
+      },
     ],
     summary: [
       'A PC has Config, Terminal, Tables and Traffic tabs. A switch has Config, Tables and Traffic.',
-      'The PC terminal accepts ip, arp, ping, dhclient, hostname, clear and help.',
+      'The PC terminal accepts ip, arp, ping, nslookup, dhclient, hostname, clear and help.',
       'The ARP cache and the MAC address table fill as traffic moves, and old entries expire.',
       'A router has an address on each port, a routing table, static routes you add yourself, RIP, and a command line in the style of Cisco IOS.',
     ],
