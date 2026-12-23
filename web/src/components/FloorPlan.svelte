@@ -3,9 +3,9 @@
   import { ws } from '../lib/app';
   import { floor } from '../lib/floor.svelte';
   import { kindIcon } from '../lib/kinds';
-  import { limitFor, lengthOf, lengths, routeOf, snap, SQUARE, WIFI } from '../lib/physical';
+  import { freeUnit, limitFor, lengthOf, lengths, mountedIn, rackAt, routeOf, snap, SQUARE, WIFI } from '../lib/physical';
   import { sim } from '../lib/sim.svelte';
-  import { offersWifi, type LabDevice, type Room, type Spot } from '../lib/types';
+  import { offersWifi, RACK_FOOTPRINT, type LabDevice, type Rack, type Room, type Spot } from '../lib/types';
   import DeviceGlyph from './DeviceGlyph.svelte';
 
   let { left = 0 }: { left?: number } = $props();
@@ -20,6 +20,7 @@
     | { kind: 'room-draw'; from: Spot; to: Spot }
     | { kind: 'room-move'; id: number; last: Spot; started: boolean; inside: { devices: number[]; bends: [number, number][] } }
     | { kind: 'room-size'; id: number; fixed: Spot; started: boolean }
+    | { kind: 'rack'; id: number; dx: number; dy: number; started: boolean }
     | { kind: 'bend'; link: number; index: number; started: boolean }
     | { kind: 'new-bend'; link: number; index: number; started: boolean };
   let drag = $state<Drag | null>(null);
@@ -31,6 +32,8 @@
 
   const plan = $derived(ws.lab.physical);
   const rooms = $derived(plan?.rooms ?? []);
+  const racks = $derived(plan?.racks ?? []);
+  const pickedRack = $derived(floor.picked?.kind === 'rack' ? floor.picked.id : null);
   const placed = $derived(ws.lab.devices.filter((d) => plan?.places[d.id]));
   const len = $derived(lengths(ws.lab));
   const cables = $derived(
@@ -113,6 +116,40 @@
     ws.selectedLink = id;
     ws.selected = null;
   }
+  function pickRack(id: number) {
+    floor.pick('rack', id);
+    ws.selected = null;
+    ws.selectedLink = null;
+  }
+  function openRack(id: number) {
+    pickRack(id);
+    floor.rack = id;
+  }
+
+  /** A device that was put down on a rack is mounted in the first free unit. */
+  function settle(id: number) {
+    const spot = plan?.places[id];
+    const rack = spot ? rackAt(plan, spot) : null;
+    if (rack === null) return;
+    const unit = freeUnit(plan, rack);
+    if (unit === null) {
+      ws.toast(`${ws.lab.rack(rack)?.name ?? 'The rack'} is full. Take a device out of it first.`, 'error');
+      return;
+    }
+    ws.lab.mount(id, rack, unit);
+    floor.pick('device', id);
+  }
+
+  function onRackDown(event: PointerEvent, rack: Rack) {
+    event.stopPropagation();
+    if (event.button !== 0) return;
+    pickRack(rack.id);
+    if (!editable || floor.tool !== 'select') return;
+    svg.setPointerCapture(event.pointerId);
+    const p = toMetres(event);
+    drag = { kind: 'rack', id: rack.id, dx: rack.x - p.x, dy: rack.y - p.y, started: false };
+  }
+
   function pickRoom(id: number) {
     floor.pick('room', id);
     ws.selected = null;
@@ -206,6 +243,15 @@
         drag.started = true;
       }
       ws.lab.placeOnPlan(drag.id, to);
+    } else if (drag.kind === 'rack') {
+      const to = snapped({ x: p.x + drag.dx, y: p.y + drag.dy });
+      const now = ws.lab.rack(drag.id);
+      if (!now || (now.x === to.x && now.y === to.y)) return;
+      if (!drag.started) {
+        ws.lab.checkpoint();
+        drag.started = true;
+      }
+      ws.lab.moveRack(drag.id, to.x, to.y);
     } else if (drag.kind === 'room-draw') {
       drag.to = snapped(p);
     } else if (drag.kind === 'room-move') {
@@ -262,7 +308,9 @@
     const d = drag;
     drag = null;
     if (!d) return;
-    if (d.kind === 'pan' && !d.moved) {
+    if (d.kind === 'device' && d.started) {
+      settle(d.id);
+    } else if (d.kind === 'pan' && !d.moved) {
       floor.clear();
       ws.selected = null;
       ws.selectedLink = null;
@@ -307,6 +355,7 @@
     ws.lab.checkpoint();
     ws.lab.placeOnPlan(id, snapped(toMetres(event)));
     pickDevice(id);
+    settle(id);
   }
 
   function onKey(event: KeyboardEvent) {
@@ -320,7 +369,14 @@
       return;
     }
     if (!pick || !editable) return;
-    if (pick.kind === 'device' && event.key.startsWith('Arrow')) {
+    if (pick.kind === 'rack' && event.key.startsWith('Arrow')) {
+      const rack = ws.lab.rack(pick.id);
+      if (!rack) return;
+      event.preventDefault();
+      ws.lab.checkpoint();
+      const step = event.shiftKey ? SQUARE : 1;
+      ws.lab.moveRack(rack.id, rack.x + (event.key === 'ArrowLeft' ? -step : event.key === 'ArrowRight' ? step : 0), rack.y + (event.key === 'ArrowUp' ? -step : event.key === 'ArrowDown' ? step : 0));
+    } else if (pick.kind === 'device' && event.key.startsWith('Arrow')) {
       const spot = plan?.places[pick.id];
       if (!spot) return;
       event.preventDefault();
@@ -334,6 +390,10 @@
       if (pick.kind === 'room') {
         ws.lab.checkpoint();
         ws.lab.removeRoom(pick.id);
+        floor.clear();
+      } else if (pick.kind === 'rack') {
+        ws.lab.checkpoint();
+        ws.lab.removeRack(pick.id);
         floor.clear();
       } else if (pick.kind === 'device') {
         ws.lab.checkpoint();
@@ -352,6 +412,7 @@
     const ys: number[] = [];
     for (const r of rooms) xs.push(r.x, r.x + r.w), ys.push(r.y, r.y + r.h);
     for (const s of Object.values(plan?.places ?? {})) xs.push(s.x), ys.push(s.y);
+    for (const r of racks) xs.push(r.x, r.x + RACK_FOOTPRINT), ys.push(r.y, r.y + RACK_FOOTPRINT);
     if (xs.length === 0) {
       floor.zoom = 1;
       floor.panX = 40;
@@ -433,6 +494,23 @@
           onkeydown={(e) => (e.key === 'Enter' || e.key === ' ') && pickRoom(room.id)}
         />
         <text class="room-name" x={px(room.x) + 8} y={py(room.y) + 18}>{room.name}</text>
+      </g>
+    {/each}
+
+    {#each racks as rack (rack.id)}
+      <g
+        class={['rack', { on: pickedRack === rack.id }]}
+        transform="translate({px(rack.x)} {py(rack.y)})"
+        role="button"
+        tabindex="0"
+        aria-label="Rack {rack.name}, {mountedIn(plan, rack.id).length} of {rack.units} units used. Press Enter to open it."
+        onpointerdown={(e) => onRackDown(e, rack)}
+        ondblclick={() => openRack(rack.id)}
+        onkeydown={(e) => (e.key === 'Enter' || e.key === ' ') && openRack(rack.id)}
+      >
+        <rect width={RACK_FOOTPRINT * S} height={RACK_FOOTPRINT * S} rx="2" />
+        <text class="rack-name" x={(RACK_FOOTPRINT * S) / 2} y="-6" text-anchor="middle">{rack.name}</text>
+        <text class="rack-count" x={(RACK_FOOTPRINT * S) / 2} y={(RACK_FOOTPRINT * S) / 2 + 4} text-anchor="middle">{mountedIn(plan, rack.id).length}/{rack.units}</text>
       </g>
     {/each}
 
@@ -623,6 +701,32 @@
     font-size: 13px;
     font-weight: 600;
     fill: var(--text);
+    pointer-events: none;
+  }
+  .rack {
+    cursor: move;
+    outline: none;
+  }
+  .rack rect {
+    fill: var(--surface);
+    stroke: var(--text);
+    stroke-width: 2;
+  }
+  .rack.on rect,
+  .rack:focus-visible rect {
+    stroke: var(--accent);
+    stroke-width: 3;
+  }
+  .rack-name {
+    font-size: 12.5px;
+    font-weight: 600;
+    fill: var(--text);
+    pointer-events: none;
+  }
+  .rack-count {
+    font-family: var(--font-mono);
+    font-size: 11px;
+    fill: var(--text-2);
     pointer-events: none;
   }
   .reach {

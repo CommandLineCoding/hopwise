@@ -1,13 +1,15 @@
 import { PX_PER_M } from './physical';
 
 export type FloorTool = 'select' | 'room';
-export type FloorPick = { kind: 'device' | 'room' | 'cable'; id: number } | null;
+export type FloorPick = { kind: 'device' | 'room' | 'cable' | 'rack'; id: number } | null;
 
 /** The Physical view: whether it is showing, what is picked, and where the plan is panned and zoomed to. */
 class Floor {
   on = $state(false);
   tool = $state<FloorTool>('select');
   picked = $state<FloorPick>(null);
+  /** The rack that is open in the rack view, or null while the floor plan shows. */
+  rack = $state<number | null>(null);
   zoom = $state(1);
   /** Pixels from the top left of the view to the origin of the plan. */
   panX = $state(40);
@@ -16,7 +18,7 @@ class Floor {
   /** Set by the floor plan while it is showing: pans and zooms to fit everything. */
   fitter: (() => void) | null = null;
 
-  pick(kind: 'device' | 'room' | 'cable', id: number) {
+  pick(kind: 'device' | 'room' | 'cable' | 'rack', id: number) {
     this.picked = { kind, id };
   }
 
