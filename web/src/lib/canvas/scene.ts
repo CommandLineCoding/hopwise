@@ -8,6 +8,7 @@ import {
   insideIcon,
   pointAlong,
   portLabelPoint,
+  routeAll,
   routeCable,
   type Pt,
 } from '../geometry';
@@ -443,7 +444,24 @@ export class Scene {
     }
   }
 
+  private routes = new Map<number, Pt[]>();
+  private routesKey = '';
+
+  /** The route of every cable, worked out together and kept until a device moves or a cable changes. */
+  private routeFor(model: SceneModel) {
+    const key = JSON.stringify([model.devices.map((d) => [d.id, d.kind, d.x, d.y]), model.links.map((l) => [l.id, l.a.device, l.b.device])]);
+    if (key === this.routesKey) return;
+    this.routesKey = key;
+    this.routes = routeAll(
+      model.devices.map((d) => ({ id: d.id, x: d.x, y: d.y, kind: d.kind })),
+      model.links.map((l) => ({ id: l.id, a: l.a.device, b: l.b.device })),
+    );
+  }
+
   private pathFor(link: LabLink, model: SceneModel): Pt[] | null {
+    this.routeFor(model);
+    const found = this.routes.get(link.id);
+    if (found) return found;
     const a = model.devices.find((d) => d.id === link.a.device);
     const b = model.devices.find((d) => d.id === link.b.device);
     return a && b ? routeCable(a, b) : null;
@@ -474,9 +492,17 @@ export class Scene {
           const end = atStart ? link.a : link.b;
           const at = portLabelPoint(path, atStart);
           const label = makeText(end.port, 12, 400, this.colors.text2);
-          label.anchor.set(0.5);
           const vertical = Math.abs((path[atStart ? 1 : path.length - 2].x - p.x)) < 1;
-          label.position.set(at.x + (vertical ? 18 : 0), at.y + (vertical ? 0 : -11));
+          if (vertical) {
+            // On the side of the icon the cable is on, so neighbouring labels do not meet.
+            const owner = model.devices.find((d) => d.id === end.device);
+            const left = owner !== undefined && p.x < owner.x - 1;
+            label.anchor.set(left ? 1 : 0, 0.5);
+            label.position.set(at.x + (left ? -7 : 7), at.y);
+          } else {
+            label.anchor.set(0.5);
+            label.position.set(at.x, at.y - 11);
+          }
           this.labelLayer.addChild(label);
         }
       }

@@ -115,3 +115,188 @@ export function portLabelPoint(path: Pt[], atStart: boolean): Pt {
   const reach = Math.min(34, len / 2);
   return { x: from.x + ux * reach, y: from.y + uy * reach };
 }
+
+// Routing all the cables of a lab together
+
+export interface RoutedDevice extends Placed {
+  id: number;
+}
+
+export interface RoutedLink {
+  id: number;
+  a: number;
+  b: number;
+}
+
+interface Seg {
+  x1: number;
+  y1: number;
+  x2: number;
+  y2: number;
+}
+
+const OFFSETS = [0, 14, -14, 28, -28];
+const MIDS = [0, 12, -12, 24, -24, 36, -36];
+/** How far a cable keeps from an icon it passes. */
+const CLEAR = 8;
+
+function segments(path: Pt[]): Seg[] {
+  const out: Seg[] = [];
+  for (let i = 1; i < path.length; i++) out.push({ x1: path[i - 1].x, y1: path[i - 1].y, x2: path[i].x, y2: path[i].y });
+  return out;
+}
+
+const horizontal = (s: Seg) => Math.abs(s.y1 - s.y2) < 0.5;
+const lo = (a: number, b: number) => Math.min(a, b);
+const hi = (a: number, b: number) => Math.max(a, b);
+
+/** The part of two parallel segments that lie on the same line, as a length. */
+function overlap(a: Seg, b: Seg): number {
+  if (horizontal(a) && horizontal(b) && Math.abs(a.y1 - b.y1) < 6) {
+    return Math.max(0, Math.min(hi(a.x1, a.x2), hi(b.x1, b.x2)) - Math.max(lo(a.x1, a.x2), lo(b.x1, b.x2)));
+  }
+  if (!horizontal(a) && !horizontal(b) && Math.abs(a.x1 - b.x1) < 6) {
+    return Math.max(0, Math.min(hi(a.y1, a.y2), hi(b.y1, b.y2)) - Math.max(lo(a.y1, a.y2), lo(b.y1, b.y2)));
+  }
+  return 0;
+}
+
+function crosses(a: Seg, b: Seg): boolean {
+  if (horizontal(a) === horizontal(b)) return false;
+  const [h, v] = horizontal(a) ? [a, b] : [b, a];
+  return v.x1 > lo(h.x1, h.x2) && v.x1 < hi(h.x1, h.x2) && h.y1 > lo(v.y1, v.y2) && h.y1 < hi(v.y1, v.y2);
+}
+
+/** How many icons a segment runs through. */
+function hits(s: Seg, rects: { x: number; y: number }[]): number {
+  let n = 0;
+  for (const r of rects) {
+    const left = r.x - HALF_W - CLEAR;
+    const right = r.x + HALF_W + CLEAR;
+    const top = r.y - HALF_H - CLEAR;
+    const bottom = r.y + HALF_H + CLEAR;
+    const x1 = lo(s.x1, s.x2);
+    const x2 = hi(s.x1, s.x2);
+    const y1 = lo(s.y1, s.y2);
+    const y2 = hi(s.y1, s.y2);
+    if (x2 > left && x1 < right && y2 > top && y1 < bottom) n++;
+  }
+  return n;
+}
+
+function tidy(path: Pt[]): Pt[] {
+  const out: Pt[] = [];
+  for (const p of path) {
+    const last = out[out.length - 1];
+    if (last && Math.abs(last.x - p.x) < 0.01 && Math.abs(last.y - p.y) < 0.01) continue;
+    out.push(p);
+  }
+  // Drop a point that sits in the middle of a straight run.
+  for (let i = out.length - 2; i > 0; i--) {
+    const a = out[i - 1];
+    const b = out[i];
+    const c = out[i + 1];
+    if ((Math.abs(a.x - b.x) < 0.01 && Math.abs(b.x - c.x) < 0.01) || (Math.abs(a.y - b.y) < 0.01 && Math.abs(b.y - c.y) < 0.01)) out.splice(i, 1);
+  }
+  return out;
+}
+
+/** Ways to run a cable between two icons, from the plain route to detours around the icons in the way. */
+function candidates(a: Placed, b: Placed): Pt[][] {
+  const base = routeCable(a, b);
+  const out: Pt[][] = [];
+  const startH = Math.abs(base[0].y - (base[1]?.y ?? base[0].y)) < 0.5;
+  const endH = Math.abs(base[base.length - 1].y - (base[base.length - 2]?.y ?? 0)) < 0.5;
+  const sa = startH ? sign(base[1].x - base[0].x) : sign(base[1].y - base[0].y);
+  const sb = endH ? sign(base[base.length - 2].x - base[base.length - 1].x) : sign(base[base.length - 2].y - base[base.length - 1].y);
+  // The point where a cable leaves an icon, moved along the side it leaves by.
+  const exit = (p: Placed, horizontalExit: boolean, s: number, o: number): Pt =>
+    horizontalExit ? { x: p.x + s * HALF_W, y: p.y + o } : { x: p.x + o, y: p.y + s * HALF_H };
+  // `sb` points from the end of the route back toward the middle, which is the side of the icon it enters by.
+  for (const oa of OFFSETS) {
+    for (const ob of OFFSETS) {
+      const A = exit(a, startH, sa, oa);
+      const B = exit(b, endH, sb, ob);
+      if (startH && endH) {
+        for (const m of MIDS) {
+          const mid = (A.x + B.x) / 2 + m;
+          out.push([A, { x: mid, y: A.y }, { x: mid, y: B.y }, B]);
+        }
+        // Around: out of both sides, along a lane above or below.
+        for (const lane of [Math.min(A.y, B.y) - 48, Math.max(A.y, B.y) + 48]) {
+          const A1 = { x: A.x + sa * 16, y: A.y };
+          const B1 = { x: B.x + sb * 16, y: B.y };
+          out.push([A, A1, { x: A1.x, y: lane }, { x: B1.x, y: lane }, B1, B]);
+        }
+      } else if (!startH && !endH) {
+        for (const m of MIDS) {
+          const mid = (A.y + B.y) / 2 + m;
+          out.push([A, { x: A.x, y: mid }, { x: B.x, y: mid }, B]);
+        }
+        for (const lane of [Math.min(A.x, B.x) - 48, Math.max(A.x, B.x) + 48]) {
+          const A1 = { x: A.x, y: A.y + sa * 16 };
+          const B1 = { x: B.x, y: B.y + sb * 16 };
+          out.push([A, A1, { x: lane, y: A1.y }, { x: lane, y: B1.y }, B1, B]);
+        }
+      } else if (startH) {
+        out.push([A, { x: B.x, y: A.y }, B]);
+      } else {
+        out.push([A, { x: A.x, y: B.y }, B]);
+      }
+    }
+  }
+  return out.map(tidy);
+}
+
+/**
+ * Routes every cable of a lab together. A cable is given the route that runs through no icon,
+ * lies on no other cable, crosses as few as it can and is short. Cables that leave one side of an
+ * icon fan out along it, so the port names beside them do not collide.
+ */
+export function routeAll(devices: RoutedDevice[], links: RoutedLink[]): Map<number, Pt[]> {
+  const byId = new Map(devices.map((d) => [d.id, d]));
+  const placed: Seg[] = [];
+  const result = new Map<number, Pt[]>();
+  // Short cables first, so long ones go around them.
+  const order = links
+    .map((l) => ({ l, a: byId.get(l.a), b: byId.get(l.b) }))
+    .filter((x): x is { l: RoutedLink; a: RoutedDevice; b: RoutedDevice } => !!x.a && !!x.b)
+    .sort((p, q) => Math.hypot(p.a.x - p.b.x, p.a.y - p.b.y) - Math.hypot(q.a.x - q.b.x, q.a.y - q.b.y));
+  for (const { l, a, b } of order) {
+    const others = devices.filter((d) => d.id !== a.id && d.id !== b.id);
+    let best: Pt[] | null = null;
+    let bestScore = Infinity;
+    for (const path of candidates(a, b)) {
+      const segs = segments(path);
+      let score = pathLength(path) * 0.02 + (path.length - 2) * 2;
+      score += Math.abs(path[0].y - a.y) * 0.02 + Math.abs(path[0].x - a.x) * 0.02;
+      score += Math.abs(path[path.length - 1].y - b.y) * 0.02 + Math.abs(path[path.length - 1].x - b.x) * 0.02;
+      for (const s of segs) {
+        score += hits(s, others) * 1000;
+        // The segment that touches an end icon is meant to; the others must stay out of it.
+        for (const own of [a, b]) {
+          if (s !== segs[0] && s !== segs[segs.length - 1]) score += hits(s, [own]) * 1000;
+        }
+        for (const p of placed) {
+          score += overlap(s, p) * 6;
+          if (crosses(s, p)) score += 3;
+        }
+        // Fanning out: ends on the same spot as another cable's end.
+      }
+      for (const end of [path[0], path[path.length - 1]]) {
+        for (const p of placed) {
+          const near = (px: number, py: number) => Math.hypot(px - end.x, py - end.y) < 10;
+          if (near(p.x1, p.y1) || near(p.x2, p.y2)) score += 40;
+        }
+      }
+      if (score < bestScore) {
+        bestScore = score;
+        best = path;
+      }
+    }
+    const chosen = best ?? routeCable(a, b);
+    placed.push(...segments(chosen));
+    result.set(l.id, chosen);
+  }
+  return result;
+}
