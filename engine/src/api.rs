@@ -200,6 +200,21 @@ pub enum Command {
         acls: Vec<AclIn>,
         bindings: Vec<AclBindingIn>,
     },
+    /// What a cable does to the frames on it: the share it loses, from 0 to 100, and the time it adds.
+    SetLink {
+        link: LinkId,
+        #[serde(default)]
+        loss: u8,
+        #[serde(default)]
+        delay_ms: u32,
+    },
+    /// Loses `count` frames on a cable, after `skip` frames have gone through.
+    DropFrames {
+        link: LinkId,
+        #[serde(default)]
+        skip: u32,
+        count: u32,
+    },
     /// Replaces the VLANs of a switch. VLAN 1 is always there.
     SetVlans {
         device: DeviceId,
@@ -604,6 +619,18 @@ impl Network {
                     .collect();
                 self.set_acls(device, lists, bindings)?;
                 self.apply(Command::Snapshot { device })
+            }
+            Command::SetLink {
+                link,
+                loss,
+                delay_ms,
+            } => {
+                self.set_link(link, loss, delay_ms)?;
+                Ok(json!({}))
+            }
+            Command::DropFrames { link, skip, count } => {
+                self.drop_frames(link, skip, count)?;
+                Ok(json!({}))
             }
             Command::SetVlans { device, vlans } => {
                 let mut list: Vec<(u16, String)> = Vec::new();

@@ -76,6 +76,15 @@ struct Link {
     up: bool,
     /// A Wi-Fi association. It has no cable, so the cable checks leave it alone.
     wireless: bool,
+    /// The share of frames that the cable loses, from 0 to 100.
+    loss: u8,
+    /// Time added to every frame on the cable, in microseconds.
+    delay_us: Time,
+    /// How many frames have gone onto the cable, to pick the ones that are lost.
+    seen: u32,
+    /// Frames to let through before the next ones are lost, and how many to lose.
+    skip: u32,
+    drop: u32,
 }
 
 #[derive(Clone)]
@@ -444,6 +453,11 @@ impl Network {
                 cable,
                 up,
                 wireless: false,
+                loss: 0,
+                delay_us: 0,
+                seen: 0,
+                skip: 0,
+                drop: 0,
             },
         );
         self.ports.insert((a.0, port_a), link);
@@ -600,7 +614,7 @@ impl Network {
         let Some(&link_id) = self.ports.get(&(from, port)) else {
             return;
         };
-        let Some(link) = self.links.get(&link_id) else {
+        let Some(link) = self.links.get_mut(&link_id) else {
             return;
         };
         if !link.up {
@@ -611,6 +625,25 @@ impl Network {
         } else {
             link.a
         };
+        // Which frames does the cable lose? The ones that were asked for, and a share picked by a
+        // fixed rule, so the same lab gives the same result every time.
+        link.seen += 1;
+        let mut lost = false;
+        if link.skip > 0 {
+            link.skip -= 1;
+        } else if link.drop > 0 {
+            link.drop -= 1;
+            lost = true;
+        }
+        if !lost && link.loss > 0 && !link.wireless {
+            let roll = link_id
+                .wrapping_mul(2_654_435_761)
+                .wrapping_add(link.seen.wrapping_mul(40_503))
+                .wrapping_mul(2_246_822_519)
+                >> 8;
+            lost = (roll % 100) < u32::from(link.loss);
+        }
+        let extra = link.delay_us;
         if self.storming {
             return;
         }
@@ -618,7 +651,7 @@ impl Network {
             self.stop_storm();
             return;
         }
-        let end = self.now + LINK_DELAY_US;
+        let end = self.now + LINK_DELAY_US + extra;
         let from_port_name = self.devices[&from].port_names().swap_remove(port);
         let to_port_name = self.devices[&to_device].port_names().swap_remove(to_port);
         self.events.push(SimEvent::Transit {
@@ -632,7 +665,11 @@ impl Network {
             proto: frame.proto(),
             summary: frame.summary(),
             frame: Box::new(frame.info()),
+            lost,
         });
+        if lost {
+            return;
+        }
         self.schedule(
             end,
             Task::Deliver {
@@ -1272,6 +1309,31 @@ impl Network {
         if !self.log_origination(id, recorded) {
             self.drop_history_entry();
         }
+        Ok(())
+    }
+
+    /// Sets how a cable behaves: the share of frames it loses and the time it adds to each frame.
+    pub fn set_link(&mut self, link: LinkId, loss: u8, delay_ms: u32) -> Result<(), String> {
+        if loss > 100 {
+            return Err("Loss is a percentage from 0 to 100".to_string());
+        }
+        if delay_ms > 2000 {
+            return Err("A cable can add up to 2000 ms".to_string());
+        }
+        let l = self.links.get_mut(&link).ok_or(format!("no link {link}"))?;
+        if l.wireless {
+            return Err("A Wi-Fi link has no cable settings".to_string());
+        }
+        l.loss = loss;
+        l.delay_us = Time::from(delay_ms) * 1000;
+        Ok(())
+    }
+
+    /// Loses `count` frames on a cable, after letting `skip` frames through.
+    pub fn drop_frames(&mut self, link: LinkId, skip: u32, count: u32) -> Result<(), String> {
+        let l = self.links.get_mut(&link).ok_or(format!("no link {link}"))?;
+        l.skip = skip;
+        l.drop = count.min(100);
         Ok(())
     }
 

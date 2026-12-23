@@ -25,6 +25,8 @@ pub enum SimEvent {
         proto: Proto,
         summary: String,
         frame: Box<FrameInfo>,
+        /// The cable lost the frame. The dot stops half way.
+        lost: bool,
     },
     /// A switch stored a source address in its MAC table.
     MacLearned {
