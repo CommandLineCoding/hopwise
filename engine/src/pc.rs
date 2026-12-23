@@ -16,8 +16,10 @@ use crate::frame::{
 };
 use crate::services::{LeaseRow, Services, clean_name};
 use http::{Conn, HttpJob};
+use trace::TraceJob;
 
 mod http;
+mod trace;
 
 const SECOND: Time = 1_000_000;
 /// Cache entries are dropped after four minutes, which is what the ARP panel tells students.
@@ -128,6 +130,8 @@ enum DnsPurpose {
     Ping(u16),
     /// `curl NAME` or the Browser tab: connect to the address that comes back.
     Fetch,
+    /// `traceroute NAME`: trace the way to the address that comes back.
+    Trace,
 }
 
 #[derive(Clone)]
@@ -186,6 +190,8 @@ pub struct Pc {
     conns: Vec<Conn>,
     /// The web request this device is making, if any.
     http: Option<HttpJob>,
+    /// The traceroute this device is running, if any.
+    trace: Option<TraceJob>,
 }
 
 impl Pc {
@@ -215,6 +221,7 @@ impl Pc {
             aliases: Vec::new(),
             conns: Vec::new(),
             http: None,
+            trace: None,
         }
     }
 
@@ -646,6 +653,14 @@ impl Pc {
 
     /// An error came back for something this PC sent. It ends that ping or PDU.
     fn on_icmp_error(&mut self, ctx: &mut Ctx, from: Ipv4Addr, text: &str, id: u16, seq: u16) {
+        let flag = match text {
+            "Destination Net Unreachable" => Some("!N"),
+            "Destination Host Unreachable" => Some("!H"),
+            _ => None,
+        };
+        if self.trace_reply(ctx, from, id, seq, flag) {
+            return;
+        }
         if let Some(job) = self.ping.as_mut() {
             if job.id == id {
                 if job.outstanding.remove(&seq).is_some() {
@@ -661,6 +676,9 @@ impl Pc {
     }
 
     fn on_echo_reply(&mut self, ctx: &mut Ctx, from: Ipv4Addr, ttl: u8, id: u16, seq: u16) {
+        if self.trace_reply(ctx, from, id, seq, Some("")) {
+            return;
+        }
         if let Some(job) = self.ping.as_mut() {
             if job.id == id {
                 if let Some(sent_at) = job.outstanding.remove(&seq) {
@@ -823,6 +841,7 @@ impl Pc {
             Timer::DhcpRetry(xid) => self.dhcp_timeout(ctx, xid),
             Timer::DnsTimeout(id) => self.dns_timeout(ctx, id),
             Timer::HttpTimeout(job, step) => self.http_timeout(ctx, job, step),
+            Timer::TraceTimeout(job, ttl) => self.trace_timeout(ctx, job, ttl),
             Timer::RipTick => {}
             Timer::PduTimeout(pdu) => {
                 let before = self.echo_pdus.len();
@@ -963,6 +982,7 @@ impl Pc {
             self.dhcp.command = false;
             self.dns = None;
             self.http = None;
+            self.trace = None;
             self.conns.clear();
             self.prompt(ctx);
         }
@@ -974,6 +994,7 @@ impl Pc {
         if self.ping.is_some()
             || self.dhcp.command
             || self.dns.is_some()
+            || self.trace.is_some()
             || self.http.as_ref().is_some_and(|j| !j.browser)
         {
             return; // a command is still running
@@ -1010,7 +1031,9 @@ impl Pc {
                 }
             }
             "traceroute" => {
-                ctx.terminal(format!("{cmd}: not available in this version yet\r\n"));
+                if self.cmd_traceroute(ctx, args) {
+                    return; // the prompt comes back when the trace ends
+                }
             }
             other => ctx.terminal(format!("bash: {other}: command not found\r\n")),
         }
@@ -1219,6 +1242,11 @@ impl Pc {
                         }
                     }
                     DnsPurpose::Fetch => self.http_resolved(ctx, ip),
+                    DnsPurpose::Trace => {
+                        if !self.trace_start(ctx, Some(&name), ip) {
+                            self.prompt(ctx);
+                        }
+                    }
                 }
             }
             _ => {
@@ -1506,6 +1534,7 @@ fn dns_failure_text(name: &str, purpose: DnsPurpose, why: DnsFailure) -> String 
             format!("ping: {name}: Temporary failure in name resolution\r\n")
         }
         (DnsPurpose::Fetch, _) => format!("curl: (6) Could not resolve host: {name}\r\n"),
+        (DnsPurpose::Trace, _) => format!("{name}: Temporary failure in name resolution\r\n"),
     }
 }
 
@@ -1532,6 +1561,7 @@ const HELP: &str = "Commands:\r\n\
   arp [-a] [-d ADDR]              show or delete ARP cache entries\r\n\
   ping [-c N] ADDR|NAME           send echo requests, 4 by default\r\n\
   dhclient                        ask a DHCP server for an address\r\n\
+  traceroute ADDR|NAME            show the routers on the way to an address\r\n\
   nslookup NAME                   ask the DNS server for the address of a name\r\n\
   curl URL                        fetch a web page, such as http://example.org/\r\n\
   hostname                        show the host name\r\n\

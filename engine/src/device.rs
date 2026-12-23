@@ -104,6 +104,8 @@ pub enum Timer {
     DnsTimeout(u16),
     /// A web request with this job number has waited since this step of its progress.
     HttpTimeout(u16, u32),
+    /// A traceroute waits for the answer to the probe with this time to live.
+    TraceTimeout(u16, u8),
     /// A router that runs RIP wakes once a second to age routes and send updates.
     /// It is a background timer: the clock does not skip ahead to it.
     RipTick,
