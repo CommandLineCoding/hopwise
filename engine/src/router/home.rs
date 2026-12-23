@@ -25,6 +25,9 @@ enum NatKind {
 
 #[derive(Clone)]
 struct NatEntry {
+    /// Set when the query was meant for the router itself and was passed on to the DNS server
+    /// of the internet side. The answer then comes back from the router's own address.
+    proxied_for: Option<Ipv4Addr>,
     kind: NatKind,
     inside: Ipv4Addr,
     inside_key: u16,
@@ -51,6 +54,8 @@ pub(super) struct Home {
     dns: Option<Ipv4Addr>,
     nat: Vec<NatEntry>,
     next_key: u16,
+    /// Set for the moment between rewriting a DNS query for the router and sending it out.
+    proxy_now: Option<Ipv4Addr>,
 }
 
 impl Router {
@@ -65,6 +70,7 @@ impl Router {
             dns: None,
             nat: Vec::new(),
             next_key: 49152,
+            proxy_now: None,
         });
     }
 
@@ -232,11 +238,12 @@ impl Router {
             ctx.note("DHCP: the DHCP service is off, so the message is ignored.");
             return;
         }
+        // The router passes DNS queries on, so clients are told to ask the router.
         let me = dhcp::Offer {
             ip,
             mask,
             gateway: Some(ip),
-            dns: h.dns,
+            dns: Some(ip),
         };
         match dhcp::serve(&mut h.dhcp, &me, &[ip], &d) {
             dhcp::Served::Ignore(note) => ctx.note(note),
@@ -253,6 +260,34 @@ impl Router {
                 self.transmit(ctx, lan, client, packet);
             }
         }
+    }
+
+    /// A DNS query for the router itself is passed on to the DNS server that the internet side
+    /// named. Returns false when the packet cannot go anywhere and was dropped.
+    pub(super) fn home_proxy_dns(
+        &mut self,
+        ctx: &mut Ctx,
+        in_port: usize,
+        packet: &mut Ipv4Packet,
+    ) -> bool {
+        let Some(h) = self.home.as_mut() else {
+            return true;
+        };
+        let lan_ip = self.ifaces[h.lan].addr.map(|a| a.0);
+        let is_query = matches!(&packet.body, IpBody::Dns(d) if d.kind == DnsKind::Query);
+        if in_port != h.lan || !is_query || lan_ip != Some(packet.dst) {
+            return true;
+        }
+        let Some(upstream) = h.dns else {
+            ctx.note("DNS: the router has no DNS server to pass the query on to yet, because the internet side has not named one, so the query is dropped.");
+            return false;
+        };
+        ctx.note(format!(
+            "DNS: the query is for the router itself. The router passes it on to {upstream}, the DNS server the internet side named."
+        ));
+        h.proxy_now = lan_ip;
+        packet.dst = upstream;
+        true
     }
 
     /// The default route that the internet side named, as a route for the table.
@@ -310,6 +345,12 @@ impl Router {
         ));
         let mut packet = packet;
         packet.dst = entry.inside;
+        if let Some(lan_ip) = entry.proxied_for {
+            ctx.note(format!(
+                "DNS: the client asked the router, so the answer comes from {lan_ip}."
+            ));
+            packet.src = lan_ip;
+        }
         match &mut packet.body {
             IpBody::Icmp(
                 Icmp::EchoReply { id, .. }
@@ -348,6 +389,7 @@ impl Router {
             }
         };
         let inside = packet.src;
+        let proxied_for = h.proxy_now.take();
         let known = h
             .nat
             .iter()
@@ -371,6 +413,7 @@ impl Router {
                     h.nat.remove(0);
                 }
                 h.nat.push(NatEntry {
+                    proxied_for,
                     kind,
                     inside,
                     inside_key: key,

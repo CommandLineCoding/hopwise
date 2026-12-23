@@ -5,6 +5,7 @@ use serde::{Deserialize, Serialize};
 use std::collections::VecDeque;
 use std::net::Ipv4Addr;
 
+use crate::cloud::Cloud;
 use crate::event::{DeviceId, PduStatus, SimEvent, Time, TrafficRow};
 use crate::frame::Frame;
 use crate::hub::Hub;
@@ -26,6 +27,7 @@ pub enum Kind {
     Router,
     AccessPoint,
     WirelessRouter,
+    Cloud,
 }
 
 /// The Wi-Fi radio of a laptop.
@@ -67,7 +69,7 @@ impl Kind {
                 Wiring::Host
             }
             Kind::Switch | Kind::Bridge | Kind::Hub => Wiring::Network,
-            Kind::WirelessRouter => Wiring::Any,
+            Kind::WirelessRouter | Kind::Cloud => Wiring::Any,
         }
     }
 }
@@ -201,6 +203,7 @@ pub enum Device {
     Hub(Hub),
     Router(Box<Router>),
     WirelessRouter(Box<WirelessRouter>),
+    Cloud(Box<Cloud>),
 }
 
 impl Device {
@@ -211,6 +214,7 @@ impl Device {
             Device::Hub(_) => Kind::Hub,
             Device::Router(_) => Kind::Router,
             Device::WirelessRouter(_) => Kind::WirelessRouter,
+            Device::Cloud(_) => Kind::Cloud,
         }
     }
 
@@ -221,6 +225,7 @@ impl Device {
             Device::Hub(d) => &d.name,
             Device::Router(d) => &d.name,
             Device::WirelessRouter(d) => &d.name,
+            Device::Cloud(d) => &d.name,
         }
     }
 
@@ -231,6 +236,7 @@ impl Device {
             Device::Hub(d) => d.name = name,
             Device::Router(d) => d.name = name,
             Device::WirelessRouter(d) => d.set_name(name),
+            Device::Cloud(d) => d.set_name(name),
         }
     }
 
@@ -241,6 +247,7 @@ impl Device {
             Device::Hub(d) => d.port_names(),
             Device::Router(d) => d.port_names(),
             Device::WirelessRouter(d) => d.port_names(),
+            Device::Cloud(d) => d.port_names(),
         }
     }
 
@@ -259,6 +266,7 @@ impl Device {
             Device::Hub(d) => d.receive(ctx, port, frame),
             Device::Router(d) => d.receive(ctx, port, frame),
             Device::WirelessRouter(d) => d.receive(ctx, port, frame),
+            Device::Cloud(d) => d.receive(ctx, port, frame),
         }
     }
 
@@ -267,6 +275,7 @@ impl Device {
             Device::Pc(d) => d.timer(ctx, timer),
             Device::Router(d) => d.timer(ctx, timer),
             Device::WirelessRouter(d) => d.timer(ctx, timer),
+            Device::Cloud(d) => d.timer(ctx, timer),
             _ => {}
         }
     }
@@ -278,6 +287,7 @@ impl Device {
             Device::Hub(d) => d.link_changed(port, up),
             Device::Router(d) => d.link_changed(ctx, port, up),
             Device::WirelessRouter(d) => d.link_changed(ctx, port, up),
+            Device::Cloud(d) => d.link_changed(ctx, port, up),
         }
     }
 

@@ -175,6 +175,8 @@ pub struct Pc {
     dns: Option<DnsLookup>,
     /// What this device serves, when it is a server.
     pub services: Services,
+    /// More addresses this device answers for, as the host inside the Internet cloud does for the sites.
+    pub aliases: Vec<Ipv4Addr>,
 }
 
 impl Pc {
@@ -201,6 +203,7 @@ impl Pc {
             },
             dns: None,
             services: Services::default(),
+            aliases: Vec::new(),
         }
     }
 
@@ -496,7 +499,7 @@ impl Pc {
             ctx.note("ARP: this PC has no address yet, so it ignores the message.");
             return;
         };
-        if arp.target_ip != my_ip {
+        if arp.target_ip != my_ip && !self.aliases.contains(&arp.target_ip) {
             ctx.note(format!(
                 "ARP: the message is about {}, and this PC is {}, so it is ignored.",
                 arp.target_ip, my_ip
@@ -522,7 +525,7 @@ impl Pc {
             let reply = Arp {
                 op: ArpOp::Reply,
                 sender_mac: self.mac,
-                sender_ip: my_ip,
+                sender_ip: arp.target_ip,
                 target_mac: arp.sender_mac,
                 target_ip: arp.sender_ip,
             };
@@ -575,7 +578,7 @@ impl Pc {
             self.on_dhcp(ctx, d);
             return;
         }
-        if Some(packet.dst) != self.cfg.ip {
+        if Some(packet.dst) != self.cfg.ip && !self.aliases.contains(&packet.dst) {
             ctx.note(format!(
                 "Layer 3: the destination {} is not the address of this PC, and a host does not forward packets, so it is dropped.",
                 packet.dst

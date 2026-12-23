@@ -211,6 +211,15 @@ pub enum Snapshot {
         routes: Vec<RouteRow>,
         traffic: Vec<TrafficRow>,
     },
+    Cloud {
+        name: String,
+        range: String,
+        dhcp_enabled: bool,
+        sites: Vec<crate::cloud::Site>,
+        leases: Vec<crate::services::LeaseRow>,
+        mac_table: Vec<MacRow>,
+        traffic: Vec<TrafficRow>,
+    },
     WirelessRouter {
         name: String,
         lan: crate::wireless_router::HomeLan,
@@ -319,6 +328,7 @@ impl Network {
             }
             Kind::AccessPoint => Device::Switch(Switch::access_point(name)),
             Kind::WirelessRouter => Device::WirelessRouter(Box::new(WirelessRouter::new(id, name))),
+            Kind::Cloud => Device::Cloud(Box::new(crate::cloud::Cloud::new(id, name))),
             Kind::Switch => Device::Switch(Switch::new(name)),
             Kind::Bridge => Device::Switch(Switch::bridge(name)),
             Kind::Hub => Device::Hub(Hub::new(name, ports.unwrap_or(6))),
@@ -956,6 +966,7 @@ impl Network {
             Device::Pc(pc) => pc.config().ip,
             Device::Router(r) => r.first_address(),
             Device::WirelessRouter(w) => w.first_address(),
+            Device::Cloud(c) => Some(c.host_address()),
             Device::Switch(_) | Device::Hub(_) => None,
         };
         match self.devices.get(&src) {
@@ -1169,6 +1180,22 @@ impl Network {
         Ok(())
     }
 
+    /// The public network of an Internet cloud, whether it hands out addresses, and its sites.
+    pub fn set_cloud(
+        &mut self,
+        id: DeviceId,
+        range: (std::net::Ipv4Addr, std::net::Ipv4Addr),
+        dhcp: bool,
+        sites: Vec<(String, std::net::Ipv4Addr)>,
+    ) -> Result<(), String> {
+        let Some(Device::Cloud(c)) = self.devices.get_mut(&id) else {
+            return Err("only an Internet cloud has public sites".to_string());
+        };
+        crate::cloud::Cloud::check(range.0, range.1, &sites)?;
+        c.set(range.0, range.1, dhcp, sites);
+        Ok(())
+    }
+
     /// The home side of a wireless router: its address and the pool DHCP hands out from.
     pub fn set_home_router(
         &mut self,
@@ -1251,6 +1278,7 @@ impl Network {
             Some(Device::Hub(h)) => h.clear_traffic(),
             Some(Device::Router(r)) => r.clear_traffic(),
             Some(Device::WirelessRouter(w)) => w.clear_traffic(),
+            Some(Device::Cloud(c)) => c.clear_traffic(),
             None => return Err(format!("no device {id}")),
         }
         Ok(())
@@ -1316,6 +1344,15 @@ impl Network {
                     traffic: pc.traffic(),
                 }
             }
+            Device::Cloud(c) => Snapshot::Cloud {
+                name: c.name.clone(),
+                range: c.range(),
+                dhcp_enabled: c.dhcp_enabled(),
+                sites: c.sites(),
+                leases: c.leases(),
+                mac_table: c.mac_rows(self.now),
+                traffic: c.traffic(),
+            },
             Device::WirelessRouter(w) => {
                 let r = w.router();
                 let pool = r.home_pool();

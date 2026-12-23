@@ -112,8 +112,8 @@ fn the_home_side_hands_out_addresses_with_the_router_as_gateway() {
     assert_eq!(c["ip"], json!("192.168.0.100"));
     assert_eq!(c["gateway"], json!("192.168.0.1"));
     assert_eq!(c["mask"], json!("255.255.255.0"));
-    // The DNS server the internet side named is passed on.
-    assert_eq!(c["dns"], json!("203.0.113.10"));
+    // Clients are told to ask the router, which passes queries on to the internet side's DNS server.
+    assert_eq!(c["dns"], json!("192.168.0.1"));
     let s = snap(&mut net, 2);
     assert_eq!(s["home"]["leases"].as_array().unwrap().len(), 1);
 }
