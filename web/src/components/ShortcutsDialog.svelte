@@ -11,6 +11,7 @@
     [['Ctrl', 'Z'], 'Undo'],
     [['Ctrl', 'Shift', 'Z'], 'Redo'],
     [['Ctrl', 'S'], 'Save'],
+    [['Ctrl', 'Shift', 'C'], 'Copy a picture of the canvas'],
     [['Ctrl', 'K'], 'Search devices'],
     [['Ctrl', '0'], 'Fit to screen'],
     [['Esc'], 'Cancel what you are doing'],

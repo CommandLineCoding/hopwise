@@ -677,7 +677,7 @@ export const chapters: Chapter[] = [
         blocks: [
           {
             t: 'p',
-            text: 'Choose Save, then keep the lab file option, to download the lab as a `.clc` file. The file holds every device, cable, address and note. Open it again with Open file on the start page or in the main menu, or drop it onto the start page. The other option in the Save dialog writes a picture of the canvas as a PNG file, which is meant for lab reports. A picture cannot be opened again as a lab.',
+            text: 'Choose Save, then keep the lab file option, to download the lab as a `.clc` file. The file holds every device, cable, address and note. Open it again with Open file on the start page or in the main menu, or drop it onto the start page. The other option in the Save dialog writes a picture of the canvas as a PNG file, which is meant for lab reports. A picture cannot be opened again as a lab. To paste the picture into a document or a chat instead, choose Copy picture of the canvas in the main menu, or press Ctrl Shift C. Print lab report in the same menu makes a page with the picture, the steps of a guided lab and their results, the devices, the cables and your notes, ready to print or save as a PDF.',
           },
           {
             t: 'p',
