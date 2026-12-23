@@ -155,11 +155,38 @@ export interface RouterSettings {
   rip: RipSettings;
   /** Left out until OSPF is turned on. */
   ospf?: OspfSettings;
+  /** Left out until a sub-interface is made. */
+  subs?: SubInterfaceSetting[];
+}
+
+export interface SwitchPortSetting {
+  mode: 'access' | 'trunk';
+  /** The VLAN of an access port, or the native VLAN of a trunk. */
+  vlan: number;
+  /** The VLANs a trunk is limited to. Empty means all of them. */
+  allowed: number[];
 }
 
 export interface SwitchSettings {
   /** Ports that were shut down at the command line, such as fa0/3. */
   shutdown: string[];
+  /** The VLANs other than VLAN 1. */
+  vlans?: { id: number; name: string }[];
+  /** Ports that are not access ports in VLAN 1. */
+  ports?: Record<string, SwitchPortSetting>;
+}
+
+/** A switch with nothing set has nothing to store, which keeps files and share links short. */
+export const switchIsEmpty = (s: SwitchSettings): boolean => s.shutdown.length === 0 && !(s.vlans?.length) && Object.keys(s.ports ?? {}).length === 0;
+
+/** A sub-interface of a router port, tagged with a VLAN. */
+export interface SubInterfaceSetting {
+  /** The name, such as g0/0.10. */
+  port: string;
+  vlan: number;
+  ip: string;
+  mask: string;
+  up: boolean;
 }
 
 export const emptyRouter = (ports: string[]): RouterSettings => ({

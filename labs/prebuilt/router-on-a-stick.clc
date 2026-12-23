@@ -1,0 +1,218 @@
+{
+  "format": "hopwise-lab",
+  "version": 1,
+  "name": "router-on-a-stick",
+  "devices": [
+    {
+      "id": 1,
+      "kind": "pc",
+      "name": "PC0",
+      "x": 120,
+      "y": 96,
+      "config": {
+        "ip": "192.168.10.10",
+        "mask": "255.255.255.0",
+        "gateway": "192.168.10.1",
+        "dns": ""
+      }
+    },
+    {
+      "id": 2,
+      "kind": "pc",
+      "name": "PC1",
+      "x": 120,
+      "y": 336,
+      "config": {
+        "ip": "192.168.20.10",
+        "mask": "255.255.255.0",
+        "gateway": "192.168.20.1",
+        "dns": ""
+      }
+    },
+    {
+      "id": 3,
+      "kind": "switch",
+      "name": "Switch0",
+      "x": 336,
+      "y": 216
+    },
+    {
+      "id": 4,
+      "kind": "router",
+      "name": "Router0",
+      "x": 576,
+      "y": 216,
+      "ports": 2,
+      "router": {
+        "interfaces": {
+          "g0/0": {
+            "ip": "",
+            "mask": "",
+            "up": true
+          },
+          "g0/1": {
+            "ip": "",
+            "mask": "",
+            "up": true
+          }
+        },
+        "routes": [],
+        "rip": {
+          "enabled": false,
+          "networks": []
+        }
+      }
+    }
+  ],
+  "links": [
+    {
+      "id": 5,
+      "a": {
+        "device": 1,
+        "port": "eth0"
+      },
+      "b": {
+        "device": 3,
+        "port": "fa0/1"
+      },
+      "cable": "straight"
+    },
+    {
+      "id": 6,
+      "a": {
+        "device": 2,
+        "port": "eth0"
+      },
+      "b": {
+        "device": 3,
+        "port": "fa0/2"
+      },
+      "cable": "straight"
+    },
+    {
+      "id": 7,
+      "a": {
+        "device": 3,
+        "port": "fa0/24"
+      },
+      "b": {
+        "device": 4,
+        "port": "g0/0"
+      },
+      "cable": "straight"
+    }
+  ],
+  "notes": [
+    {
+      "id": 8,
+      "x": 120,
+      "y": 216,
+      "text": "VLAN 10: 192.168.10.0/24"
+    },
+    {
+      "id": 9,
+      "x": 120,
+      "y": 432,
+      "text": "VLAN 20: 192.168.20.0/24"
+    }
+  ],
+  "nextId": 10,
+  "guide": {
+    "title": "Router on a stick",
+    "steps": [
+      {
+        "text": "Make VLAN 10 and VLAN 20 on Switch0 and put PC0 in VLAN 10 and PC1 in VLAN 20",
+        "checks": [
+          {
+            "kind": "command",
+            "device": "Switch0",
+            "lines": [
+              "enable",
+              "show running-config"
+            ],
+            "expect": "FastEthernet0/1\r\n switchport access vlan 10",
+            "label": "PC0's port is in VLAN 10",
+            "hint": "Use the Ports table on the Config tab of Switch0."
+          },
+          {
+            "kind": "command",
+            "device": "Switch0",
+            "lines": [
+              "enable",
+              "show running-config"
+            ],
+            "expect": "FastEthernet0/2\r\n switchport access vlan 20",
+            "label": "PC1's port is in VLAN 20"
+          }
+        ]
+      },
+      {
+        "text": "Turn fa0/24 into a trunk that carries both VLANs",
+        "checks": [
+          {
+            "kind": "command",
+            "device": "Switch0",
+            "lines": [
+              "enable",
+              "show interfaces trunk"
+            ],
+            "expect": "Fa0/24",
+            "label": "fa0/24 is a trunk",
+            "hint": "Choose Trunk for fa0/24 in the Ports table. Leave Allowed empty for every VLAN."
+          }
+        ]
+      },
+      {
+        "text": "Give Router0 a sub-interface for each VLAN: g0/0.10 with 192.168.10.1/24 and g0/0.20 with 192.168.20.1/24",
+        "checks": [
+          {
+            "kind": "command",
+            "device": "Router0",
+            "lines": [
+              "enable",
+              "show ip route"
+            ],
+            "expect": "192.168.10.0/24 is directly connected",
+            "label": "Router0 is on the VLAN 10 network",
+            "hint": "Add the sub-interface on the Config tab of Router0, or use interface g0/0.10 and encapsulation dot1q 10."
+          },
+          {
+            "kind": "command",
+            "device": "Router0",
+            "lines": [
+              "enable",
+              "show ip route"
+            ],
+            "expect": "192.168.20.0/24 is directly connected",
+            "label": "Router0 is on the VLAN 20 network"
+          }
+        ]
+      },
+      {
+        "text": "Ping PC1 from PC0. The packet goes to the router and comes back on the same cable",
+        "checks": [
+          {
+            "kind": "command",
+            "device": "PC0",
+            "lines": [
+              "ping -c 1 192.168.20.10"
+            ],
+            "expect": "1 received",
+            "label": "PC0 can reach PC1"
+          }
+        ]
+      },
+      {
+        "text": "Switch to Simulation mode, ping again, and open a frame on the cable between the switch and the router. Read its 802.1Q tag",
+        "checks": [
+          {
+            "kind": "mode",
+            "mode": "simulation",
+            "label": "Simulation mode is on",
+            "hint": "Use the Realtime and Simulation switch at the bottom right."
+          }
+        ]
+      }
+    ]
+  }
+}

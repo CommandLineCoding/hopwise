@@ -47,6 +47,7 @@ export function headers(info: FrameInfo): Header[] {
       fields: [
         { name: 'Destination MAC', value: mac(info.ethernet.dst) },
         { name: 'Source MAC', value: info.ethernet.src },
+        ...(info.ethernet.vlan !== null && info.ethernet.vlan !== undefined ? [{ name: '802.1Q VLAN', value: String(info.ethernet.vlan) }] : []),
         { name: 'Type', value: info.ethernet.ethertype },
       ],
     },

@@ -79,10 +79,10 @@
     <p class="empty">Empty. The {device.kind} fills it as frames arrive.</p>
   {:else}
     <table class="data">
-      <thead><tr><th>MAC</th><th>{device.kind === 'bridge' ? 'Side' : 'Port'}</th><th>Learned</th></tr></thead>
+      <thead><tr>{#if device.kind === 'switch'}<th>VLAN</th>{/if}<th>MAC</th><th>{device.kind === 'bridge' ? 'Side' : 'Port'}</th><th>Learned</th></tr></thead>
       <tbody>
-        {#each sw.mac_table as row (row.mac)}
-          <tr><td>{row.mac}</td><td>{row.port}</td><td>{formatAge(row.age_s)} ago</td></tr>
+        {#each sw.mac_table as row (row.vlan + row.mac)}
+          <tr>{#if device.kind === 'switch'}<td>{row.vlan}</td>{/if}<td>{row.mac}</td><td>{row.port}</td><td>{formatAge(row.age_s)} ago</td></tr>
         {/each}
       </tbody>
     </table>
@@ -93,13 +93,25 @@
     <p class="help">The switch learns each sender's MAC from the port its frame came in on. Frames for an unknown MAC go out of every other port.</p>
   {/if}
 
+  {#if device.kind === 'switch' && (sw.vlans.length > 1 || sw.ports.some((p) => p.mode === 'trunk'))}
+    <h3>VLANs</h3>
+    <table class="data">
+      <thead><tr><th>VLAN</th><th>Name</th><th>Access ports</th></tr></thead>
+      <tbody>
+        {#each sw.vlans as v (v.id)}
+          <tr><td>{v.id}</td><td>{v.name}</td><td>{v.ports.join(', ') || 'none'}</td></tr>
+        {/each}
+      </tbody>
+    </table>
+  {/if}
+
   <h3>Ports</h3>
   <table class="data">
     <thead><tr><th>Port</th><th>Connected to</th><th>Status</th></tr></thead>
     <tbody>
       {#each ports as row (row.port)}
         <tr>
-          <td>{row.port}</td>
+          <td>{row.port}{#if row.mode === 'trunk'} (trunk){:else if row.vlan !== 1} (VLAN {row.vlan}){/if}</td>
           <td>{row.connected_to ?? 'none'}</td>
           <td class={[{ muted: row.connected_to === null }]}>{row.connected_to === null ? 'Not connected' : row.up ? 'Up' : 'Down'}</td>
         </tr>

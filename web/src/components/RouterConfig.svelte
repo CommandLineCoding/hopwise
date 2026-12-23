@@ -37,6 +37,16 @@
   let newOspfNet = $state('');
   let newOspfWildcard = $state('');
   let ospfProblem = $state('');
+  interface SubRow {
+    port: string;
+    vlan: number;
+    address: string;
+    up: boolean;
+  }
+  let subs = $state<SubRow[]>([]);
+  let newSubPort = $state('');
+  let newSubVlan = $state('');
+  let subProblem = $state('');
 
   /** The lab's copy, as text, so the form reloads after Undo or a new device is opened. */
   const labKey = $derived(JSON.stringify([id, device?.name, device?.router]));
@@ -49,6 +59,7 @@
     routes = device.router.routes.map((r) => ({ network: formatAddress(r.network, r.mask), nextHop: r.nextHop }));
     ripOn = device.router.rip.enabled;
     ripNets = [...device.router.rip.networks];
+    subs = (device.router.subs ?? []).map((s) => ({ port: s.port, vlan: s.vlan, address: formatAddress(s.ip, s.mask), up: s.up }));
     ospfOn = device.router.ospf?.enabled === true;
     ospfProcess = String(device.router.ospf?.process ?? 1);
     ospfNets = (device.router.ospf?.networks ?? []).map((n) => ({ ...n }));
@@ -99,6 +110,24 @@
     newNet = '';
   }
 
+  function addSub() {
+    subProblem = '';
+    const vlan = Number(newSubVlan);
+    const parent = newSubPort || rows[0]?.port;
+    if (!parent) return;
+    if (!Number.isInteger(vlan) || vlan < 1 || vlan > 4094) {
+      subProblem = 'A VLAN number is a whole number from 1 to 4094.';
+      return;
+    }
+    const port = `${parent}.${vlan}`;
+    if (subs.some((s) => s.port === port)) {
+      subProblem = `${port} is already in the list.`;
+      return;
+    }
+    subs.push({ port, vlan, address: '', up: true });
+    newSubVlan = '';
+  }
+
   function addOspfNet() {
     ospfProblem = '';
     const network = newOspfNet.trim();
@@ -121,6 +150,16 @@
   async function apply() {
     problem = '';
     const settings: RouterSettings = { interfaces: {}, routes: [], rip: { enabled: ripOn, networks: [...ripNets] } };
+    const subSettings = [];
+    for (const row of subs) {
+      const parsed = parseAddress(row.address);
+      if (typeof parsed === 'string') {
+        problem = `${row.port}: ${parsed}`;
+        return;
+      }
+      subSettings.push({ port: row.port, vlan: row.vlan, ip: parsed.ip, mask: parsed.mask, up: row.up });
+    }
+    if (subSettings.length > 0) settings.subs = subSettings;
     const process = Number(ospfProcess);
     if (ospfOn) {
       if (!Number.isInteger(process) || process < 1 || process > 65535) {
@@ -175,6 +214,33 @@
     </tbody>
   </table>
   <p class="hint">Write an address with its prefix, such as 192.168.1.1/24. Leave it empty to clear it.</p>
+
+  <h3>Sub-interfaces</h3>
+  {#if subs.length === 0}
+    <p class="empty">None. A sub-interface shares a cable with other VLANs. Give each its VLAN number and an address, and connect the port to a trunk of a switch.</p>
+  {:else}
+    <table class="data ifaces">
+      <thead><tr><th>Name</th><th>VLAN</th><th>Address</th><th></th></tr></thead>
+      <tbody>
+        {#each subs as row, i (row.port)}
+          <tr>
+            <td>{row.port}</td>
+            <td>{row.vlan}</td>
+            <td><input class="field slim" bind:value={row.address} placeholder="not set" aria-label="Address of {row.port}" spellcheck="false" disabled={ws.lab.readOnly} /></td>
+            <td class="end"><button type="button" class="link" onclick={() => subs.splice(i, 1)} disabled={ws.lab.readOnly} aria-label="Remove {row.port}">Remove</button></td>
+          </tr>
+        {/each}
+      </tbody>
+    </table>
+  {/if}
+  <div class="add subadd">
+    <select class="field" bind:value={newSubPort} aria-label="Port of the new sub-interface" disabled={ws.lab.readOnly}>
+      {#each rows as row (row.port)}<option value={row.port}>{row.port}</option>{/each}
+    </select>
+    <input class="field" bind:value={newSubVlan} placeholder="VLAN 10" inputmode="numeric" aria-label="VLAN of the new sub-interface" onkeydown={(e) => { if (e.key === 'Enter') { e.preventDefault(); addSub(); } }} disabled={ws.lab.readOnly} />
+    <button type="button" class="btn" onclick={addSub} disabled={ws.lab.readOnly}>Add</button>
+  </div>
+  {#if subProblem}<p class="problem" role="alert">{subProblem}</p>{/if}
 
   <h3>Static routes</h3>
   {#if routes.length === 0}
@@ -275,6 +341,9 @@
     grid-template-columns: 1fr 1fr auto;
     gap: 6px;
     margin-top: 8px;
+  }
+  .subadd {
+    grid-template-columns: 1fr 1fr auto;
   }
   .end {
     text-align: right;

@@ -514,6 +514,17 @@ export class SimStore {
   /** Shuts the ports that the lab says are shut down. Every other port is on in a fresh engine. */
   async setSwitch(device: number, settings: SwitchSettings) {
     for (const port of settings.shutdown) await this.call({ cmd: 'set_port', device, port, up: false });
+    // A port that is no longer set goes back to an access port in VLAN 1.
+    const have = await this.refresh(device);
+    if (have?.kind === 'switch') {
+      for (const p of have.ports) {
+        if (!settings.ports?.[p.port] && (p.mode !== 'access' || p.vlan !== 1)) await this.call({ cmd: 'set_switchport', device, port: p.port, mode: 'access', vlan: 1, allowed: [] });
+      }
+    }
+    await this.call({ cmd: 'set_vlans', device, vlans: settings.vlans ?? [] });
+    for (const [port, p] of Object.entries(settings.ports ?? {})) {
+      await this.call({ cmd: 'set_switchport', device, port, mode: p.mode, vlan: p.vlan, allowed: p.allowed });
+    }
     return this.refresh(device);
   }
 
@@ -537,6 +548,15 @@ export class SimStore {
     }
     for (const r of settings.routes) {
       await this.call({ cmd: 'add_static_route', device, network: r.network, mask: r.mask, next_hop: r.nextHop });
+    }
+    // Sub-interfaces: remove the ones that are gone, then set the rest.
+    const wanted = new Set((settings.subs ?? []).map((s) => s.port));
+    const have = await this.refresh(device);
+    if (have?.kind === 'router') {
+      for (const i of have.interfaces) if (i.port.includes('.') && !wanted.has(i.port)) await this.call({ cmd: 'remove_subinterface', device, port: i.port });
+    }
+    for (const s of settings.subs ?? []) {
+      await this.call({ cmd: 'set_subinterface', device, port: s.port, vlan: s.vlan, ip: s.ip, mask: s.mask, admin_up: s.up });
     }
     await this.call({ cmd: 'set_rip', device, enabled: settings.rip.enabled, networks: settings.rip.networks });
     const o = settings.ospf;

@@ -1,7 +1,7 @@
 import { baseName } from './kinds';
 import { portNames } from './ports';
 import { isHost, type Guide, type DeviceKind, type IpSettings, type LabData, type LabDevice, type LabLink, type LabNote, type RouterSettings, type ServerServices, type SwitchSettings, type WirelessSettings, type HomeSettings, type CloudSettings, type MailAccount } from './types';
-import { emptyCloud, emptyHome, emptyIp, emptyRouter, emptyServices, emptyWireless } from './types';
+import { switchIsEmpty, emptyCloud, emptyHome, emptyIp, emptyRouter, emptyServices, emptyWireless } from './types';
 
 const HISTORY_LIMIT = 100;
 
@@ -204,7 +204,7 @@ export class LabStore {
     const d = this.device(id);
     if (!d) return;
     // A switch with every port on has nothing to store, which keeps files and share links short.
-    if (settings.shutdown.length === 0) delete d.switch;
+    if (switchIsEmpty(settings)) delete d.switch;
     else d.switch = $state.snapshot(settings) as SwitchSettings;
   }
 

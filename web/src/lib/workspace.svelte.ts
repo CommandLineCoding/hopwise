@@ -1,5 +1,5 @@
 import { EngineError } from './engine/client';
-import type { PduView } from './engine/protocol';
+import type { PduView, SwitchSnapshot } from './engine/protocol';
 import { diagnose, type Diagnosis } from './diagnose';
 import { LabStore } from './lab.svelte';
 import { fileNameFor, labNameFromFile, parse, serialize } from './labfile';
@@ -7,7 +7,7 @@ import { sim } from './sim.svelte';
 import { clearAutosave, rememberLab, writeAutosave } from './storage';
 import { portNames } from './ports';
 import { settingsFromEngine } from './addressing';
-import { hasRadio, isHost, offersWifi, type HomeSettings, type CloudSettings, type WirelessSettings, type ServerServices, type RouterSettings, type CableKind, type DeviceKind, type IpSettings, type LabData } from './types';
+import { hasRadio, isHost, offersWifi, type HomeSettings, type CloudSettings, type WirelessSettings, type ServerServices, type RouterSettings, type CableKind, type DeviceKind, type IpSettings, type LabData, type SwitchSettings, type SwitchPortSetting } from './types';
 
 export type Tool = 'select' | 'inspect' | 'delete' | 'note' | 'pdu';
 export type PanelTab = 'config' | 'wireless' | 'cli' | 'services' | 'terminal' | 'browser' | 'mail' | 'tables' | 'traffic' | 'info';
@@ -345,6 +345,19 @@ export class Workspace {
     }
   }
 
+  async applySwitch(id: number, settings: SwitchSettings): Promise<string | null> {
+    try {
+      this.lab.checkpoint();
+      await sim.setSwitch(id, settings);
+      this.lab.setSwitch(id, settings);
+      return null;
+    } catch (error) {
+      this.lab.undo();
+      await this.guard(() => sim.syncLab(this.lab.data()));
+      return error instanceof EngineError ? error.message : 'The settings could not be applied.';
+    }
+  }
+
   async applyRouter(id: number, settings: RouterSettings): Promise<string | null> {
     try {
       this.lab.checkpoint();
@@ -368,11 +381,14 @@ export class Workspace {
     // engine only reports what the lab already holds, which is the case while DHCP binds.
     if (snapshot?.kind === 'router') {
       // A command typed at the router's prompt: the lab follows, so Save, Share and the Config tab agree.
+      const physical = snapshot.interfaces.filter((i) => i.vlan === null);
+      const subs = snapshot.interfaces.filter((i) => i.vlan !== null).map((i) => ({ port: i.port, vlan: i.vlan as number, ip: i.ip, mask: i.mask, up: i.admin_up }));
       const settings: RouterSettings = {
-        interfaces: Object.fromEntries(snapshot.interfaces.map((i) => [i.port, { ip: i.ip, mask: i.mask, up: i.admin_up }])),
+        interfaces: Object.fromEntries(physical.map((i) => [i.port, { ip: i.ip, mask: i.mask, up: i.admin_up }])),
         routes: snapshot.static_routes.map((r) => ({ network: r.network, mask: r.mask, nextHop: r.next_hop })),
         rip: { enabled: snapshot.rip.enabled, networks: [...snapshot.rip.networks] },
       };
+      if (subs.length > 0) settings.subs = subs;
       if (snapshot.ospf.enabled) {
         settings.ospf = { enabled: true, process: snapshot.ospf.process, networks: snapshot.ospf.networks.map((n) => ({ ...n })) };
       }
@@ -388,10 +404,10 @@ export class Workspace {
     }
     if (snapshot?.kind === 'switch') {
       // A command typed at the switch's prompt: the lab follows, so Save and Share agree.
-      const shutdown = snapshot.ports.filter((p) => !p.admin_up).map((p) => p.port);
-      if (current.name === snapshot.name && JSON.stringify(current.switch?.shutdown ?? []) === JSON.stringify(shutdown)) return;
+      const next = switchSettingsFrom(snapshot);
+      if (current.name === snapshot.name && JSON.stringify(current.switch ?? { shutdown: [] }) === JSON.stringify(next)) return;
       this.lab.checkpoint();
-      this.lab.setSwitch(device, { shutdown });
+      this.lab.setSwitch(device, next);
       if (current.name !== snapshot.name) this.lab.rename(device, snapshot.name);
       return;
     }
@@ -531,4 +547,17 @@ export class Workspace {
   fit() {
     this.fitRequest++;
   }
+}
+
+/** What the lab should store for a switch, from what the engine reports. */
+export function switchSettingsFrom(snapshot: SwitchSnapshot): SwitchSettings {
+  const settings: SwitchSettings = { shutdown: snapshot.ports.filter((p) => !p.admin_up).map((p) => p.port) };
+  const vlans = snapshot.vlans.filter((v) => v.id !== 1).map((v) => ({ id: v.id, name: v.name }));
+  if (vlans.length > 0) settings.vlans = vlans;
+  const ports: Record<string, SwitchPortSetting> = {};
+  for (const p of snapshot.ports) {
+    if (p.mode === 'trunk' || p.vlan !== 1) ports[p.port] = { mode: p.mode, vlan: p.vlan, allowed: p.allowed };
+  }
+  if (Object.keys(ports).length > 0) settings.ports = ports;
+  return settings;
 }

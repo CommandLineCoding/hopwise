@@ -3,7 +3,7 @@
 export type Proto = 'arp' | 'icmp' | 'udp' | 'dhcp' | 'dns' | 'tcp' | 'http' | 'smtp' | 'pop3' | 'ospf';
 
 export interface FrameInfo {
-  ethernet: { dst: string; src: string; ethertype: string };
+  ethernet: { dst: string; src: string; ethertype: string; vlan: number | null };
   arp: { operation: string; sender_mac: string; sender_ip: string; target_mac: string; target_ip: string } | null;
   ipv4: { version: number; ttl: number; protocol: string; src: string; dst: string } | null;
   icmp: { kind: string; code: number; identifier: string; sequence: number } | null;
@@ -140,8 +140,9 @@ export interface PcSnapshot {
 export interface SwitchSnapshot {
   kind: 'switch';
   name: string;
-  mac_table: { mac: string; port: string; age_s: number }[];
-  ports: { port: string; connected_to: string | null; up: boolean; admin_up: boolean }[];
+  mac_table: { vlan: number; mac: string; port: string; age_s: number }[];
+  vlans: { id: number; name: string; ports: string[] }[];
+  ports: { port: string; connected_to: string | null; up: boolean; admin_up: boolean; mode: 'access' | 'trunk'; vlan: number; allowed: number[] }[];
   traffic: TrafficRow[];
 }
 
@@ -157,7 +158,7 @@ export interface HubSnapshot {
 export interface RouterSnapshot {
   kind: 'router';
   name: string;
-  interfaces: { port: string; ip: string; mask: string; prefix: number | null; admin_up: boolean; link_up: boolean; mac: string }[];
+  interfaces: { port: string; ip: string; mask: string; prefix: number | null; admin_up: boolean; link_up: boolean; mac: string; vlan: number | null }[];
   routes: { type: 'C' | 'S' | 'R' | 'O'; network: string; next_hop: string; port: string; cost: number }[];
   static_routes: { network: string; mask: string; prefix: number | null; next_hop: string; active: boolean }[];
   rip: { enabled: boolean; networks: string[] };
