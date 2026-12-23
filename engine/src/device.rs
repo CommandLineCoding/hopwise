@@ -12,6 +12,7 @@ use crate::pc::Pc;
 use crate::router::Router;
 use crate::switch::Switch;
 use crate::wifi::ApSettings;
+use crate::wireless_router::WirelessRouter;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -24,6 +25,7 @@ pub enum Kind {
     Hub,
     Router,
     AccessPoint,
+    WirelessRouter,
 }
 
 /// The Wi-Fi radio of a laptop.
@@ -54,6 +56,8 @@ pub enum Cable {
 enum Wiring {
     Host,
     Network,
+    /// Ports that sense the cable and adapt, so either kind works.
+    Any,
 }
 
 impl Kind {
@@ -63,17 +67,26 @@ impl Kind {
                 Wiring::Host
             }
             Kind::Switch | Kind::Bridge | Kind::Hub => Wiring::Network,
+            Kind::WirelessRouter => Wiring::Any,
         }
     }
 }
 
-/// The cable that works between two device types.
+/// The cable that Auto picks between two device types.
 pub fn right_cable(a: Kind, b: Kind) -> Cable {
-    if a.wiring() == b.wiring() {
+    if a.wiring() == Wiring::Any || b.wiring() == Wiring::Any {
+        Cable::Straight
+    } else if a.wiring() == b.wiring() {
         Cable::Cross
     } else {
         Cable::Straight
     }
+}
+
+/// Whether a cable of this kind brings the link up between two device types. A home router
+/// senses the cable and adapts, so either kind works to it.
+pub fn cable_works(cable: Cable, a: Kind, b: Kind) -> bool {
+    a.wiring() == Wiring::Any || b.wiring() == Wiring::Any || cable == right_cable(a, b)
 }
 
 /// Timers a device can set on itself.
@@ -187,6 +200,7 @@ pub enum Device {
     Switch(Switch),
     Hub(Hub),
     Router(Box<Router>),
+    WirelessRouter(Box<WirelessRouter>),
 }
 
 impl Device {
@@ -196,6 +210,7 @@ impl Device {
             Device::Switch(d) => d.kind(),
             Device::Hub(_) => Kind::Hub,
             Device::Router(_) => Kind::Router,
+            Device::WirelessRouter(_) => Kind::WirelessRouter,
         }
     }
 
@@ -205,6 +220,7 @@ impl Device {
             Device::Switch(d) => &d.name,
             Device::Hub(d) => &d.name,
             Device::Router(d) => &d.name,
+            Device::WirelessRouter(d) => &d.name,
         }
     }
 
@@ -214,6 +230,7 @@ impl Device {
             Device::Switch(d) => d.name = name,
             Device::Hub(d) => d.name = name,
             Device::Router(d) => d.name = name,
+            Device::WirelessRouter(d) => d.set_name(name),
         }
     }
 
@@ -223,6 +240,7 @@ impl Device {
             Device::Switch(d) => d.port_names(),
             Device::Hub(d) => d.port_names(),
             Device::Router(d) => d.port_names(),
+            Device::WirelessRouter(d) => d.port_names(),
         }
     }
 
@@ -240,6 +258,7 @@ impl Device {
             Device::Switch(d) => d.receive(ctx, port, frame),
             Device::Hub(d) => d.receive(ctx, port, frame),
             Device::Router(d) => d.receive(ctx, port, frame),
+            Device::WirelessRouter(d) => d.receive(ctx, port, frame),
         }
     }
 
@@ -247,6 +266,7 @@ impl Device {
         match self {
             Device::Pc(d) => d.timer(ctx, timer),
             Device::Router(d) => d.timer(ctx, timer),
+            Device::WirelessRouter(d) => d.timer(ctx, timer),
             _ => {}
         }
     }
@@ -257,6 +277,7 @@ impl Device {
             Device::Switch(d) => d.link_changed(ctx, port, up),
             Device::Hub(d) => d.link_changed(port, up),
             Device::Router(d) => d.link_changed(ctx, port, up),
+            Device::WirelessRouter(d) => d.link_changed(ctx, port, up),
         }
     }
 
@@ -267,6 +288,7 @@ impl Device {
             Device::Switch(s) if s.kind() == Kind::AccessPoint => {
                 Some((&s.ap, (1..=crate::wifi::SLOTS).collect()))
             }
+            Device::WirelessRouter(d) => Some((&d.ap, d.radio_slots())),
             _ => None,
         }
     }
@@ -274,6 +296,7 @@ impl Device {
     pub fn radio_mut(&mut self) -> Option<&mut ApSettings> {
         match self {
             Device::Switch(s) if s.kind() == Kind::AccessPoint => Some(&mut s.ap),
+            Device::WirelessRouter(d) => Some(&mut d.ap),
             _ => None,
         }
     }

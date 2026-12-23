@@ -18,6 +18,7 @@ pub mod router;
 pub mod services;
 pub mod switch;
 pub mod wifi;
+pub mod wireless_router;
 
 pub use api::Command;
 pub use network::Network;

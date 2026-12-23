@@ -4,7 +4,7 @@ use serde::Serialize;
 use std::cmp::Ordering;
 use std::collections::{BTreeMap, BinaryHeap, HashMap};
 
-use crate::device::{Action, Cable, Ctx, Device, Kind, Timer, Wifi, right_cable};
+use crate::device::{Action, Cable, Ctx, Device, Kind, Timer, Wifi, cable_works, right_cable};
 use crate::event::{
     DeviceId, EventRow, FrameEvent, LinkId, OutFrame, PduStatus, PduView, SimEvent, TerminalOut,
     Time, TrafficRow, Update,
@@ -14,6 +14,7 @@ use crate::hub::Hub;
 use crate::pc::{ArpRow, Pc, RouteRow};
 use crate::router::{InterfaceRow, RipRow, Router, RouterArpRow, RoutingRow, StaticRow};
 use crate::switch::{MacRow, Switch};
+use crate::wireless_router::WirelessRouter;
 
 /// Time a frame spends on a cable, in microseconds.
 pub const LINK_DELAY_US: Time = 500;
@@ -210,6 +211,25 @@ pub enum Snapshot {
         routes: Vec<RouteRow>,
         traffic: Vec<TrafficRow>,
     },
+    WirelessRouter {
+        name: String,
+        lan: crate::wireless_router::HomeLan,
+        dhcp_enabled: bool,
+        dhcp_first: String,
+        dhcp_size: u16,
+        leases: Vec<crate::services::LeaseRow>,
+        /// `idle`, `waiting`, `bound` or `failed`.
+        wan_state: &'static str,
+        wan_ip: String,
+        dns: String,
+        ssid: String,
+        channel: u8,
+        security: &'static str,
+        clients: Vec<wifi::ClientRow>,
+        nat: Vec<crate::router::NatRow>,
+        mac_table: Vec<MacRow>,
+        traffic: Vec<TrafficRow>,
+    },
     AccessPoint {
         name: String,
         ssid: String,
@@ -298,6 +318,7 @@ impl Network {
                 Device::Pc(Box::new(Pc::new(id, name).with_kind(kind).with_wifi(radio)))
             }
             Kind::AccessPoint => Device::Switch(Switch::access_point(name)),
+            Kind::WirelessRouter => Device::WirelessRouter(Box::new(WirelessRouter::new(id, name))),
             Kind::Switch => Device::Switch(Switch::new(name)),
             Kind::Bridge => Device::Switch(Switch::bridge(name)),
             Kind::Hub => Device::Hub(Hub::new(name, ports.unwrap_or(6))),
@@ -368,7 +389,7 @@ impl Network {
         } else {
             cable
         };
-        let up = cable == right_cable(kind_a, kind_b)
+        let up = cable_works(cable, kind_a, kind_b)
             && self.devices[&a.0].port_enabled(port_a)
             && self.devices[&b.0].port_enabled(port_b);
         self.links.insert(
@@ -415,7 +436,7 @@ impl Network {
             let (a, b, cable, was) = (l.a, l.b, l.cable, l.up);
             let kind_a = self.devices[&a.0].kind();
             let kind_b = self.devices[&b.0].kind();
-            let now_up = cable == right_cable(kind_a, kind_b)
+            let now_up = cable_works(cable, kind_a, kind_b)
                 && self.devices[&a.0].port_enabled(a.1)
                 && self.devices[&b.0].port_enabled(b.1);
             if now_up != was {
@@ -934,6 +955,7 @@ impl Network {
         let dst_ip = match dst_device {
             Device::Pc(pc) => pc.config().ip,
             Device::Router(r) => r.first_address(),
+            Device::WirelessRouter(w) => w.first_address(),
             Device::Switch(_) | Device::Hub(_) => None,
         };
         match self.devices.get(&src) {
@@ -1147,6 +1169,21 @@ impl Network {
         Ok(())
     }
 
+    /// The home side of a wireless router: its address and the pool DHCP hands out from.
+    pub fn set_home_router(
+        &mut self,
+        id: DeviceId,
+        lan: Option<(std::net::Ipv4Addr, std::net::Ipv4Addr)>,
+        pool: (bool, Option<std::net::Ipv4Addr>, u16),
+    ) -> Result<(), String> {
+        let Some(Device::WirelessRouter(w)) = self.devices.get_mut(&id) else {
+            return Err("only a wireless router has a home network to set".to_string());
+        };
+        w.set_lan(lan);
+        w.router_mut().set_home_pool(pool.0, pool.1, pool.2);
+        Ok(())
+    }
+
     pub fn set_rip(
         &mut self,
         id: DeviceId,
@@ -1199,6 +1236,10 @@ impl Network {
                 s.clear_mac_table();
                 Ok(())
             }
+            Some(Device::WirelessRouter(w)) => {
+                w.clear_mac_table();
+                Ok(())
+            }
             _ => Err("this device has no MAC table".to_string()),
         }
     }
@@ -1209,6 +1250,7 @@ impl Network {
             Some(Device::Switch(s)) => s.clear_traffic(),
             Some(Device::Hub(h)) => h.clear_traffic(),
             Some(Device::Router(r)) => r.clear_traffic(),
+            Some(Device::WirelessRouter(w)) => w.clear_traffic(),
             None => return Err(format!("no device {id}")),
         }
         Ok(())
@@ -1272,6 +1314,36 @@ impl Network {
                     arp: pc.arp_rows(self.now),
                     routes: pc.route_rows(),
                     traffic: pc.traffic(),
+                }
+            }
+            Device::WirelessRouter(w) => {
+                let r = w.router();
+                let pool = r.home_pool();
+                let wan_ip = r
+                    .wan_port()
+                    .and_then(|p| r.interface_rows().into_iter().nth(p))
+                    .map(|i| i.ip)
+                    .unwrap_or_default();
+                Snapshot::WirelessRouter {
+                    name: w.name.clone(),
+                    lan: w.lan_view(),
+                    dhcp_enabled: pool.is_some_and(|p| p.0),
+                    dhcp_first: pool
+                        .and_then(|p| p.1)
+                        .map(|a| a.to_string())
+                        .unwrap_or_default(),
+                    dhcp_size: pool.map(|p| p.2).unwrap_or(0),
+                    leases: r.home_leases(),
+                    wan_state: r.wan_state().map(|s| s.label()).unwrap_or("idle"),
+                    wan_ip,
+                    dns: r.home_dns().map(|a| a.to_string()).unwrap_or_default(),
+                    ssid: w.ap.ssid.clone(),
+                    channel: w.ap.channel,
+                    security: w.ap.security.label(),
+                    clients: self.wifi_clients(id),
+                    nat: w.nat_rows(self.now),
+                    mac_table: w.mac_rows(self.now),
+                    traffic: w.traffic(),
                 }
             }
             Device::Switch(s) if s.kind() == Kind::AccessPoint => Snapshot::AccessPoint {

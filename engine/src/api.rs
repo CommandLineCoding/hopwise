@@ -105,6 +105,15 @@ pub enum Command {
         port: String,
         up: bool,
     },
+    /// The home side of a wireless router. An empty address clears it.
+    SetHomeRouter {
+        device: DeviceId,
+        address: String,
+        mask: String,
+        pool_enabled: bool,
+        pool_first: String,
+        pool_size: u16,
+    },
     /// Makes a router a home router: DHCP on both sides and NAT.
     MakeHome {
         device: DeviceId,
@@ -350,6 +359,37 @@ impl Network {
             }
             Command::SetPort { device, port, up } => {
                 self.set_port_enabled(device, &port, up)?;
+                self.apply(Command::Snapshot { device })
+            }
+            Command::SetHomeRouter {
+                device,
+                address,
+                mask,
+                pool_enabled,
+                pool_first,
+                pool_size,
+            } => {
+                let ip = parse_optional("The address", &address)?;
+                let mask = parse_optional("The subnet mask", &mask)?;
+                let lan = match ip {
+                    None => None,
+                    Some(ip) => {
+                        let mask = mask.unwrap_or_else(|| default_mask(ip));
+                        if prefix_len(mask).is_none() {
+                            return Err(
+                                "The subnet mask must be a run of 1 bits followed by 0 bits"
+                                    .to_string(),
+                            );
+                        }
+                        Some((ip, mask))
+                    }
+                };
+                let first = parse_optional("The first address", &pool_first)?;
+                if pool_enabled {
+                    let first = first.ok_or("Enter the first address of the pool")?;
+                    crate::services::DhcpService::check(first, pool_size, lan)?;
+                }
+                self.set_home_router(device, lan, (pool_enabled, first, pool_size))?;
                 self.apply(Command::Snapshot { device })
             }
             Command::MakeHome { device, lan, wan } => {
