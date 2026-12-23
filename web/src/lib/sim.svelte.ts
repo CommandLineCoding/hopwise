@@ -126,12 +126,13 @@ export class SimStore {
 
   private client: EngineClient | null = null;
 
-  async start() {
-    if (this.client) return;
+  /** Starts the engine. Returns true when this call started it and it is ready. */
+  async start(): Promise<boolean> {
+    if (this.client) return false;
     if (typeof WebAssembly === 'undefined' || typeof Worker === 'undefined') {
       this.status = 'failed';
       this.failure = 'This browser does not support WebAssembly or Web Workers.';
-      return;
+      return false;
     }
     try {
       this.client = new EngineClient();
@@ -139,9 +140,11 @@ export class SimStore {
       await this.client.ready;
       this.client.setSpeed(SPEED_FACTOR[settings.speed]);
       this.status = 'ready';
+      return true;
     } catch (error) {
       this.status = 'failed';
       this.failure = error instanceof Error ? error.message : String(error);
+      return false;
     }
   }
 
