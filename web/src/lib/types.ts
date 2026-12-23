@@ -1,4 +1,4 @@
-export type DeviceKind = 'pc' | 'laptop' | 'server' | 'switch' | 'bridge' | 'hub' | 'router' | 'access_point' | 'wireless_router';
+export type DeviceKind = 'pc' | 'laptop' | 'server' | 'switch' | 'bridge' | 'hub' | 'router' | 'access_point' | 'wireless_router' | 'cloud';
 
 /** Devices with an IP address of their own: they run the PC stack and have a terminal. */
 export const isHost = (kind: DeviceKind): boolean => kind === 'pc' || kind === 'laptop' || kind === 'server';
@@ -38,6 +38,29 @@ export const emptyHome = (): HomeSettings => ({
   address: '192.168.0.1',
   mask: '255.255.255.0',
   pool: { enabled: true, first: '192.168.0.100', size: 50 },
+});
+
+export interface PublicSite {
+  name: string;
+  ip: string;
+}
+
+/** The public network of an Internet cloud, and the sites it answers for. */
+export interface CloudSettings {
+  /** An address with a prefix, such as 203.0.113.0/24. */
+  range: string;
+  /** Whether it hands out addresses to devices plugged into it. */
+  dhcp: boolean;
+  sites: PublicSite[];
+}
+
+export const emptyCloud = (): CloudSettings => ({
+  range: '203.0.113.0/24',
+  dhcp: true,
+  sites: [
+    { name: 'example.org', ip: '198.51.100.10' },
+    { name: 'news.example', ip: '198.51.100.20' },
+  ],
 });
 
 export const emptyWireless = (ssid = ''): WirelessSettings => ({ ssid, channel: 6, security: 'open', passphrase: '' });
@@ -139,6 +162,8 @@ export interface LabDevice {
   wireless?: WirelessSettings;
   /** The home network of a wireless router. */
   home?: HomeSettings;
+  /** The public network and sites of an Internet cloud. */
+  cloud?: CloudSettings;
 }
 
 export interface LabLink {

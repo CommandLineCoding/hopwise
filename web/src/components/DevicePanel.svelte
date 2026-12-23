@@ -8,6 +8,7 @@
   import RouterConfig from './RouterConfig.svelte';
   import ServicesView from './ServicesView.svelte';
   import Icon from './Icon.svelte';
+  import CloudConfig from './CloudConfig.svelte';
   import HomeRouterConfig from './HomeRouterConfig.svelte';
   import PcConfig from './PcConfig.svelte';
   import SwitchConfig from './SwitchConfig.svelte';
@@ -60,7 +61,7 @@
     <div class="body" role="tabpanel">
       {#key `${device.id}:${ws.panelTab}`}
         {#if ws.panelTab === 'config'}
-          {#if isHost(device.kind)}<PcConfig id={device.id} />{:else if device.kind === 'wireless_router'}<HomeRouterConfig id={device.id} />{:else if device.kind === 'router'}<RouterConfig id={device.id} />{:else}<SwitchConfig id={device.id} />{/if}
+          {#if isHost(device.kind)}<PcConfig id={device.id} />{:else if device.kind === 'wireless_router'}<HomeRouterConfig id={device.id} />{:else if device.kind === 'cloud'}<CloudConfig id={device.id} />{:else if device.kind === 'router'}<RouterConfig id={device.id} />{:else}<SwitchConfig id={device.id} />{/if}
         {:else if ws.panelTab === 'wireless'}
           {#if offersWifi(device.kind)}<WirelessAp id={device.id} />{:else}<WirelessLaptop id={device.id} />{/if}
         {:else if ws.panelTab === 'info'}

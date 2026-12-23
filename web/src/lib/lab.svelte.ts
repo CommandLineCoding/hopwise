@@ -1,7 +1,7 @@
 import { baseName } from './kinds';
 import { portNames } from './ports';
-import { isHost, type DeviceKind, type IpSettings, type LabData, type LabDevice, type LabLink, type LabNote, type RouterSettings, type ServerServices, type SwitchSettings, type WirelessSettings, type HomeSettings } from './types';
-import { emptyHome, emptyIp, emptyRouter, emptyServices, emptyWireless } from './types';
+import { isHost, type DeviceKind, type IpSettings, type LabData, type LabDevice, type LabLink, type LabNote, type RouterSettings, type ServerServices, type SwitchSettings, type WirelessSettings, type HomeSettings, type CloudSettings } from './types';
+import { emptyCloud, emptyHome, emptyIp, emptyRouter, emptyServices, emptyWireless } from './types';
 
 const HISTORY_LIMIT = 100;
 
@@ -76,7 +76,7 @@ export class LabStore {
   /** Changes whenever something the engine knows about changes. Positions and notes do not count. */
   structureKey(): string {
     return JSON.stringify([
-      this.devices.map((d) => [d.id, d.kind, d.name, d.ports ?? null, d.config ?? null, d.router ?? null, d.services ?? null, d.switch ?? null, d.wireless ?? null, d.home ?? null]),
+      this.devices.map((d) => [d.id, d.kind, d.name, d.ports ?? null, d.config ?? null, d.router ?? null, d.services ?? null, d.switch ?? null, d.wireless ?? null, d.home ?? null, d.cloud ?? null]),
       this.links.map((l) => [l.id, l.a, l.b, l.cable]),
     ]);
   }
@@ -128,6 +128,7 @@ export class LabStore {
       device.wireless = emptyWireless();
     }
     if (kind === 'access_point') device.wireless = emptyWireless(device.name);
+    if (kind === 'cloud') device.cloud = emptyCloud();
     if (kind === 'wireless_router') {
       device.wireless = emptyWireless(device.name);
       device.home = emptyHome();
@@ -169,6 +170,11 @@ export class LabStore {
   setRouter(id: number, settings: RouterSettings) {
     const d = this.device(id);
     if (d) d.router = $state.snapshot(settings) as RouterSettings;
+  }
+
+  setCloud(id: number, settings: CloudSettings) {
+    const d = this.device(id);
+    if (d) d.cloud = { ...settings, sites: settings.sites.map((s) => ({ ...s })) };
   }
 
   setHome(id: number, settings: HomeSettings) {

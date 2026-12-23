@@ -283,3 +283,33 @@ describe('wireless routers in lab files', () => {
     expect(parse(text).ok).toBe(true);
   });
 });
+
+describe('the Internet cloud in lab files', () => {
+  it('round trips the range, the DHCP switch and the sites', () => {
+    const lab: LabData = {
+      name: 'net',
+      devices: [{ id: 1, kind: 'cloud', name: 'Internet0', x: 0, y: 0, cloud: { range: '198.18.0.0/24', dhcp: false, sites: [{ name: 'a.example', ip: '192.0.2.5' }] } }],
+      links: [],
+      notes: [],
+      nextId: 2,
+    };
+    const result = parse(serialize(lab));
+    expect(result.ok && result.lab).toEqual(lab);
+  });
+
+  it('gives a cloud with no settings the usual range and two sites', () => {
+    const text = JSON.stringify({ format: 'hopwise-lab', version: 1, devices: [{ id: 1, kind: 'cloud', name: 'Internet0', x: 0, y: 0 }], links: [] });
+    const result = parse(text);
+    const cloud = result.ok ? result.lab.devices[0].cloud : undefined;
+    expect(cloud?.range).toBe('203.0.113.0/24');
+    expect(cloud?.dhcp).toBe(true);
+    expect(cloud?.sites.map((s) => s.name)).toEqual(['example.org', 'news.example']);
+  });
+
+  it('keeps at most 16 sites and drops the ones that are not a name and an address', () => {
+    const sites = [{ name: 'x' }, 5, ...Array.from({ length: 30 }, (_, i) => ({ name: `s${i}.example`, ip: '192.0.2.1' }))];
+    const text = JSON.stringify({ format: 'hopwise-lab', version: 1, devices: [{ id: 1, kind: 'cloud', name: 'I', x: 0, y: 0, cloud: { sites } }], links: [] });
+    const result = parse(text);
+    expect(result.ok && result.lab.devices[0].cloud?.sites.length).toBe(16);
+  });
+});

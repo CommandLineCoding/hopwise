@@ -7,7 +7,7 @@ import { sim } from './sim.svelte';
 import { clearAutosave, rememberLab, writeAutosave } from './storage';
 import { portNames } from './ports';
 import { settingsFromEngine } from './addressing';
-import { hasRadio, isHost, offersWifi, type HomeSettings, type WirelessSettings, type ServerServices, type RouterSettings, type CableKind, type DeviceKind, type IpSettings, type LabData } from './types';
+import { hasRadio, isHost, offersWifi, type HomeSettings, type CloudSettings, type WirelessSettings, type ServerServices, type RouterSettings, type CableKind, type DeviceKind, type IpSettings, type LabData } from './types';
 
 export type Tool = 'select' | 'inspect' | 'delete' | 'note' | 'pdu';
 export type PanelTab = 'config' | 'wireless' | 'cli' | 'services' | 'terminal' | 'tables' | 'traffic' | 'info';
@@ -22,6 +22,8 @@ export function tabsFor(kind: DeviceKind, ports?: number): PanelTab[] {
     case 'access_point':
     case 'wireless_router':
       return ['config', 'wireless', 'tables', 'traffic'];
+    case 'cloud':
+      return ['config', 'traffic'];
     case 'server':
       return ['config', 'services', 'terminal', 'traffic'];
     case 'hub':
@@ -213,6 +215,7 @@ export class Workspace {
       await sim.addDevice(d.id, d.kind, d.name, d.ports);
       if (d.wireless) await sim.setPosition(d.id, d.x, d.y);
       if (d.home) await sim.setHome(d.id, d.home);
+      if (d.cloud) await sim.setCloud(d.id, d.cloud);
     });
     this.selected = d.id;
     this.selectedLink = null;
@@ -289,6 +292,19 @@ export class Workspace {
     }, 80);
   }
 
+  async applyCloud(id: number, cloud: CloudSettings): Promise<string | null> {
+    try {
+      this.lab.checkpoint();
+      await sim.setCloud(id, cloud);
+      this.lab.setCloud(id, cloud);
+      return null;
+    } catch (error) {
+      this.lab.undo();
+      await this.guard(() => sim.syncLab(this.lab.data()));
+      return error instanceof EngineError ? error.message : 'The settings could not be applied.';
+    }
+  }
+
   async applyHome(id: number, home: HomeSettings): Promise<string | null> {
     try {
       this.lab.checkpoint();
@@ -363,7 +379,7 @@ export class Workspace {
       if (current.name !== snapshot.name) this.lab.rename(device, snapshot.name);
       return;
     }
-    if (snapshot?.kind === 'access_point' || snapshot?.kind === 'wireless_router') {
+    if (snapshot?.kind === 'access_point' || snapshot?.kind === 'wireless_router' || snapshot?.kind === 'cloud') {
       // The name may have changed from a rename. Joined laptops come and go with the radio, and none of that is saved.
       return;
     }
