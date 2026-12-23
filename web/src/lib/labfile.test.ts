@@ -416,3 +416,35 @@ describe('spanning tree in lab files', () => {
     expect(open({ enabled: false, priority: 4096 })).toBeUndefined();
   });
 });
+
+describe('access lists and port forwards in lab files', () => {
+  const open = (router: unknown, home?: unknown) => {
+    const text = JSON.stringify({
+      format: 'hopwise-lab', version: 1, links: [],
+      devices: [
+        { id: 1, kind: 'router', name: 'R1', x: 0, y: 0, ports: 2, router: { interfaces: {}, routes: [], rip: { enabled: false, networks: [] }, ...(router as object) } },
+        { id: 2, kind: 'wireless_router', name: 'Home', x: 0, y: 0, home },
+      ],
+    });
+    const result = parse(text);
+    return result.ok ? result.lab.devices : [];
+  };
+
+  it('keep lists and where they are applied, and drop what is not valid', () => {
+    const [r] = open({
+      acls: [{ name: '101', kind: 'extended', rules: ['deny ip any any', 7] }, { name: 'bad name', kind: 'extended', rules: [] }, { name: 'X', kind: 'wide', rules: [] }, { name: '101', kind: 'standard', rules: [] }],
+      aclBindings: [{ port: 'g0/0', inbound: '101', outbound: 'MISSING' }, { port: 'eth0', inbound: '101' }],
+    });
+    expect(r.router?.acls).toEqual([{ name: '101', kind: 'extended', rules: ['deny ip any any'] }]);
+    expect(r.router?.aclBindings).toEqual([{ port: 'g0/0', inbound: '101', outbound: '' }]);
+  });
+
+  it('leave them out when there are none', () => {
+    expect(open({})[0].router?.acls).toBeUndefined();
+  });
+
+  it('keep port forwards of a home router, once for each port', () => {
+    const [, h] = open({}, { address: '192.168.0.1', mask: '255.255.255.0', pool: { enabled: true, first: '192.168.0.100', size: 20 }, forwards: [{ port: 8080, ip: '192.168.0.50', insidePort: 80 }, { port: 8080, ip: '192.168.0.51', insidePort: 80 }, { port: 0, ip: 'x', insidePort: 1 }] });
+    expect(h.home?.forwards).toEqual([{ port: 8080, ip: '192.168.0.50', insidePort: 80 }]);
+  });
+});

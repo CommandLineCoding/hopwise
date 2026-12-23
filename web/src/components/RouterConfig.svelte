@@ -44,6 +44,16 @@
     up: boolean;
   }
   let subs = $state<SubRow[]>([]);
+  interface AclRow {
+    name: string;
+    kind: 'standard' | 'extended';
+    text: string;
+  }
+  let acls = $state<AclRow[]>([]);
+  let binds = $state<Record<string, { inbound: string; outbound: string }>>({});
+  let newAclName = $state('');
+  let newAclKind = $state<'standard' | 'extended'>('extended');
+  let aclProblem = $state('');
   let newSubPort = $state('');
   let newSubVlan = $state('');
   let subProblem = $state('');
@@ -59,6 +69,8 @@
     routes = device.router.routes.map((r) => ({ network: formatAddress(r.network, r.mask), nextHop: r.nextHop }));
     ripOn = device.router.rip.enabled;
     ripNets = [...device.router.rip.networks];
+    acls = (device.router.acls ?? []).map((a) => ({ name: a.name, kind: a.kind, text: a.rules.join('\n') }));
+    binds = Object.fromEntries((device.router.aclBindings ?? []).map((b) => [b.port, { inbound: b.inbound, outbound: b.outbound }]));
     subs = (device.router.subs ?? []).map((s) => ({ port: s.port, vlan: s.vlan, address: formatAddress(s.ip, s.mask), up: s.up }));
     ospfOn = device.router.ospf?.enabled === true;
     ospfProcess = String(device.router.ospf?.process ?? 1);
@@ -128,6 +140,34 @@
     newSubVlan = '';
   }
 
+  function addAcl() {
+    aclProblem = '';
+    const name = newAclName.trim();
+    if (!/^[A-Za-z0-9_-]{1,32}$/.test(name)) {
+      aclProblem = 'A list name is up to 32 letters, digits, hyphens or underscores. A number works too: 1 to 99 for standard, 100 to 199 for extended.';
+      return;
+    }
+    if (acls.some((a) => a.name === name)) {
+      aclProblem = `There is already a list named ${name}.`;
+      return;
+    }
+    const number = Number(name);
+    const kind = Number.isInteger(number) && number >= 1 && number <= 199 ? (number <= 99 ? 'standard' : 'extended') : newAclKind;
+    acls.push({ name, kind, text: '' });
+    newAclName = '';
+  }
+
+  function removeAcl(i: number) {
+    const gone = acls[i].name;
+    acls.splice(i, 1);
+    for (const b of Object.values(binds)) {
+      if (b.inbound === gone) b.inbound = '';
+      if (b.outbound === gone) b.outbound = '';
+    }
+  }
+
+  const bindPorts = $derived([...rows.map((r) => r.port), ...subs.map((s) => s.port)]);
+
   function addOspfNet() {
     ospfProblem = '';
     const network = newOspfNet.trim();
@@ -150,6 +190,13 @@
   async function apply() {
     problem = '';
     const settings: RouterSettings = { interfaces: {}, routes: [], rip: { enabled: ripOn, networks: [...ripNets] } };
+    if (acls.length > 0) {
+      settings.acls = acls.map((a) => ({ name: a.name, kind: a.kind, rules: a.text.split('\n').map((l) => l.trim()).filter((l) => l !== '') }));
+      const bindings = Object.entries(binds)
+        .filter(([port, b]) => bindPorts.includes(port) && (b.inbound || b.outbound))
+        .map(([port, b]) => ({ port, inbound: b.inbound, outbound: b.outbound }));
+      if (bindings.length > 0) settings.aclBindings = bindings;
+    }
     const subSettings = [];
     for (const row of subs) {
       const parsed = parseAddress(row.address);
@@ -241,6 +288,50 @@
     <button type="button" class="btn" onclick={addSub} disabled={ws.lab.readOnly}>Add</button>
   </div>
   {#if subProblem}<p class="problem" role="alert">{subProblem}</p>{/if}
+
+  <h3>Access lists</h3>
+  {#if acls.length === 0}
+    <p class="empty">None. A list decides which packets a router lets through. Each line permits or denies, and the first line that matches wins. A packet that matches no line is denied.</p>
+  {/if}
+  {#each acls as acl, i (acl.name)}
+    <div class="acl">
+      <div class="acl-head">
+        <label class="label" for="acl-{acl.name}">{acl.name}, {acl.kind}</label>
+        <button type="button" class="link" onclick={() => removeAcl(i)} disabled={ws.lab.readOnly} aria-label="Remove the list {acl.name}">Remove</button>
+      </div>
+      <textarea id="acl-{acl.name}" class="field acl-text" rows="3" bind:value={acl.text} spellcheck="false" placeholder={acl.kind === 'extended' ? 'deny tcp host 192.168.1.10 any eq www\npermit ip any any' : 'deny host 192.168.1.10\npermit any'} disabled={ws.lab.readOnly}></textarea>
+    </div>
+  {/each}
+  <div class="add subadd">
+    <input class="field" bind:value={newAclName} placeholder="101 or NOWEB" aria-label="Name of the new access list" spellcheck="false" onkeydown={(e) => { if (e.key === 'Enter') { e.preventDefault(); addAcl(); } }} disabled={ws.lab.readOnly} />
+    <select class="field" bind:value={newAclKind} aria-label="Kind of the new access list" disabled={ws.lab.readOnly}>
+      <option value="extended">Extended</option>
+      <option value="standard">Standard</option>
+    </select>
+    <button type="button" class="btn" onclick={addAcl} disabled={ws.lab.readOnly}>Add</button>
+  </div>
+  {#if aclProblem}<p class="problem" role="alert">{aclProblem}</p>{/if}
+  {#if acls.length > 0}
+    <table class="data ifaces">
+      <thead><tr><th>Port</th><th>In</th><th>Out</th></tr></thead>
+      <tbody>
+        {#each bindPorts as port (port)}
+          <tr>
+            <td>{port}</td>
+            {#each ['inbound', 'outbound'] as dir (dir)}
+              <td>
+                <select class="field slim" aria-label="List for packets going {dir === 'inbound' ? 'in' : 'out'} of {port}" value={binds[port]?.[dir as 'inbound' | 'outbound'] ?? ''} onchange={(e) => { binds[port] = { inbound: binds[port]?.inbound ?? '', outbound: binds[port]?.outbound ?? '', [dir]: e.currentTarget.value }; }} disabled={ws.lab.readOnly}>
+                  <option value="">none</option>
+                  {#each acls as a (a.name)}<option value={a.name}>{a.name}</option>{/each}
+                </select>
+              </td>
+            {/each}
+          </tr>
+        {/each}
+      </tbody>
+    </table>
+  {/if}
+  <p class="hint">A line is permit or deny, then ip, icmp, tcp or udp for an extended list, then the source and the destination as any, host ADDRESS or ADDRESS WILDCARD, and eq PORT for tcp or udp. A standard list looks at the source only. A list does nothing until it is applied to a port for packets coming in or going out. The Tables tab counts the packets each line has matched.</p>
 
   <h3>Static routes</h3>
   {#if routes.length === 0}
@@ -341,6 +432,20 @@
     grid-template-columns: 1fr 1fr auto;
     gap: 6px;
     margin-top: 8px;
+  }
+  .acl {
+    margin-top: 8px;
+  }
+  .acl-head {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+  }
+  .acl-text {
+    width: 100%;
+    resize: vertical;
+    font-family: var(--font-mono);
+    font-size: 12px;
   }
   .subadd {
     grid-template-columns: 1fr 1fr auto;

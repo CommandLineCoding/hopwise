@@ -32,6 +32,8 @@ export interface HomeSettings {
   address: string;
   mask: string;
   pool: { enabled: boolean; first: string; size: number };
+  /** TCP ports of the internet side that lead to a host inside. Left out when there are none. */
+  forwards?: { port: number; ip: string; insidePort: number }[];
 }
 
 export const emptyHome = (): HomeSettings => ({
@@ -157,6 +159,9 @@ export interface RouterSettings {
   ospf?: OspfSettings;
   /** Left out until a sub-interface is made. */
   subs?: SubInterfaceSetting[];
+  /** Left out until an access list is written. */
+  acls?: AclSetting[];
+  aclBindings?: AclBinding[];
 }
 
 export interface SwitchPortSetting {
@@ -180,6 +185,21 @@ export interface SwitchSettings {
 
 /** A switch with nothing set has nothing to store, which keeps files and share links short. */
 export const switchIsEmpty = (s: SwitchSettings): boolean => s.shutdown.length === 0 && !(s.vlans?.length) && Object.keys(s.ports ?? {}).length === 0 && !s.stp?.enabled;
+
+/** An access list: a name, whether it looks at the source only or at more, and its lines. */
+export interface AclSetting {
+  name: string;
+  kind: 'standard' | 'extended';
+  /** Each line as it is typed at the command line, such as `deny tcp any host 10.0.0.2 eq www`. */
+  rules: string[];
+}
+
+/** Where access lists are applied, by interface name. */
+export interface AclBinding {
+  port: string;
+  inbound: string;
+  outbound: string;
+}
 
 /** A sub-interface of a router port, tagged with a VLAN. */
 export interface SubInterfaceSetting {

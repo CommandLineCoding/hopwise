@@ -203,6 +203,22 @@
     <p class="help">C is directly connected. S is a static route. R was learned from RIP, and its cost is the number of hops. O was learned from OSPF, and its cost is the sum of the link costs, 1 for each link.</p>
   {/if}
 
+  {#if router.acls.length > 0}
+    <h3>Access lists</h3>
+    {#each router.acls as acl (acl.name)}
+      <table class="data">
+        <caption>{acl.name}, {acl.extended ? 'extended' : 'standard'}{router.acl_bindings.filter((b) => b.inbound === acl.name || b.outbound === acl.name).map((b) => `, on ${b.port} ${b.inbound === acl.name ? 'in' : 'out'}`).join('')}</caption>
+        <thead><tr><th>Line</th><th>Rule</th><th>Matches</th></tr></thead>
+        <tbody>
+          {#each acl.rules as rule, i (i)}
+            <tr><td>{(i + 1) * 10}</td><td>{rule.text}</td><td>{rule.hits}</td></tr>
+          {/each}
+        </tbody>
+      </table>
+    {/each}
+    <p class="help">A packet is compared with the lines from the top, and the first match decides. A packet that matches no line is denied.</p>
+  {/if}
+
   {#if router.ospf.enabled}
     <h3>OSPF neighbours</h3>
     {#if router.ospf.neighbors.length === 0}
