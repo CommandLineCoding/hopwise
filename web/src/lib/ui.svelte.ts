@@ -19,6 +19,8 @@ class Ui {
   menuOpen = $state(false);
   /** The panel on the left of the workspace: the steps of a guided lab, or the notes. */
   labPanel = $state<'guide' | 'notes' | null>(null);
+  /** The left panel is folded to a thin strip. */
+  labFolded = $state(false);
   /** Shown over the start page while a file is dragged onto the window. */
   dropping = $state(false);
   /** Why the page cannot run, when it cannot. */

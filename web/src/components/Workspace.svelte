@@ -150,6 +150,8 @@
   const detail = $derived(sim.detail);
   const finished = $derived(sim.finished);
   const nameOf = (id: number | null) => (id === null ? 'none' : (ws.lab.device(id)?.name ?? `device ${id}`));
+  /** The canvas starts to the right of the left panel, so the panel never covers a device. */
+  const labLeft = $derived(ui.labPanel ? (ui.labFolded ? 64 : 344) : 0);
   const empty = $derived(ws.lab.devices.length === 0 && ws.lab.notes.length === 0);
 
   function openPanelConfig(device: number) {
@@ -161,7 +163,7 @@
 <svelte:window onkeydown={onKey} onclick={onWindowClick} />
 
 <main class="workspace">
-  <Canvas />
+  <Canvas left={labLeft} />
 
   <div class="menu-island island" bind:this={menu}>
     <button class="burger" onclick={() => (ui.menuOpen = !ui.menuOpen)} aria-label="Main menu" aria-expanded={ui.menuOpen} aria-haspopup="menu"><Icon name="menu" /></button>
