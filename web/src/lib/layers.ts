@@ -107,6 +107,20 @@ export function headers(info: FrameInfo): Header[] {
       ],
     });
   }
+  if (info.dns) {
+    const d = info.dns;
+    out.push({
+      title: 'DNS',
+      fields: [
+        { name: 'Message', value: d.message },
+        { name: 'Identifier', value: d.id },
+        { name: 'Name', value: d.name },
+        { name: 'Type', value: d.record_type },
+        { name: 'Response code', value: d.response_code },
+        { name: 'Address', value: d.address },
+      ],
+    });
+  }
   if (info.icmp) {
     out.push({
       title: 'ICMP',

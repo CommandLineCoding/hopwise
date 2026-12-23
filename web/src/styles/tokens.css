@@ -19,6 +19,7 @@
   --pdu-icmp: #4dabf7;
   --pdu-udp: #9775fa;
   --pdu-dhcp: #38b2a0;
+  --pdu-dns: #f08c4f;
   --term-bg: #f7f7f4;
   --scrim: rgb(30 30 30 / 0.32);
   --shadow-float: 0 1px 6px rgb(0 0 0 / 0.07);
@@ -62,6 +63,7 @@
     --pdu-icmp: #6ea4d8;
     --pdu-udp: #9b86d6;
     --pdu-dhcp: #5ec0b0;
+    --pdu-dns: #d99a6a;
     --term-bg: #101010;
     --scrim: rgb(0 0 0 / 0.55);
     --shadow-float: 0 1px 6px rgb(0 0 0 / 0.4);
@@ -89,6 +91,7 @@
   --pdu-icmp: #6ea4d8;
   --pdu-udp: #9b86d6;
   --pdu-dhcp: #5ec0b0;
+  --pdu-dns: #d99a6a;
   --term-bg: #101010;
   --scrim: rgb(0 0 0 / 0.55);
   --shadow-float: 0 1px 6px rgb(0 0 0 / 0.4);

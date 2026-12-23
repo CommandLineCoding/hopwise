@@ -23,11 +23,23 @@ export interface DhcpSettings {
   size: number;
 }
 
-export interface ServerServices {
-  dhcp: DhcpSettings;
+export interface DnsRecordSetting {
+  name: string;
+  /** The address the name stands for. Only A records exist. */
+  ip: string;
 }
 
-export const emptyServices = (): ServerServices => ({ dhcp: { enabled: false, first: '', size: 50 } });
+export interface DnsSettings {
+  enabled: boolean;
+  records: DnsRecordSetting[];
+}
+
+export interface ServerServices {
+  dhcp: DhcpSettings;
+  dns: DnsSettings;
+}
+
+export const emptyServices = (): ServerServices => ({ dhcp: { enabled: false, first: '', size: 50 }, dns: { enabled: false, records: [] } });
 
 export interface RouterInterface {
   ip: string;

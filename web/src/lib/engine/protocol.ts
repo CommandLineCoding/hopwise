@@ -1,6 +1,6 @@
 /** Shapes of what the engine sends. They mirror engine/src/event.rs and network.rs. */
 
-export type Proto = 'arp' | 'icmp' | 'udp' | 'dhcp';
+export type Proto = 'arp' | 'icmp' | 'udp' | 'dhcp' | 'dns';
 
 export interface FrameInfo {
   ethernet: { dst: string; src: string; ethertype: string };
@@ -10,6 +10,7 @@ export interface FrameInfo {
   udp: { src_port: number; dst_port: number } | null;
   rip: { command: string; version: number; entries: { network: string; mask: string; metric: number }[] } | null;
   dhcp: { message: string; transaction: string; client: string; your_ip: string; server: string; mask: string; gateway: string; dns: string } | null;
+  dns: { message: string; id: string; name: string; record_type: string; response_code: string; address: string } | null;
 }
 
 export interface OutFrame {
@@ -93,7 +94,7 @@ export interface PcSnapshot {
   name: string;
   link_up: boolean;
   config: { ip: string; mask: string; prefix: number | null; gateway: string; dns: string; mac: string; dhcp: boolean; dhcp_state: DhcpState };
-  services: { dhcp_enabled: boolean; dhcp_first: string; dhcp_size: number; leases: { mac: string; ip: string }[] };
+  services: { dhcp_enabled: boolean; dhcp_first: string; dhcp_size: number; leases: { mac: string; ip: string }[]; dns_enabled: boolean; dns_records: { name: string; ip: string }[] };
   arp: { ip: string; mac: string; age_s: number }[];
   routes: { destination: string; via: string; port: string }[];
   traffic: TrafficRow[];
