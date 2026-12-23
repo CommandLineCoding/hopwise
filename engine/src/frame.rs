@@ -59,7 +59,46 @@ pub enum IpBody {
     Dns(Dns),
     /// A TCP segment, with a web request or answer inside when it carries data.
     Tcp(Tcp),
+    /// OSPF rides directly in IP, as protocol 89.
+    Ospf(Ospf),
 }
+
+/// An OSPF packet for area 0. Only the Hello and Link State Update packets exist here.
+#[derive(Clone, Debug)]
+pub struct Ospf {
+    pub router_id: Ipv4Addr,
+    pub body: OspfBody,
+}
+
+#[derive(Clone, Debug)]
+pub enum OspfBody {
+    /// Sent to the group every 10 seconds. It lists the routers heard on the cable.
+    Hello { neighbors: Vec<Ipv4Addr> },
+    /// Router LSAs, sent to one neighbour.
+    Update { lsas: Vec<Lsa> },
+}
+
+/// A router LSA: what one router is connected to.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Lsa {
+    pub origin: Ipv4Addr,
+    pub seq: u32,
+    pub links: Vec<LsaLink>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum LsaLink {
+    /// A link to another router, named by its router ID.
+    Router { id: Ipv4Addr, cost: u16 },
+    /// A network the router is on.
+    Stub {
+        network: Ipv4Addr,
+        mask: Ipv4Addr,
+        cost: u16,
+    },
+}
+
+pub const OSPF_GROUP: Ipv4Addr = Ipv4Addr::new(224, 0, 0, 5);
 
 /// The flags of a TCP segment that this simulator uses.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -349,6 +388,7 @@ pub enum Proto {
     Http,
     Smtp,
     Pop3,
+    Ospf,
 }
 
 /// The headers of a frame as fields of text, for the layer view and for captures.
@@ -365,6 +405,16 @@ pub struct FrameInfo {
     pub tcp: Option<TcpInfo>,
     pub http: Option<HttpInfo>,
     pub mail: Option<MailInfo>,
+    pub ospf: Option<OspfInfo>,
+}
+
+#[derive(Clone, Debug, Serialize)]
+pub struct OspfInfo {
+    pub packet: String,
+    pub router_id: String,
+    pub area: String,
+    /// Hello: the routers heard. Update: one line for each LSA.
+    pub lines: Vec<String>,
 }
 
 #[derive(Clone, Debug, Serialize)]
@@ -486,6 +536,7 @@ impl Frame {
             tcp: None,
             http: None,
             mail: None,
+            ospf: None,
         };
         match &self.payload {
             Payload::Arp(a) => {
@@ -508,6 +559,7 @@ impl Frame {
                         IpBody::Icmp(_) => "1 (ICMP)".to_string(),
                         IpBody::Rip(_) | IpBody::Dhcp(_) | IpBody::Dns(_) => "17 (UDP)".to_string(),
                         IpBody::Tcp(_) => "6 (TCP)".to_string(),
+                        IpBody::Ospf(_) => "89 (OSPF)".to_string(),
                     },
                     src: p.src.to_string(),
                     dst: p.dst.to_string(),
@@ -558,6 +610,34 @@ impl Frame {
                             mask: text(d.mask),
                             gateway: text(d.gateway),
                             dns: text(d.dns),
+                        });
+                        return info;
+                    }
+                    IpBody::Ospf(o) => {
+                        let lines = match &o.body {
+                            OspfBody::Hello { neighbors } => {
+                                neighbors.iter().map(|n| format!("neighbor {n}")).collect()
+                            }
+                            OspfBody::Update { lsas } => lsas
+                                .iter()
+                                .map(|l| {
+                                    format!(
+                                        "router {}, sequence {}, {} links",
+                                        l.origin,
+                                        l.seq,
+                                        l.links.len()
+                                    )
+                                })
+                                .collect(),
+                        };
+                        info.ospf = Some(OspfInfo {
+                            packet: match o.body {
+                                OspfBody::Hello { .. } => "1 (hello)".to_string(),
+                                OspfBody::Update { .. } => "4 (link state update)".to_string(),
+                            },
+                            router_id: o.router_id.to_string(),
+                            area: "0.0.0.0".to_string(),
+                            lines,
                         });
                         return info;
                     }
@@ -675,6 +755,10 @@ impl Frame {
                 ..
             }) => Proto::Dns,
             Payload::Ipv4(Ipv4Packet {
+                body: IpBody::Ospf(_),
+                ..
+            }) => Proto::Ospf,
+            Payload::Ipv4(Ipv4Packet {
                 body:
                     IpBody::Tcp(Tcp {
                         data:
@@ -749,6 +833,18 @@ impl Frame {
                         d.address.map(|a| a.to_string()).unwrap_or_default()
                     ),
                     DnsKind::NotFound => format!("DNS answer: {} does not exist", d.name),
+                },
+                IpBody::Ospf(ref o) => match &o.body {
+                    OspfBody::Hello { neighbors } => {
+                        format!(
+                            "OSPF hello from {}, {} neighbors",
+                            o.router_id,
+                            neighbors.len()
+                        )
+                    }
+                    OspfBody::Update { lsas } => {
+                        format!("OSPF update from {} with {} LSAs", o.router_id, lsas.len())
+                    }
                 },
                 IpBody::Tcp(ref t) => match &t.data {
                     Some(AppData::HttpRequest { path, .. }) => format!("HTTP GET {path}"),

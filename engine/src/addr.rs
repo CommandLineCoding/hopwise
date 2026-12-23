@@ -12,6 +12,8 @@ impl Mac {
     pub const ZERO: Mac = Mac([0; 6]);
     /// The MAC address that goes with the group address 224.0.0.9, which RIP uses.
     pub const RIP_GROUP: Mac = Mac([0x01, 0x00, 0x5e, 0x00, 0x00, 0x09]);
+    /// The MAC address that goes with 224.0.0.5, which OSPF routers listen on.
+    pub const OSPF_GROUP: Mac = Mac([0x01, 0x00, 0x5e, 0x00, 0x00, 0x05]);
 
     pub fn is_broadcast(&self) -> bool {
         *self == Self::BROADCAST
