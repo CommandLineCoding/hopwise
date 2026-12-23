@@ -56,6 +56,10 @@ enum Cmd {
     AccessVlan,
     TrunkAllowed,
     TrunkNative,
+    StpOn,
+    StpOff,
+    StpPriority,
+    ShowStp,
 }
 
 const SHOWS: &[Pattern<Cmd>] = &[
@@ -64,6 +68,7 @@ const SHOWS: &[Pattern<Cmd>] = &[
     (Cmd::ShowVlan, &["show", "vlan", "brief"]),
     (Cmd::ShowVlan, &["show", "vlan"]),
     (Cmd::ShowTrunk, &["show", "interfaces", "trunk"]),
+    (Cmd::ShowStp, &["show", "spanning-tree"]),
 ];
 
 fn patterns(mode: Mode) -> Vec<Pattern<Cmd>> {
@@ -85,6 +90,9 @@ fn patterns(mode: Mode) -> Vec<Pattern<Cmd>> {
         Mode::Config => {
             p.push((Cmd::Hostname, &["hostname", "<name>"]));
             p.push((Cmd::Interface, &["interface", "<interface>"]));
+            p.push((Cmd::StpOn, &["spanning-tree"]));
+            p.push((Cmd::StpOff, &["no", "spanning-tree"]));
+            p.push((Cmd::StpPriority, &["spanning-tree", "priority", "<number>"]));
             p.push((Cmd::VlanDef, &["vlan", "<number>"]));
             p.push((Cmd::NoVlanDef, &["no", "vlan", "<number>"]));
             p.push((Cmd::Exit, &["exit"]));
@@ -268,6 +276,25 @@ impl Switch {
             Cmd::ShowStatus => ctx.terminal(self.show_status()),
             Cmd::ShowVlan => ctx.terminal(self.show_vlan()),
             Cmd::ShowTrunk => ctx.terminal(self.show_trunk()),
+            Cmd::ShowStp => ctx.terminal(self.show_stp()),
+            Cmd::StpOn => {
+                let priority = self.stp.priority;
+                self.set_stp(ctx, true, priority);
+                self.changed(ctx);
+            }
+            Cmd::StpOff => {
+                let priority = self.stp.priority;
+                self.set_stp(ctx, false, priority);
+                self.changed(ctx);
+            }
+            Cmd::StpPriority => match args[0].parse::<u16>() {
+                Ok(p) if p % 4096 == 0 && p <= 61440 => {
+                    let enabled = self.stp.enabled;
+                    self.set_stp(ctx, enabled, p);
+                    self.changed(ctx);
+                }
+                _ => ctx.terminal("% The priority is a multiple of 4096, from 0 to 61440.\r\n"),
+            },
             Cmd::VlanDef => match args[0].parse::<u16>() {
                 Ok(id) if (1..=4094).contains(&id) => {
                     self.vlans
@@ -464,6 +491,56 @@ impl Switch {
         out
     }
 
+    fn show_stp(&self) -> String {
+        let v = self.stp_view();
+        if !v.enabled {
+            return "Spanning tree is not enabled on this switch.\r\n".to_string();
+        }
+        let mut out = String::from("VLAN0001\r\n  Spanning tree enabled protocol ieee\r\n");
+        out.push_str(&format!(
+            "  Root ID    {}\r\n",
+            v.root_id.replace(' ', "  Address ")
+        ));
+        if v.is_root {
+            out.push_str("             This bridge is the root\r\n");
+        } else {
+            out.push_str(&format!(
+                "             Cost        {}\r\n             Port        {}\r\n",
+                v.root_cost,
+                v.root_port.clone().unwrap_or_default()
+            ));
+        }
+        out.push_str(&format!(
+            "  Bridge ID  {}\r\n\r\n",
+            v.bridge_id.replace(' ', "  Address ")
+        ));
+        out.push_str(
+            "Interface           Role Sts Cost\r\n------------------- ---- --- ---------\r\n",
+        );
+        for r in &v.ports {
+            let role = match r.role {
+                "root" => "Root",
+                "designated" => "Desg",
+                "alternate" => "Altn",
+                _ => "Dis",
+            };
+            let state = match r.state {
+                "forwarding" => "FWD",
+                "learning" => "LRN",
+                "listening" => "LIS",
+                _ => "BLK",
+            };
+            let port = self
+                .ports
+                .iter()
+                .position(|p| *p == r.port)
+                .map(|p| self.short_name(p))
+                .unwrap_or_else(|| r.port.clone());
+            out.push_str(&format!("{port:<19} {role:<4} {state:<3} {}\r\n", r.cost));
+        }
+        out
+    }
+
     fn show_trunk(&self) -> String {
         let mut out =
             String::from("Port        Mode         Encapsulation  Status        Native vlan\r\n");
@@ -528,6 +605,13 @@ impl Switch {
         let mut out =
             String::from("Building configuration...\r\n\r\nCurrent configuration:\r\n!\r\n");
         out.push_str(&format!("hostname {}\r\n!\r\n", self.name));
+        if self.stp.enabled {
+            out.push_str("spanning-tree mode pvst\r\n");
+            if self.stp.priority != 32768 {
+                out.push_str(&format!("spanning-tree priority {}\r\n", self.stp.priority));
+            }
+            out.push_str("!\r\n");
+        }
         for (id, name) in self.vlans.iter().filter(|(id, _)| **id != 1) {
             out.push_str(&format!("vlan {id}\r\n name {name}\r\n!\r\n"));
         }

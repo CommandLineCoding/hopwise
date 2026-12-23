@@ -276,6 +276,7 @@ pub enum Snapshot {
         name: String,
         mac_table: Vec<MacRow>,
         vlans: Vec<VlanRow>,
+        stp: crate::switch::stp::StpView,
         ports: Vec<PortRow>,
         traffic: Vec<TrafficRow>,
     },
@@ -352,11 +353,15 @@ impl Network {
             Kind::Pc | Kind::Laptop | Kind::Server => {
                 Device::Pc(Box::new(Pc::new(id, name).with_kind(kind).with_wifi(radio)))
             }
-            Kind::AccessPoint => Device::Switch(Switch::access_point(name)),
+            Kind::AccessPoint => Device::Switch(Box::new(Switch::access_point(name))),
             Kind::WirelessRouter => Device::WirelessRouter(Box::new(WirelessRouter::new(id, name))),
             Kind::Cloud => Device::Cloud(Box::new(crate::cloud::Cloud::new(id, name))),
-            Kind::Switch => Device::Switch(Switch::new(name)),
-            Kind::Bridge => Device::Switch(Switch::bridge(name)),
+            Kind::Switch => {
+                let mut s = Switch::new(name);
+                s.set_bridge_mac(crate::addr::Mac::for_port(0x05, id, 0));
+                Device::Switch(Box::new(s))
+            }
+            Kind::Bridge => Device::Switch(Box::new(Switch::bridge(name))),
             Kind::Hub => Device::Hub(Hub::new(name, ports.unwrap_or(6))),
             Kind::Router => Device::Router(Box::new(Router::new(id, name, ports.unwrap_or(2)))),
         };
@@ -563,7 +568,7 @@ impl Network {
         let background = matches!(
             task,
             Task::Timer {
-                timer: Timer::RipTick,
+                timer: Timer::RipTick | Timer::StpTick,
                 ..
             }
         );
@@ -1206,6 +1211,29 @@ impl Network {
 
     /// Sets the address of one router interface and switches it on or off.
     /// Shuts a switch port down or switches it on again. A port that is shut down has no link.
+    /// Turns spanning tree on or off for a switch, and sets its priority.
+    pub fn set_stp(&mut self, id: DeviceId, enabled: bool, priority: u16) -> Result<(), String> {
+        match self.devices.get(&id) {
+            Some(Device::Switch(s)) if s.kind() == Kind::Switch => {}
+            Some(_) => return Err("only a switch runs spanning tree".to_string()),
+            None => return Err(format!("no device {id}")),
+        }
+        if priority % 4096 != 0 || priority > 61440 {
+            return Err("The priority is a multiple of 4096, from 0 to 61440".to_string());
+        }
+        self.storming = false;
+        self.push_history();
+        let recorded = self.run(id, |d, ctx| {
+            if let Device::Switch(s) = d {
+                s.set_stp(ctx, enabled, priority);
+            }
+        })?;
+        if !self.log_origination(id, recorded) {
+            self.drop_history_entry();
+        }
+        Ok(())
+    }
+
     /// Replaces the VLAN list of a switch.
     pub fn set_vlans(&mut self, id: DeviceId, list: Vec<(u16, String)>) -> Result<(), String> {
         let Some(Device::Switch(s)) = self.devices.get_mut(&id) else {
@@ -1676,6 +1704,7 @@ impl Network {
                     name: s.name.clone(),
                     mac_table: s.mac_rows(self.now),
                     vlans,
+                    stp: s.stp_view(),
                     ports,
                     traffic: s.traffic(),
                 }

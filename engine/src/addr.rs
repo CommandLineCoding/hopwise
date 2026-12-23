@@ -13,6 +13,8 @@ impl Mac {
     /// The MAC address that goes with the group address 224.0.0.9, which RIP uses.
     pub const RIP_GROUP: Mac = Mac([0x01, 0x00, 0x5e, 0x00, 0x00, 0x09]);
     /// The MAC address that goes with 224.0.0.5, which OSPF routers listen on.
+    /// The group address that spanning tree messages are sent to.
+    pub const STP_GROUP: Mac = Mac([0x01, 0x80, 0xc2, 0x00, 0x00, 0x00]);
     pub const OSPF_GROUP: Mac = Mac([0x01, 0x00, 0x5e, 0x00, 0x00, 0x05]);
 
     pub fn is_broadcast(&self) -> bool {

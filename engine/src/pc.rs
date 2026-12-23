@@ -510,6 +510,9 @@ impl Pc {
         match frame.payload {
             Payload::Arp(a) => self.on_arp(ctx, a),
             Payload::Ipv4(p) => self.on_ipv4(ctx, p),
+            Payload::Bpdu(_) => {
+                ctx.note("A PC does not run spanning tree, so it ignores the message.")
+            }
         }
     }
 
@@ -846,7 +849,7 @@ impl Pc {
             Timer::DnsTimeout(id) => self.dns_timeout(ctx, id),
             Timer::HttpTimeout(job, step) => self.http_timeout(ctx, job, step),
             Timer::TraceTimeout(job, ttl) => self.trace_timeout(ctx, job, ttl),
-            Timer::RipTick => {}
+            Timer::RipTick | Timer::StpTick => {}
             Timer::PduTimeout(pdu) => {
                 let before = self.echo_pdus.len();
                 self.echo_pdus.retain(|_, v| *v != pdu);

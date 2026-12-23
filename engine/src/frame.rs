@@ -24,6 +24,32 @@ pub struct Frame {
 pub enum Payload {
     Arp(Arp),
     Ipv4(Ipv4Packet),
+    /// A spanning tree message between switches.
+    Bpdu(Bpdu),
+}
+
+/// A bridge: a priority and a MAC address. The lower one wins an election.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct BridgeId {
+    pub priority: u16,
+    pub mac: Mac,
+}
+
+impl BridgeId {
+    pub fn label(&self) -> String {
+        format!("{} {}", self.priority, self.mac.cisco())
+    }
+}
+
+/// A configuration BPDU of the spanning tree protocol.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Bpdu {
+    pub root: BridgeId,
+    /// The cost of the path from the sender to the root.
+    pub cost: u32,
+    pub sender: BridgeId,
+    /// The number of the port the sender sent it from.
+    pub port: u16,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -391,6 +417,7 @@ pub enum Proto {
     Smtp,
     Pop3,
     Ospf,
+    Stp,
 }
 
 /// The headers of a frame as fields of text, for the layer view and for captures.
@@ -408,6 +435,15 @@ pub struct FrameInfo {
     pub http: Option<HttpInfo>,
     pub mail: Option<MailInfo>,
     pub ospf: Option<OspfInfo>,
+    pub stp: Option<StpInfo>,
+}
+
+#[derive(Clone, Debug, Serialize)]
+pub struct StpInfo {
+    pub root: String,
+    pub cost: u32,
+    pub sender: String,
+    pub port: u16,
 }
 
 #[derive(Clone, Debug, Serialize)]
@@ -523,6 +559,7 @@ impl Frame {
         let ethertype = match self.payload {
             Payload::Arp(_) => "0x0806 (ARP)",
             Payload::Ipv4(_) => "0x0800 (IPv4)",
+            Payload::Bpdu(_) => "LLC (spanning tree)",
         };
         let mut info = FrameInfo {
             ethernet: EthernetInfo {
@@ -542,8 +579,17 @@ impl Frame {
             http: None,
             mail: None,
             ospf: None,
+            stp: None,
         };
         match &self.payload {
+            Payload::Bpdu(b) => {
+                info.stp = Some(StpInfo {
+                    root: b.root.label(),
+                    cost: b.cost,
+                    sender: b.sender.label(),
+                    port: b.port,
+                });
+            }
             Payload::Arp(a) => {
                 info.arp = Some(ArpInfo {
                     operation: match a.op {
@@ -748,6 +794,7 @@ impl Frame {
     pub fn proto(&self) -> Proto {
         match self.payload {
             Payload::Arp(_) => Proto::Arp,
+            Payload::Bpdu(_) => Proto::Stp,
             Payload::Ipv4(Ipv4Packet {
                 body: IpBody::Rip(_),
                 ..
@@ -803,6 +850,7 @@ impl Frame {
     /// One line describing the frame, as shown in traffic lists.
     pub fn summary(&self) -> String {
         match &self.payload {
+            Payload::Bpdu(b) => format!("STP: root {}, cost {}", b.root.label(), b.cost),
             Payload::Arp(a) => match a.op {
                 ArpOp::Request => format!("Who has {}? Tell {}", a.target_ip, a.sender_ip),
                 ArpOp::Reply => format!("{} is at {}", a.sender_ip, a.sender_mac.cisco()),

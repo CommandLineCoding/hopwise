@@ -109,6 +109,8 @@ pub enum Timer {
     /// A router that runs RIP wakes once a second to age routes and send updates.
     /// It is a background timer: the clock does not skip ahead to it.
     RipTick,
+    /// A switch with spanning tree on wakes once a second. It is a background timer.
+    StpTick,
 }
 
 pub enum Action {
@@ -203,7 +205,7 @@ impl TrafficLog {
 #[derive(Clone)]
 pub enum Device {
     Pc(Box<Pc>),
-    Switch(Switch),
+    Switch(Box<Switch>),
     Hub(Hub),
     Router(Box<Router>),
     WirelessRouter(Box<WirelessRouter>),
@@ -278,6 +280,7 @@ impl Device {
         match self {
             Device::Pc(d) => d.timer(ctx, timer),
             Device::Router(d) => d.timer(ctx, timer),
+            Device::Switch(d) => d.timer(ctx, timer),
             Device::WirelessRouter(d) => d.timer(ctx, timer),
             Device::Cloud(d) => d.timer(ctx, timer),
             _ => {}

@@ -9,11 +9,12 @@ use serde::Serialize;
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 
 mod cli;
+pub mod stp;
 
 use crate::addr::Mac;
 use crate::device::{Ctx, Kind, TrafficLog};
 use crate::event::{SimEvent, Time, TrafficRow};
-use crate::frame::Frame;
+use crate::frame::{Frame, Payload};
 
 const SECOND: Time = 1_000_000;
 /// Entries that are not refreshed for this long are forgotten (the usual default is 300 s).
@@ -57,6 +58,7 @@ pub struct Switch {
     /// False for a port that was shut down from the command line.
     admin_up: Vec<bool>,
     cli: cli::Cli,
+    stp: stp::Stp,
     /// The network this access point offers. Only an access point uses it.
     pub ap: crate::wifi::ApSettings,
     traffic: TrafficLog,
@@ -123,6 +125,7 @@ impl Switch {
             vlans: BTreeMap::from([(1, "default".to_string())]),
             modes: vec![PortMode::default(); ports.len()],
             cli: cli::Cli::new(),
+            stp: stp::Stp::new(ports.len()),
             ap: crate::wifi::ApSettings::new(""),
             ports,
             table: HashMap::new(),
@@ -156,6 +159,20 @@ impl Switch {
             summary: frame.summary(),
         });
 
+        if let Payload::Bpdu(b) = frame.payload {
+            if self.stp.enabled && frame.dst == Mac::STP_GROUP {
+                self.on_bpdu(ctx, port, b);
+                return;
+            }
+        }
+        if !self.stp_learning(port) {
+            ctx.note(format!(
+                "Spanning tree: {} is {}, so the switch drops the frame and learns nothing from it.",
+                self.port_name(port),
+                self.stp_state_label(port)
+            ));
+            return;
+        }
         let Some(vlan) = self.ingress_vlan(ctx, port, &frame) else {
             return;
         };
@@ -169,6 +186,14 @@ impl Switch {
                     "A frame went through {MAX_HOPS} switches without arriving. The cabling probably has a loop."
                 ),
             });
+            return;
+        }
+        if !self.stp_forwarding(port) {
+            ctx.note(format!(
+                "Spanning tree: {} is {}, so the address is learned but the frame is not passed on.",
+                self.port_name(port),
+                self.stp_state_label(port)
+            ));
             return;
         }
         let mut frame = frame;
@@ -187,7 +212,7 @@ impl Switch {
                     frame.dst.cisco()
                 ));
             }
-            Some(out) if self.carries(out, vlan).is_some() => {
+            Some(out) if self.carries(out, vlan).is_some() && self.stp_forwarding(out) => {
                 ctx.note(format!(
                     "Layer 2: {} is in the MAC table on {}, so the frame is sent out of that port only.",
                     frame.dst.cisco(),
@@ -200,7 +225,12 @@ impl Switch {
             }
             _ => {
                 let targets: Vec<usize> = (0..self.up.len())
-                    .filter(|p| *p != port && self.up[*p] && self.carries(*p, vlan).is_some())
+                    .filter(|p| {
+                        *p != port
+                            && self.up[*p]
+                            && self.carries(*p, vlan).is_some()
+                            && self.stp_forwarding(*p)
+                    })
                     .collect();
                 let list: Vec<String> = targets.iter().map(|p| self.port_name(*p)).collect();
                 let why = if frame.dst.is_broadcast() {
@@ -376,11 +406,12 @@ impl Switch {
             .map(|e| e.port)
     }
 
-    pub fn link_changed(&mut self, _ctx: &mut Ctx, port: usize, up: bool) {
+    pub fn link_changed(&mut self, ctx: &mut Ctx, port: usize, up: bool) {
         self.up[port] = up;
         if !up {
             self.table.retain(|_, e| e.port != port);
         }
+        self.stp_link(ctx, port, up);
     }
 
     pub fn mac_rows(&self, now: Time) -> Vec<MacRow> {

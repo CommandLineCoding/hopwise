@@ -19,6 +19,10 @@ pub struct DnsRecordIn {
     pub ip: String,
 }
 
+fn default_priority() -> u16 {
+    crate::switch::stp::DEFAULT_PRIORITY
+}
+
 fn one() -> u16 {
     1
 }
@@ -153,6 +157,13 @@ pub enum Command {
         device: DeviceId,
         port: String,
         up: bool,
+    },
+    /// Turns spanning tree on or off for a switch. The priority is a multiple of 4096.
+    SetStp {
+        device: DeviceId,
+        enabled: bool,
+        #[serde(default = "default_priority")]
+        priority: u16,
     },
     /// Replaces the VLANs of a switch. VLAN 1 is always there.
     SetVlans {
@@ -512,6 +523,14 @@ impl Network {
             }
             Command::SetPort { device, port, up } => {
                 self.set_port_enabled(device, &port, up)?;
+                self.apply(Command::Snapshot { device })
+            }
+            Command::SetStp {
+                device,
+                enabled,
+                priority,
+            } => {
+                self.set_stp(device, enabled, priority)?;
                 self.apply(Command::Snapshot { device })
             }
             Command::SetVlans { device, vlans } => {
