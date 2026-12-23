@@ -70,6 +70,15 @@ impl Switch {
         ap
     }
 
+    /// The switch inside a wireless router: four LAN ports, the radio slots, and a port that leads
+    /// to the router part.
+    pub fn home_lan(name: String) -> Self {
+        let mut ports: Vec<String> = (1..=4).map(|i| format!("lan{i}")).collect();
+        ports.extend((1..=crate::wifi::SLOTS).map(|i| format!("wlan{i}")));
+        ports.push("router".to_string());
+        Self::with_ports(name, Kind::WirelessRouter, ports)
+    }
+
     /// A bridge joins two LAN segments. It learns and forwards like a switch, with two ports.
     pub fn bridge(name: String) -> Self {
         Self::with_ports(
