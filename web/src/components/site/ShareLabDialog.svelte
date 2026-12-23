@@ -1,18 +1,13 @@
 <script lang="ts">
   import Dialog from '../Dialog.svelte';
   import { ws } from '../../lib/app';
-  import { REPO_URL } from '../../lib/navigation';
+  import { REPO_URL, SHARE_EXAMPLE, SHARE_STEPS } from '../../lib/navigation';
   import { ui } from '../../lib/ui.svelte';
 
   let { onclose }: { onclose: () => void } = $props();
 
-  const example = '[[lab]]\nfile   = "college-lan.clc"\ntitle  = "Three-floor college LAN"\nunit   = 2\nauthor = "your-github-name"';
-  const steps = [
-    'Save your lab as a .clc file.',
-    'Fork github.com/commandlinecoding/hopwise on GitHub.',
-    'Add the file to the labs/community folder, and add an entry for it in labs.toml.',
-    'Open a pull request. After it is merged, your lab shows up here with the next site update.',
-  ];
+  const example = SHARE_EXAMPLE;
+  const steps = SHARE_STEPS;
 </script>
 
 <Dialog title="Share your lab in the library" onclose={onclose} width={600}>
