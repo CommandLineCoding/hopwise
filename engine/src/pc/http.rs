@@ -18,6 +18,8 @@ use crate::frame::{AppData, HTTP_PORT, IpBody, Ipv4Packet, Tcp, TcpFlags, TextPr
 pub(super) const WAIT: u64 = 2 * SECOND;
 /// A SYN is sent this many times.
 const SYN_TRIES: u8 = 3;
+/// Data is sent again this many times before the client gives up.
+const RETRIES: u8 = 3;
 /// The first port a client opens, the start of the range Linux uses.
 const CLIENT_PORT: u16 = 49152;
 
@@ -47,6 +49,15 @@ pub(super) struct Conn {
     rcv_nxt: u32,
     /// What a mail server remembers about this connection.
     pub(super) session: Option<Session>,
+    /// True on the side that answered the SYN.
+    server: bool,
+    /// The last data this client sent and has no answer to yet, with its sequence number.
+    unacked: Option<(u32, AppData)>,
+    /// For a server: the sequence number of the request that was answered last, and the answer with
+    /// the sequence number it went with. A copy of that request gets the same answer again.
+    last_reply: Option<(u32, u32, AppData)>,
+    /// The sequence number of the request that is being answered now.
+    req_seq: u32,
 }
 
 #[derive(Clone)]
@@ -60,6 +71,8 @@ pub(super) struct HttpJob {
     ip: Option<Ipv4Addr>,
     pub(super) browser: bool,
     syns: u8,
+    /// How many times the data was sent again.
+    retries: u8,
     /// Counts the steps the job has taken, so an old timer can tell it is out of date.
     pub(super) step: u32,
     started: u64,
@@ -156,6 +169,7 @@ impl Pc {
             ip: None,
             browser,
             syns: 0,
+            retries: 0,
             step: 0,
             started: ctx.now,
             mail: None,
@@ -197,6 +211,10 @@ impl Pc {
             snd_nxt: iss,
             rcv_nxt: 0,
             session: None,
+            server: false,
+            unacked: None,
+            last_reply: None,
+            req_seq: 0,
         });
         self.send_syn(ctx);
         true
@@ -213,7 +231,13 @@ impl Pc {
         let Some(c) = self.conns.iter().find(|c| c.state == State::SynSent) else {
             return;
         };
-        let (local_ip, local_port, seq) = (c.local_ip, c.local_port, c.snd_nxt);
+        // A SYN that is sent again keeps its sequence number, so the server can tell it is the same one.
+        let seq = if syns > 1 {
+            c.snd_nxt.wrapping_sub(1)
+        } else {
+            c.snd_nxt
+        };
+        let (local_ip, local_port) = (c.local_ip, c.local_port);
         ctx.note(format!(
             "TCP: the client opens a connection to {ip} port {port}. A SYN segment starts the three-way handshake (try {syns} of {SYN_TRIES})."
         ));
@@ -258,6 +282,18 @@ impl Pc {
             self.send_syn(ctx);
             return;
         }
+        // Data that got no answer is sent again, up to three times, waiting twice as long each time.
+        let waiting = self
+            .conns
+            .iter()
+            .position(|c| !c.server && c.unacked.is_some());
+        if let (false, Some(i)) = (syn_sent, waiting) {
+            let tries = self.http.as_ref().map(|j| j.retries).unwrap_or(RETRIES);
+            if tries < RETRIES {
+                self.resend(ctx, i);
+                return;
+            }
+        }
         self.conns.clear();
         if syn_sent {
             ctx.note("TCP: no answer came to the SYN segments, so the connection attempt ends.");
@@ -278,6 +314,44 @@ impl Pc {
                 true,
             );
         }
+    }
+
+    /// Sends the data again that has no answer, and waits for it twice as long as before.
+    fn resend(&mut self, ctx: &mut Ctx, i: usize) {
+        let Some(job) = self.http.as_mut() else {
+            return;
+        };
+        job.retries += 1;
+        job.step += 1;
+        let (id, step, retries) = (job.id, job.step, job.retries);
+        let c = &self.conns[i];
+        let Some((seq, data)) = c.unacked.clone() else {
+            return;
+        };
+        let (lip, lport, rip, rport, ack) = (
+            c.local_ip,
+            c.local_port,
+            c.remote_ip,
+            c.remote_port,
+            c.rcv_nxt,
+        );
+        ctx.note(format!(
+            "TCP: no answer came, so the segment is sent again with the same sequence number (retransmission {retries} of {RETRIES})."
+        ));
+        self.tcp_out(
+            ctx,
+            lip,
+            rip,
+            Tcp {
+                src_port: lport,
+                dst_port: rport,
+                flags: TcpFlags::ACK,
+                seq,
+                ack,
+                data: Some(data),
+            },
+        );
+        ctx.timer(WAIT << (retries + 1), Timer::HttpTimeout(id, step));
     }
 
     /// Ends the request with an error. `later` is true when the command was already waiting,
@@ -367,7 +441,32 @@ impl Pc {
         match self.conns[i].state {
             State::SynSent => self.client_synack(ctx, i, t),
             State::SynReceived => {
-                if t.flags.ack && t.ack == self.conns[i].snd_nxt {
+                if t.flags.syn && !t.flags.ack {
+                    // The SYN came again, so the SYN and ACK was lost. It goes out again.
+                    let c = &self.conns[i];
+                    let (lip, lport, rip, rport, seq, ack) = (
+                        c.local_ip,
+                        c.local_port,
+                        c.remote_ip,
+                        c.remote_port,
+                        c.snd_nxt.wrapping_sub(1),
+                        c.rcv_nxt,
+                    );
+                    ctx.note("TCP: the SYN came again, so the SYN and ACK is sent again.");
+                    self.tcp_out(
+                        ctx,
+                        lip,
+                        rip,
+                        Tcp {
+                            src_port: lport,
+                            dst_port: rport,
+                            flags: TcpFlags::SYN_ACK,
+                            seq,
+                            ack,
+                            data: None,
+                        },
+                    );
+                } else if t.flags.ack && t.ack == self.conns[i].snd_nxt {
                     ctx.note("TCP: the ACK ends the handshake. The connection is established.");
                     self.conns[i].state = State::Established;
                     if let Some(proto) = self.conns[i].session.as_ref().map(|s| s.proto) {
@@ -465,6 +564,10 @@ impl Pc {
             snd_nxt: iss.wrapping_add(1),
             rcv_nxt: t.seq.wrapping_add(1),
             session: mail.map(Session::new),
+            server: true,
+            unacked: None,
+            last_reply: None,
+            req_seq: 0,
         });
         self.tcp_out(
             ctx,
@@ -522,30 +625,54 @@ impl Pc {
             ctx.timer(2 * WAIT, Timer::HttpTimeout(id, step));
             return;
         }
-        let request = AppData::HttpRequest { host, path };
-        let len = request.len();
-        self.tcp_out(
-            ctx,
-            lip,
-            rip,
-            Tcp {
-                src_port: lport,
-                dst_port: rport,
-                flags: TcpFlags::ACK,
-                seq,
-                ack,
-                data: Some(request),
-            },
-        );
-        self.conns[i].snd_nxt = seq.wrapping_add(len);
+        self.send_data(ctx, i, AppData::HttpRequest { host, path });
         ctx.timer(2 * WAIT, Timer::HttpTimeout(id, step));
     }
 
     fn on_data(&mut self, ctx: &mut Ctx, i: usize, t: &Tcp, data: AppData) {
         let len = data.len();
         let c = &mut self.conns[i];
+        // Data that was already received: a copy of a request that was answered, or of an answer.
+        let old = t.seq.wrapping_sub(c.rcv_nxt) > u32::MAX / 2 && t.seq != c.rcv_nxt;
+        if old {
+            if c.server {
+                if let Some((req, seq, reply)) =
+                    c.last_reply.clone().filter(|(req, ..)| *req == t.seq)
+                {
+                    let _ = req;
+                    ctx.note("TCP: this is a copy of a request that was already answered, so the answer goes out again with the same sequence number.");
+                    let (lip, lport, rip, rport, ack) = (
+                        c.local_ip,
+                        c.local_port,
+                        c.remote_ip,
+                        c.remote_port,
+                        c.rcv_nxt,
+                    );
+                    self.tcp_out(
+                        ctx,
+                        lip,
+                        rip,
+                        Tcp {
+                            src_port: lport,
+                            dst_port: rport,
+                            flags: TcpFlags::ACK,
+                            seq,
+                            ack,
+                            data: Some(reply),
+                        },
+                    );
+                }
+            } else {
+                ctx.note("TCP: these bytes were already received, so the segment is ignored.");
+            }
+            return;
+        }
+        c.req_seq = t.seq;
         c.rcv_nxt = t.seq.wrapping_add(len);
-        let (lip, lport, rip, rport) = (c.local_ip, c.local_port, c.remote_ip, c.remote_port);
+        if !c.server {
+            // An answer came, so the copy kept for sending again is not needed.
+            c.unacked = None;
+        }
         match data {
             AppData::HttpRequest { host, path } => {
                 if !(self.kind == Kind::Server && self.services.http.enabled) {
@@ -555,24 +682,7 @@ impl Pc {
                 ctx.note(format!(
                     "HTTP: a GET request for {path} on {host}. The server answers with status {status}."
                 ));
-                let response = AppData::HttpResponse { status, body };
-                let size = response.len();
-                let c = &mut self.conns[i];
-                let (seq, ack) = (c.snd_nxt, c.rcv_nxt);
-                c.snd_nxt = seq.wrapping_add(size);
-                self.tcp_out(
-                    ctx,
-                    lip,
-                    rip,
-                    Tcp {
-                        src_port: lport,
-                        dst_port: rport,
-                        flags: TcpFlags::ACK,
-                        seq,
-                        ack,
-                        data: Some(response),
-                    },
-                );
+                self.send_data(ctx, i, AppData::HttpResponse { status, body });
             }
             AppData::HttpResponse { status, body } => {
                 if self.http.is_none() {
@@ -626,7 +736,12 @@ impl Pc {
 
     /// Sends one line of a mail dialog in its own segment.
     pub(super) fn send_text(&mut self, ctx: &mut Ctx, i: usize, proto: TextProto, text: String) {
-        let data = AppData::Text { proto, text };
+        self.send_data(ctx, i, AppData::Text { proto, text });
+    }
+
+    /// Sends data in a segment of its own. The client keeps a copy until it gets an answer, to send
+    /// it again if none comes, and the server keeps its answer, in case the request comes again.
+    pub(super) fn send_data(&mut self, ctx: &mut Ctx, i: usize, data: AppData) {
         let size = data.len();
         let c = &mut self.conns[i];
         let (lip, lport, rip, rport, seq, ack) = (
@@ -638,6 +753,11 @@ impl Pc {
             c.rcv_nxt,
         );
         c.snd_nxt = seq.wrapping_add(size);
+        if c.server {
+            c.last_reply = Some((c.req_seq, seq, data.clone()));
+        } else {
+            c.unacked = Some((seq, data.clone()));
+        }
         self.tcp_out(
             ctx,
             lip,

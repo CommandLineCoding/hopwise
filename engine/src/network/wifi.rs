@@ -268,6 +268,11 @@ impl Network {
                 cable: Cable::Straight,
                 up: true,
                 wireless: true,
+                loss: 0,
+                delay_us: 0,
+                seen: 0,
+                skip: 0,
+                drop: 0,
             },
         );
         self.ports.insert((ap, slot), link);
