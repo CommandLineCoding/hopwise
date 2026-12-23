@@ -8,27 +8,32 @@
   import { REPO_URL, ISSUES_URL } from '../lib/navigation';
   import { router } from '../lib/router.svelte';
   import { settings } from '../lib/settings.svelte';
+  import { topics } from '../lib/features';
 
   const features = [
     {
       title: 'Build a network',
-      text: 'Drag PCs and switches onto the canvas from the picker at the bottom, then connect them with straight-through or cross-over cables. A cable of the wrong kind leaves the link down, as it does on real hardware.',
+      text: 'Drag PCs, switches, routers, access points and servers onto the canvas from the picker at the bottom, then connect them with straight-through or cross-over cables. A cable of the wrong kind leaves the link down, as it does on real hardware.',
     },
     {
       title: 'Configure devices from a command line',
-      text: 'PCs have a Linux-style shell with ip, arp and ping. Routers and switches will take a subset of Cisco IOS commands, so what you type matches your lab manual. That part is not built yet.',
+      text: 'PCs have a Linux-style shell with ip, ping, traceroute, curl and more. Routers and switches take a subset of Cisco IOS commands, so what you type matches your lab manual.',
     },
     {
       title: 'Watch packets move',
-      text: 'Each frame is a dot on its cable. Yellow dots are ARP and blue dots are ICMP. A note appears when a switch learns a MAC address or a PC learns an ARP entry. Simulation mode stops the clock and steps through the events one at a time, with the layers of each frame and a capture on any cable.',
+      text: 'Each frame is a dot on its cable. Each protocol has its own colour, such as yellow for ARP and blue for ICMP. A note appears when a switch learns a MAC address or a PC learns an ARP entry. Simulation mode stops the clock and steps through the events one at a time, with the layers of each frame and a capture on any cable.',
     },
     {
       title: 'Read the tables',
-      text: 'Open a device to watch its MAC table or ARP cache change as traffic moves.',
+      text: 'Open a device to watch its MAC table, ARP cache, routing table, VLANs or NAT table change as traffic moves.',
     },
     {
       title: 'See what each device handled',
       text: 'Every device lists the frames it received and sent, one line each. Export the list as a CSV file to keep it with your lab report.',
+    },
+    {
+      title: 'Follow a guided lab',
+      text: 'A guided lab lists the steps and checks each one as you go. It says what to look at when a step fails, and it keeps your notes. Print a report of your work when you are done.',
     },
     {
       title: 'Save and share labs',
@@ -42,28 +47,6 @@
     'Drag two PCs and a switch onto the canvas and connect them.',
     'Give each PC an address, open its terminal and ping the other PC.',
     'Watch the ping. ARP goes out first, and the switch learns both addresses.',
-  ];
-
-  const topics: { name: string; ready: boolean }[][] = [
-    [
-      { name: 'OSI and TCP/IP layers', ready: false },
-      { name: 'Ethernet, MAC addresses and switching', ready: true },
-      { name: 'ARP', ready: true },
-      { name: 'Wi-Fi and access points', ready: true },
-      { name: 'IPv4 addressing and subnetting', ready: true },
-    ],
-    [
-      { name: 'Routers and static routes', ready: true },
-      { name: 'RIP', ready: true },
-      { name: 'OSPF in one area', ready: true },
-      { name: 'ICMP and ping', ready: true },
-      { name: 'Traceroute', ready: true },
-      { name: 'TCP and UDP', ready: true },
-      { name: 'DHCP, DNS and NAT', ready: true },
-      { name: 'HTTP', ready: true },
-      { name: 'Email', ready: true },
-      { name: 'Hubs, bridges and collision domains', ready: true },
-    ],
   ];
 
   async function tryLab() {
@@ -89,7 +72,7 @@
   <section class="hero">
     <h1>A network lab that runs in your browser</h1>
     <p class="lead">
-      Hopwise lets you build small computer networks from PCs and switches, set addresses, run commands in a PC terminal and watch each frame move along its cable. It is made for students in a computer networks course. There is nothing to install and no account to create.
+      Hopwise lets you build computer networks from PCs, switches, routers, Wi-Fi and servers, set them up from a terminal or a command line, and watch each frame, from ARP to web pages and email, move along its cable. It is made for students in a computer networks course. There is nothing to install and no account to create.
     </p>
     <div class="buttons">
       <a class="primary" href="/" onclick={(e) => { e.preventDefault(); router.go('/'); }}>Open Hopwise</a>
@@ -133,7 +116,7 @@
       {#each topics as column, i (i)}
         <ul>
           {#each column as topic (topic.name)}
-            <li><i></i><span>{topic.name}</span>{#if !topic.ready}<small>planned</small>{/if}</li>
+            <li><i></i><span>{topic.name}</span>{#if topic.status === 'planned'}<small>planned</small>{/if}</li>
           {/each}
         </ul>
       {/each}
