@@ -17,6 +17,17 @@ function download(name: string, blob: Blob) {
 }
 
 /** Saves through the browser's file dialog when it has one, and as a download otherwise. */
+/** Puts a picture on the clipboard. Returns false when the browser does not allow it. */
+export async function copyPicture(blob: Blob): Promise<boolean> {
+  try {
+    if (!navigator.clipboard || typeof ClipboardItem === 'undefined') return false;
+    await navigator.clipboard.write([new ClipboardItem({ 'image/png': blob })]);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 export async function saveFile(name: string, data: Blob | string, mime: string, description: string): Promise<boolean> {
   const blob = typeof data === 'string' ? new Blob([data], { type: mime }) : data;
   const picker = (window as unknown as SaveFilePickerWindow).showSaveFilePicker;

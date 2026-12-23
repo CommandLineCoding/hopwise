@@ -20,6 +20,7 @@
   import PduPanel from './PduPanel.svelte';
   import { guided } from '../lib/guided.svelte';
   import { printReport } from '../lib/report';
+  import { copyPicture } from '../lib/files';
   import type { UiIconName } from '../lib/uiicons';
 
   const tools: { id: Tool | 'draw' | 'complex'; icon: UiIconName; label: string; key?: string; disabled?: boolean }[] = [
@@ -33,6 +34,16 @@
   ];
 
   let menu: HTMLDivElement;
+
+  async function copyCanvasPicture() {
+    const blob = await ws.canvas?.exportPng();
+    if (!blob) {
+      ws.toast('There is nothing on the canvas to copy yet.', 'error');
+      return;
+    }
+    if (await copyPicture(blob)) ws.toast('The picture is on the clipboard.');
+    else ws.toast('This browser did not allow copying a picture. Use Save or export and choose the picture instead.', 'error');
+  }
 
   onMount(() => {
     const onBeforeUnload = (event: BeforeUnloadEvent) => {
@@ -80,7 +91,10 @@
     if (ui.dialog || typing(event.target)) return;
     const mod = event.ctrlKey || event.metaKey;
     const key = event.key.toLowerCase();
-    if (mod && key === 'm') {
+    if (mod && event.shiftKey && key === 'c') {
+      event.preventDefault();
+      void copyCanvasPicture();
+    } else if (mod && key === 'm') {
       event.preventDefault();
       void sim.setMode(sim.mode === 'simulation' ? 'realtime' : 'simulation');
     } else if (sim.mode === 'simulation' && !mod && key === ' ') {
@@ -162,6 +176,7 @@
         <li class="rule" role="separator"></li>
         {#if ws.lab.guide}<li role="none"><button role="menuitem" onclick={() => { ui.menuOpen = false; ui.labPanel = 'guide'; }}>Guided lab</button></li>{/if}
         <li role="none"><button role="menuitem" onclick={() => { ui.menuOpen = false; ui.labPanel = 'notes'; }}>Lab notes</button></li>
+        <li role="none"><button role="menuitem" onclick={() => { ui.menuOpen = false; void copyCanvasPicture(); }}>Copy picture of the canvas</button></li>
         <li role="none"><button role="menuitem" onclick={() => { ui.menuOpen = false; void printReport(); }}>Print lab report…</button></li>
         <li role="none"><button role="menuitem" onclick={() => ui.open({ kind: 'settings' })}>Settings</button></li>
         <li role="none"><button role="menuitem" onclick={() => ui.open({ kind: 'shortcuts' })}><span>Keyboard shortcuts</span><span class="hint">?</span></button></li>
