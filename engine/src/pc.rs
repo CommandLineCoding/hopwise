@@ -19,6 +19,7 @@ use http::{Conn, HttpJob};
 use trace::TraceJob;
 
 mod http;
+mod mail;
 mod trace;
 
 const SECOND: Time = 1_000_000;

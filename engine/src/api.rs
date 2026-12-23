@@ -103,6 +103,29 @@ pub enum Command {
         /// The text of the page. Empty means a short page that names the site.
         #[serde(default)]
         http_page: String,
+        #[serde(default)]
+        email_enabled: bool,
+        /// The part of an address after the @.
+        #[serde(default)]
+        email_domain: String,
+        /// User names, each with a mailbox.
+        #[serde(default)]
+        email_users: Vec<String>,
+    },
+    /// Sends a message by SMTP from the Mail tab of a device. The result comes back as a `mail` event.
+    MailSend {
+        device: DeviceId,
+        server: String,
+        from: String,
+        to: String,
+        subject: String,
+        body: String,
+    },
+    /// Fetches a mailbox by POP3 from the Mail tab of a device. The result comes back as a `mail` event.
+    MailFetch {
+        device: DeviceId,
+        server: String,
+        user: String,
     },
     /// A web request from the Browser tab of a device. The answer comes back as an `http` event.
     HttpGet {
@@ -352,6 +375,9 @@ impl Network {
                 dns_records,
                 http_enabled,
                 http_page,
+                email_enabled,
+                email_domain,
+                email_users,
             } => {
                 let first = parse_optional("The first address", &dhcp_first)?;
                 let mut records = Vec::new();
@@ -364,6 +390,29 @@ impl Network {
                     }
                     records.push((name, ip));
                 }
+                let mut users: Vec<String> = Vec::new();
+                for u in &email_users {
+                    let name = u.trim().to_ascii_lowercase();
+                    let ok = !name.is_empty()
+                        && name.len() <= 32
+                        && name
+                            .chars()
+                            .all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '_' | '-'));
+                    if !ok {
+                        return Err(format!(
+                            "\"{u}\" is not a valid user name. Use letters, digits, dots, hyphens and underscores"
+                        ));
+                    }
+                    if users.contains(&name) {
+                        return Err(format!("There are two users named {name}"));
+                    }
+                    users.push(name);
+                }
+                let domain = if email_domain.trim().is_empty() {
+                    String::new()
+                } else {
+                    clean_name(&email_domain)?
+                };
                 self.set_services(
                     device,
                     ServiceSettings {
@@ -374,12 +423,34 @@ impl Network {
                         dns_records: records,
                         http_enabled,
                         http_page,
+                        email_enabled,
+                        email_domain: domain,
+                        email_users: users,
                     },
                 )?;
                 self.apply(Command::Snapshot { device })
             }
             Command::HttpGet { device, url } => {
                 self.http_get(device, &url)?;
+                self.apply(Command::Snapshot { device })
+            }
+            Command::MailSend {
+                device,
+                server,
+                from,
+                to,
+                subject,
+                body,
+            } => {
+                self.mail_send(device, &server, &from, &to, &subject, &body)?;
+                self.apply(Command::Snapshot { device })
+            }
+            Command::MailFetch {
+                device,
+                server,
+                user,
+            } => {
+                self.mail_fetch(device, &server, &user)?;
                 self.apply(Command::Snapshot { device })
             }
             Command::SetPort { device, port, up } => {

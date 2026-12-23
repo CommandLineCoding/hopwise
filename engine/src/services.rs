@@ -23,6 +23,90 @@ pub struct Services {
     pub dhcp: DhcpService,
     pub dns: DnsService,
     pub http: HttpService,
+    pub email: EmailService,
+}
+
+/// A mail server with one mailbox for each user. SMTP takes mail in on port 25, and POP3 hands it out on port 110.
+#[derive(Clone, Debug, Default)]
+pub struct EmailService {
+    pub enabled: bool,
+    /// The part of an address after the @.
+    pub domain: String,
+    /// User names. Each has a mailbox.
+    pub users: Vec<String>,
+    boxes: std::collections::HashMap<String, Vec<Mail>>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
+pub struct Mail {
+    pub from: String,
+    pub to: String,
+    pub subject: String,
+    pub body: String,
+}
+
+#[derive(Clone, Debug, serde::Serialize)]
+pub struct MailboxRow {
+    pub user: String,
+    pub messages: usize,
+}
+
+impl Mail {
+    /// The text of the message as it travels: headers, an empty line and the body.
+    pub fn text(&self) -> String {
+        format!(
+            "From: {}\nTo: {}\nSubject: {}\n\n{}",
+            self.from, self.to, self.subject, self.body
+        )
+    }
+
+    pub fn parse(text: &str) -> Mail {
+        let (head, body) = text.split_once("\n\n").unwrap_or((text, ""));
+        let field = |name: &str| {
+            head.lines()
+                .find_map(|l| l.strip_prefix(name).map(|v| v.trim().to_string()))
+                .unwrap_or_default()
+        };
+        Mail {
+            from: field("From:"),
+            to: field("To:"),
+            subject: field("Subject:"),
+            body: body.to_string(),
+        }
+    }
+}
+
+impl EmailService {
+    /// The user part of an address in this domain, when the user has a mailbox.
+    pub fn user_of(&self, address: &str) -> Option<String> {
+        let (user, domain) = address.rsplit_once('@')?;
+        let user = user.to_ascii_lowercase();
+        (domain.eq_ignore_ascii_case(&self.domain) && self.users.contains(&user)).then_some(user)
+    }
+
+    pub fn deliver(&mut self, user: &str, mail: Mail) {
+        self.boxes.entry(user.to_string()).or_default().push(mail);
+    }
+
+    pub fn mailbox(&self, user: &str) -> &[Mail] {
+        self.boxes.get(user).map(Vec::as_slice).unwrap_or(&[])
+    }
+
+    pub fn rows(&self) -> Vec<MailboxRow> {
+        self.users
+            .iter()
+            .map(|u| MailboxRow {
+                user: u.clone(),
+                messages: self.mailbox(u).len(),
+            })
+            .collect()
+    }
+
+    /// Drops the mailboxes of users that were removed.
+    pub fn trim(&mut self) {
+        let users = self.users.clone();
+        self.boxes.retain(|u, _| users.contains(u));
+    }
 }
 
 /// A web server that answers GET requests on port 80.
