@@ -9,7 +9,7 @@
 </script>
 
 <div class="page">
-  <SiteHeader nav={[{ label: 'Guide', href: '/guide' }, { label: 'Lab library', href: '/library' }]} />
+  <SiteHeader crumb="About" nav={[{ label: 'Guide', href: '/guide' }, { label: 'Lab library', href: '/library' }]} />
   <Prose>
     <h1>Changes</h1>
     <p>This page lists what changed in each published version of Hopwise.</p>
