@@ -11,9 +11,9 @@ use crate::addr::{Mac, network_address, parse_cidr, prefix_len, same_subnet};
 use crate::device::{Ctx, Kind, Timer, TrafficLog};
 use crate::event::{DeviceId, PduStatus, SimEvent, Time, TrafficRow};
 use crate::frame::{
-    Arp, ArpOp, Dhcp, DhcpKind, Frame, Icmp, IpBody, Ipv4Packet, Payload, Unreachable,
+    Arp, ArpOp, Dhcp, DhcpKind, Dns, DnsKind, Frame, Icmp, IpBody, Ipv4Packet, Payload, Unreachable,
 };
-use crate::services::{LeaseRow, Services};
+use crate::services::{LeaseRow, Services, clean_name};
 
 const SECOND: Time = 1_000_000;
 /// Cache entries are dropped after four minutes, which is what the ARP panel tells students.
@@ -26,6 +26,11 @@ const PING_WAIT: Time = 5 * SECOND;
 const DEFAULT_TTL: u8 = 64;
 const DEFAULT_PING_COUNT: u16 = 4;
 const MAX_PING_COUNT: u16 = 1000;
+const DNS_WAIT: Time = 2 * SECOND;
+/// A query is sent this many times before the client gives up.
+const DNS_TRIES: u8 = 2;
+/// Clients ask from a port in the range that Linux uses for short-lived connections.
+const DNS_CLIENT_PORT: u16 = 40000;
 const DHCP_RETRY_AFTER: Time = 2 * SECOND;
 /// Messages sent in each step of getting an address before the client gives up.
 const DHCP_TRIES: u8 = 3;
@@ -117,6 +122,32 @@ impl DhcpState {
     }
 }
 
+/// What a name lookup is for.
+#[derive(Clone, Copy)]
+enum DnsPurpose {
+    /// `nslookup`: print the answer.
+    Lookup,
+    /// `ping NAME`: ping the address that comes back.
+    Ping(u16),
+}
+
+#[derive(Clone)]
+struct DnsLookup {
+    id: u16,
+    name: String,
+    server: Ipv4Addr,
+    purpose: DnsPurpose,
+    tries: u8,
+}
+
+#[derive(Clone, Copy)]
+enum DnsFailure {
+    NoServer,
+    NoRoute,
+    NoAnswer,
+    NotFound,
+}
+
 #[derive(Clone)]
 struct DhcpClient {
     state: DhcpState,
@@ -146,6 +177,8 @@ pub struct Pc {
     /// True when the address comes from a DHCP server instead of being typed in.
     dhcp_mode: bool,
     dhcp: DhcpClient,
+    /// The lookup a terminal command is waiting for.
+    dns: Option<DnsLookup>,
     /// What this device serves, when it is a server.
     pub services: Services,
 }
@@ -173,6 +206,7 @@ impl Pc {
                 offer: None,
                 command: false,
             },
+            dns: None,
             services: Services::default(),
         }
     }
@@ -384,7 +418,7 @@ impl Pc {
             server: Some(my_ip),
             mask: Some(mask),
             gateway: self.cfg.gateway,
-            dns: None,
+            dns: self.services.dns.enabled.then_some(my_ip),
         };
         let packet = Ipv4Packet {
             src: my_ip,
@@ -613,6 +647,7 @@ impl Pc {
                 ctx.note("RIP: a PC does not run a routing protocol, so it ignores the message.")
             }
             IpBody::Dhcp(_) => {}
+            IpBody::Dns(d) => self.on_dns(ctx, packet.src, packet.dst, d),
             IpBody::Icmp(Icmp::Unreachable { why, id, seq }) => {
                 let text = match why {
                     Unreachable::Net => "Destination Net Unreachable",
@@ -811,6 +846,7 @@ impl Pc {
                 }
             }
             Timer::DhcpRetry(xid) => self.dhcp_timeout(ctx, xid),
+            Timer::DnsTimeout(id) => self.dns_timeout(ctx, id),
             Timer::RipTick => {}
             Timer::PduTimeout(pdu) => {
                 let before = self.echo_pdus.len();
@@ -946,10 +982,10 @@ impl Pc {
         ctx.terminal("^C\r\n");
         if self.ping.is_some() {
             self.ping_finish(ctx);
-        } else if self.dhcp.command {
-            self.dhcp.command = false;
-            self.prompt(ctx);
         } else {
+            // A DHCP or DNS wait ends here too. A late answer finds nothing waiting and is ignored.
+            self.dhcp.command = false;
+            self.dns = None;
             self.prompt(ctx);
         }
     }
@@ -957,7 +993,7 @@ impl Pc {
     // Terminal
 
     pub fn exec(&mut self, ctx: &mut Ctx, line: &str) {
-        if self.ping.is_some() || self.dhcp.command {
+        if self.ping.is_some() || self.dhcp.command || self.dns.is_some() {
             return; // a command is still running
         }
         let words: Vec<&str> = line.split_whitespace().collect();
@@ -981,7 +1017,12 @@ impl Pc {
             }
             "hostname" => ctx.terminal(format!("{}\r\n", self.name.to_lowercase())),
             "clear" => ctx.terminal("\x1b[2J\x1b[3J\x1b[H"),
-            "traceroute" | "nslookup" | "curl" => {
+            "nslookup" => {
+                if self.cmd_nslookup(ctx, args) {
+                    return; // the prompt comes back with the answer
+                }
+            }
+            "traceroute" | "curl" => {
                 ctx.terminal(format!("{cmd}: not available in this version yet\r\n"));
             }
             other => ctx.terminal(format!("bash: {other}: command not found\r\n")),
@@ -1022,9 +1063,17 @@ impl Pc {
             return false;
         };
         let Ok(dst) = target.parse::<Ipv4Addr>() else {
-            ctx.terminal(format!("ping: {target}: Name or service not known\r\n"));
-            return false;
+            if clean_name(target).is_err() {
+                ctx.terminal(format!("ping: {target}: Name or service not known\r\n"));
+                return false;
+            }
+            return self.dns_start(ctx, target, DnsPurpose::Ping(count));
         };
+        self.ping_start(ctx, None, dst, count)
+    }
+
+    /// Starts a ping to an address. A name is shown in the header when the ping was given one.
+    fn ping_start(&mut self, ctx: &mut Ctx, name: Option<&str>, dst: Ipv4Addr, count: u16) -> bool {
         if let Err(why) = self.next_hop(dst) {
             ctx.terminal(format!("ping: connect: {why}\r\n"));
             return false;
@@ -1039,9 +1088,180 @@ impl Pc {
             outstanding: HashMap::new(),
             rtts: Vec::new(),
         });
-        ctx.terminal(format!("PING {dst} 56 bytes of data.\r\n"));
+        match name {
+            Some(name) => ctx.terminal(format!("PING {name} ({dst}) 56 bytes of data.\r\n")),
+            None => ctx.terminal(format!("PING {dst} 56 bytes of data.\r\n")),
+        }
         self.ping_send(ctx);
         true
+    }
+
+    // DNS client
+
+    fn cmd_nslookup(&mut self, ctx: &mut Ctx, args: &[&str]) -> bool {
+        let Some(name) = args.first() else {
+            ctx.terminal("Usage: nslookup NAME\r\n");
+            return false;
+        };
+        if name.parse::<Ipv4Addr>().is_ok() || clean_name(name).is_err() {
+            ctx.terminal(format!("** server can't find {name}: NXDOMAIN\r\n"));
+            return false;
+        }
+        self.dns_start(ctx, name, DnsPurpose::Lookup)
+    }
+
+    /// Asks the configured DNS server for a name. Returns true when the command now waits.
+    fn dns_start(&mut self, ctx: &mut Ctx, name: &str, purpose: DnsPurpose) -> bool {
+        let Some(server) = self.cfg.dns else {
+            ctx.terminal(dns_failure_text(name, purpose, DnsFailure::NoServer));
+            return false;
+        };
+        let id = self.next_ident();
+        self.dns = Some(DnsLookup {
+            id,
+            name: clean_name(name).unwrap_or_else(|_| name.to_string()),
+            server,
+            purpose,
+            tries: 0,
+        });
+        match self.dns_ask(ctx) {
+            Ok(()) => true,
+            Err(why) => {
+                self.dns = None;
+                ctx.terminal(dns_failure_text(name, purpose, why));
+                false
+            }
+        }
+    }
+
+    /// Sends the query, or says why it cannot be sent at all.
+    fn dns_ask(&mut self, ctx: &mut Ctx) -> Result<(), DnsFailure> {
+        let (Some(my_ip), Some(lookup)) = (self.cfg.ip, self.dns.as_mut()) else {
+            return Err(DnsFailure::NoRoute);
+        };
+        lookup.tries += 1;
+        let (id, name, server, tries) =
+            (lookup.id, lookup.name.clone(), lookup.server, lookup.tries);
+        ctx.note(format!(
+            "DNS: asking {server} for the address of {name} (try {tries} of {DNS_TRIES})."
+        ));
+        let packet = Ipv4Packet {
+            src: my_ip,
+            dst: server,
+            ttl: DEFAULT_TTL,
+            body: IpBody::Dns(Dns {
+                kind: DnsKind::Query,
+                id,
+                name: name.clone(),
+                address: None,
+                client_port: DNS_CLIENT_PORT + (id % 20000),
+            }),
+        };
+        if self.send_ip(ctx, packet, None).is_err() {
+            return Err(DnsFailure::NoRoute);
+        }
+        ctx.timer(DNS_WAIT, Timer::DnsTimeout(id));
+        Ok(())
+    }
+
+    fn dns_timeout(&mut self, ctx: &mut Ctx, id: u16) {
+        let Some(lookup) = self.dns.as_ref().filter(|l| l.id == id) else {
+            return;
+        };
+        let (name, purpose) = (lookup.name.clone(), lookup.purpose);
+        if lookup.tries < DNS_TRIES {
+            if let Err(why) = self.dns_ask(ctx) {
+                self.dns = None;
+                self.dns_failed(ctx, &name, purpose, why);
+            }
+            return;
+        }
+        self.dns = None;
+        ctx.note("DNS: no answer came back, so the lookup fails.");
+        self.dns_failed(ctx, &name, purpose, DnsFailure::NoAnswer);
+    }
+
+    /// Reports a lookup that ended after the command was already waiting, and brings the prompt back.
+    fn dns_failed(&mut self, ctx: &mut Ctx, name: &str, purpose: DnsPurpose, why: DnsFailure) {
+        ctx.terminal(dns_failure_text(name, purpose, why));
+        self.prompt(ctx);
+    }
+
+    fn on_dns(&mut self, ctx: &mut Ctx, from: Ipv4Addr, to: Ipv4Addr, d: Dns) {
+        if d.kind == DnsKind::Query {
+            self.dns_serve(ctx, from, to, d);
+            return;
+        }
+        let Some(lookup) = self
+            .dns
+            .as_ref()
+            .filter(|l| l.id == d.id && l.server == from)
+        else {
+            ctx.note(
+                "DNS: this answer does not match a question from this device, so it is ignored.",
+            );
+            return;
+        };
+        let (name, purpose, server) = (lookup.name.clone(), lookup.purpose, lookup.server);
+        self.dns = None;
+        match (d.kind, d.address) {
+            (DnsKind::Answer, Some(ip)) => {
+                ctx.note(format!("DNS: {server} says {name} is {ip}."));
+                match purpose {
+                    DnsPurpose::Lookup => {
+                        ctx.terminal(format!(
+                            "Server:\t\t{server}\r\nAddress:\t{server}#53\r\n\r\nName:\t{name}\r\nAddress: {ip}\r\n"
+                        ));
+                        self.prompt(ctx);
+                    }
+                    DnsPurpose::Ping(count) => {
+                        if !self.ping_start(ctx, Some(&name), ip, count) {
+                            self.prompt(ctx);
+                        }
+                    }
+                }
+            }
+            _ => {
+                ctx.note(format!("DNS: {server} has no record for {name}."));
+                self.dns_failed(ctx, &name, purpose, DnsFailure::NotFound);
+            }
+        }
+    }
+
+    /// The server side: answers from the records, or says the name does not exist.
+    fn dns_serve(&mut self, ctx: &mut Ctx, from: Ipv4Addr, to: Ipv4Addr, d: Dns) {
+        if !self.services.dns.enabled || self.kind != Kind::Server {
+            ctx.note("DNS: this device is not a DNS server, so the query is ignored.");
+            return;
+        }
+        let found = self.services.dns.lookup(&d.name);
+        ctx.note(match found {
+            Some(ip) => format!(
+                "DNS: the record for {} says {ip}, so that is the answer.",
+                d.name
+            ),
+            None => format!(
+                "DNS: there is no record for {}, so the answer says it does not exist.",
+                d.name
+            ),
+        });
+        let reply = Ipv4Packet {
+            src: to,
+            dst: from,
+            ttl: DEFAULT_TTL,
+            body: IpBody::Dns(Dns {
+                kind: if found.is_some() {
+                    DnsKind::Answer
+                } else {
+                    DnsKind::NotFound
+                },
+                id: d.id,
+                name: d.name,
+                address: found,
+                client_port: d.client_port,
+            }),
+        };
+        let _ = self.send_ip(ctx, reply, None);
     }
 
     /// Asks a DHCP server for an address. Returns true when the client now waits for the answer.
@@ -1245,6 +1465,26 @@ impl Pc {
     }
 }
 
+fn dns_failure_text(name: &str, purpose: DnsPurpose, why: DnsFailure) -> String {
+    match (purpose, why) {
+        (DnsPurpose::Lookup, DnsFailure::NoServer) => {
+            ";; no DNS server is set, so there is nobody to ask\r\n".to_string()
+        }
+        (DnsPurpose::Lookup, DnsFailure::NoRoute | DnsFailure::NoAnswer) => {
+            ";; connection timed out; no servers could be reached\r\n".to_string()
+        }
+        (DnsPurpose::Lookup, DnsFailure::NotFound) => {
+            format!("** server can't find {name}: NXDOMAIN\r\n")
+        }
+        (DnsPurpose::Ping(_), DnsFailure::NotFound) => {
+            format!("ping: {name}: Name or service not known\r\n")
+        }
+        (DnsPurpose::Ping(_), _) => {
+            format!("ping: {name}: Temporary failure in name resolution\r\n")
+        }
+    }
+}
+
 /// Turns `0001.4A00.0001` back into bytes. Used to print Linux-style addresses from table rows.
 fn mac_from_cisco(text: &str) -> Option<Mac> {
     let hex: String = text.chars().filter(|c| *c != '.').collect();
@@ -1266,7 +1506,8 @@ const HELP: &str = "Commands:\r\n\
   ip neigh                        show the ARP cache\r\n\
   ip link                         show the link state\r\n\
   arp [-a] [-d ADDR]              show or delete ARP cache entries\r\n\
-  ping [-c N] ADDR                send echo requests, 4 by default\r\n\
+  ping [-c N] ADDR|NAME           send echo requests, 4 by default\r\n\
   dhclient                        ask a DHCP server for an address\r\n\
+  nslookup NAME                   ask the DNS server for the address of a name\r\n\
   hostname                        show the host name\r\n\
   clear                           clear the screen\r\n";

@@ -550,6 +550,9 @@ impl Router {
                 IpBody::Dhcp(_) => {
                     ctx.note("DHCP: this router is not a DHCP server, so the message is ignored.")
                 }
+                IpBody::Dns(_) => {
+                    ctx.note("DNS: this router is not a DNS server, so the message is ignored.")
+                }
                 IpBody::Icmp(Icmp::EchoReply { id, seq }) => self.on_ping_reply(ctx, id, seq),
                 IpBody::Icmp(Icmp::Unreachable { id, seq, .. }) => {
                     self.on_ping_error(ctx, id, seq, 'U')

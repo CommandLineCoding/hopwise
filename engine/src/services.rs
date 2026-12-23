@@ -21,6 +21,7 @@ pub struct DhcpService {
 #[derive(Clone, Debug, Default)]
 pub struct Services {
     pub dhcp: DhcpService,
+    pub dns: DnsService,
 }
 
 /// One row of the lease table in a server's panel.
@@ -108,6 +109,47 @@ impl DhcpService {
         self.leases
             .iter()
             .find(|(m, _)| *m == client)
+            .map(|(_, ip)| *ip)
+    }
+}
+
+/// Names are lower case labels of letters, digits and hyphens, joined by dots.
+pub fn clean_name(text: &str) -> Result<String, String> {
+    let name = text.trim().trim_end_matches('.').to_ascii_lowercase();
+    if name.is_empty() {
+        return Err("A record needs a name".to_string());
+    }
+    if name.len() > 253 {
+        return Err("A name can be up to 253 characters".to_string());
+    }
+    for label in name.split('.') {
+        let ok = !label.is_empty()
+            && label.len() <= 63
+            && !label.starts_with('-')
+            && !label.ends_with('-')
+            && label.chars().all(|c| c.is_ascii_alphanumeric() || c == '-');
+        if !ok {
+            return Err(format!(
+                "\"{text}\" is not a valid name. Use letters, digits and hyphens, with dots between the parts"
+            ));
+        }
+    }
+    Ok(name)
+}
+
+#[derive(Clone, Debug, Default)]
+pub struct DnsService {
+    pub enabled: bool,
+    /// Name and address of each A record, in the order they were added.
+    pub records: Vec<(String, Ipv4Addr)>,
+}
+
+impl DnsService {
+    pub fn lookup(&self, name: &str) -> Option<Ipv4Addr> {
+        let name = name.trim_end_matches('.').to_ascii_lowercase();
+        self.records
+            .iter()
+            .find(|(n, _)| *n == name)
             .map(|(_, ip)| *ip)
     }
 }
