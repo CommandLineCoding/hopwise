@@ -1,7 +1,8 @@
 import { EngineClient, EngineError } from './engine/client';
-import type { AccessPointSnapshot, EventRow, FrameEvent, FrameInfo, HubSnapshot, PcSnapshot, RouterSnapshot, PduView, Proto, SimEvent, Snapshot, SwitchSnapshot, Update } from './engine/protocol';
+import type { AccessPointSnapshot, WirelessRouterSnapshot, EventRow, FrameEvent, FrameInfo, HubSnapshot, PcSnapshot, RouterSnapshot, PduView, Proto, SimEvent, Snapshot, SwitchSnapshot, Update } from './engine/protocol';
 import { SPEED_FACTOR, settings } from './settings.svelte';
-import type { CableKind, IpSettings, LabData, RouterSettings, ServerServices, SwitchSettings, WirelessSettings } from './types';
+import { offersWifi } from './types';
+import type { CableKind, IpSettings, LabData, RouterSettings, ServerServices, SwitchSettings, WirelessSettings, HomeSettings } from './types';
 
 /** A frame on a cable. Times are simulated microseconds. */
 export interface Transit {
@@ -444,7 +445,7 @@ export class SimStore {
 
   /** An access point offers the network. A laptop tries to join it. */
   async setWireless(device: number, kind: string, settings: WirelessSettings) {
-    if (kind === 'access_point') {
+    if (kind === 'access_point' || kind === 'wireless_router') {
       await this.call({ cmd: 'set_access_point', device, ssid: settings.ssid, channel: settings.channel, security: settings.security, passphrase: settings.passphrase });
     } else {
       await this.call({ cmd: 'set_wifi', device, ssid: settings.ssid, passphrase: settings.passphrase });
@@ -570,9 +571,30 @@ export class SimStore {
     return s?.kind === 'hub' ? s : null;
   }
 
-  accessPointSnapshot(device: number): AccessPointSnapshot | null {
+  /** An access point, or a wireless router, which also offers a network. */
+  accessPointSnapshot(device: number): AccessPointSnapshot | WirelessRouterSnapshot | null {
     const s = this.snapshots[device];
-    return s?.kind === 'access_point' ? s : null;
+    return s?.kind === 'access_point' || s?.kind === 'wireless_router' ? s : null;
+  }
+
+  wirelessRouterSnapshot(device: number): WirelessRouterSnapshot | null {
+    const s = this.snapshots[device];
+    return s?.kind === 'wireless_router' ? s : null;
+  }
+
+  /** The home address and the DHCP pool of a wireless router. */
+  async setHome(device: number, home: HomeSettings) {
+    const reply = await this.call<{ snapshot: WirelessRouterSnapshot }>({
+      cmd: 'set_home_router',
+      device,
+      address: home.address,
+      mask: home.mask,
+      pool_enabled: home.pool.enabled,
+      pool_first: home.pool.first,
+      pool_size: home.pool.size,
+    });
+    this.snapshots[device] = reply.snapshot;
+    return reply.snapshot;
   }
 
   switchSnapshot(device: number): SwitchSnapshot | null {
@@ -606,9 +628,10 @@ export class SimStore {
       if (d.router) await this.setRouter(d.id, d.router).catch(() => undefined);
       if (d.services) await this.setServices(d.id, d.services).catch(() => undefined);
       if (d.switch) await this.setSwitch(d.id, d.switch).catch(() => undefined);
+      if (d.home) await this.setHome(d.id, d.home).catch(() => undefined);
     }
     // Access points first, so a laptop finds its network when it is told which one to join.
-    for (const d of [...lab.devices.filter((x) => x.kind === 'access_point'), ...lab.devices.filter((x) => x.kind === 'laptop')]) {
+    for (const d of [...lab.devices.filter((x) => offersWifi(x.kind)), ...lab.devices.filter((x) => x.kind === 'laptop')]) {
       if (d.wireless) await this.setWireless(d.id, d.kind, d.wireless).catch(() => undefined);
     }
     for (const l of lab.links) {

@@ -152,7 +152,27 @@ export interface RouterSnapshot {
   traffic: TrafficRow[];
 }
 
-export type Snapshot = PcSnapshot | SwitchSnapshot | HubSnapshot | RouterSnapshot | AccessPointSnapshot;
+export interface WirelessRouterSnapshot {
+  kind: 'wireless_router';
+  name: string;
+  lan: { address: string; mask: string; prefix: number | null };
+  dhcp_enabled: boolean;
+  dhcp_first: string;
+  dhcp_size: number;
+  leases: { mac: string; ip: string }[];
+  wan_state: DhcpState;
+  wan_ip: string;
+  dns: string;
+  ssid: string;
+  channel: number;
+  security: 'Open' | 'WPA2';
+  clients: { name: string; mac: string; signal: Signal; address: string }[];
+  nat: { protocol: 'ICMP' | 'UDP'; inside: string; outside: string; age_s: number }[];
+  mac_table: { mac: string; port: string; age_s: number }[];
+  traffic: TrafficRow[];
+}
+
+export type Snapshot = PcSnapshot | SwitchSnapshot | HubSnapshot | RouterSnapshot | AccessPointSnapshot | WirelessRouterSnapshot;
 
 export type Reply = { ok: true; [key: string]: unknown } | { ok: false; error: string };
 
