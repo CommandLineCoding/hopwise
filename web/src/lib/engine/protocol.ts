@@ -1,6 +1,6 @@
 /** Shapes of what the engine sends. They mirror engine/src/event.rs and network.rs. */
 
-export type Proto = 'arp' | 'icmp' | 'udp' | 'dhcp' | 'dns' | 'tcp' | 'http';
+export type Proto = 'arp' | 'icmp' | 'udp' | 'dhcp' | 'dns' | 'tcp' | 'http' | 'smtp' | 'pop3';
 
 export interface FrameInfo {
   ethernet: { dst: string; src: string; ethertype: string };
@@ -13,6 +13,14 @@ export interface FrameInfo {
   dns: { message: string; id: string; name: string; record_type: string; response_code: string; address: string } | null;
   tcp: { src_port: number; dst_port: number; seq: number; ack: number; flags: string } | null;
   http: { start_line: string; host: string; length: number } | null;
+  mail: { protocol: string; text: string } | null;
+}
+
+export interface MailMessage {
+  from: string;
+  to: string;
+  subject: string;
+  body: string;
 }
 
 export interface OutFrame {
@@ -60,6 +68,7 @@ export type SimEvent =
   | { type: 'config_changed'; device: number }
   | { type: 'notice'; time_us: number; text: string }
   | { type: 'info'; time_us: number; text: string }
+  | { type: 'mail'; time_us: number; device: number; action: 'send' | 'fetch'; ok: boolean; error: string; messages: MailMessage[] }
   | { type: 'http'; time_us: number; device: number; url: string; status: number | null; body: string; error: string }
   | { type: 'frame_event'; index: number }
   | { type: 'rewound'; events: number };
@@ -121,7 +130,7 @@ export interface PcSnapshot {
   link_up: boolean;
   config: { ip: string; mask: string; prefix: number | null; gateway: string; dns: string; mac: string; dhcp: boolean; dhcp_state: DhcpState };
   wifi: WifiView | null;
-  services: { dhcp_enabled: boolean; dhcp_first: string; dhcp_size: number; leases: { mac: string; ip: string }[]; dns_enabled: boolean; dns_records: { name: string; ip: string }[]; http_enabled: boolean; http_page: string };
+  services: { dhcp_enabled: boolean; dhcp_first: string; dhcp_size: number; leases: { mac: string; ip: string }[]; dns_enabled: boolean; dns_records: { name: string; ip: string }[]; http_enabled: boolean; http_page: string; email_enabled: boolean; email_domain: string; mailboxes: { user: string; messages: number }[] };
   arp: { ip: string; mac: string; age_s: number }[];
   routes: { destination: string; via: string; port: string }[];
   traffic: TrafficRow[];

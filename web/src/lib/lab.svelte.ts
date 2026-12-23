@@ -1,6 +1,6 @@
 import { baseName } from './kinds';
 import { portNames } from './ports';
-import { isHost, type DeviceKind, type IpSettings, type LabData, type LabDevice, type LabLink, type LabNote, type RouterSettings, type ServerServices, type SwitchSettings, type WirelessSettings, type HomeSettings, type CloudSettings } from './types';
+import { isHost, type DeviceKind, type IpSettings, type LabData, type LabDevice, type LabLink, type LabNote, type RouterSettings, type ServerServices, type SwitchSettings, type WirelessSettings, type HomeSettings, type CloudSettings, type MailAccount } from './types';
 import { emptyCloud, emptyHome, emptyIp, emptyRouter, emptyServices, emptyWireless } from './types';
 
 const HISTORY_LIMIT = 100;
@@ -170,6 +170,13 @@ export class LabStore {
   setRouter(id: number, settings: RouterSettings) {
     const d = this.device(id);
     if (d) d.router = $state.snapshot(settings) as RouterSettings;
+  }
+
+  setMail(id: number, account: MailAccount) {
+    const d = this.device(id);
+    if (!d) return;
+    if (account.address === '' && account.server === '') delete d.mail;
+    else d.mail = { ...account };
   }
 
   setCloud(id: number, settings: CloudSettings) {

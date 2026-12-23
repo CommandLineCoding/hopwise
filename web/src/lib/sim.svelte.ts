@@ -1,5 +1,5 @@
 import { EngineClient, EngineError } from './engine/client';
-import type { AccessPointSnapshot, CloudSnapshot, WirelessRouterSnapshot, EventRow, FrameEvent, FrameInfo, HubSnapshot, PcSnapshot, RouterSnapshot, PduView, Proto, SimEvent, Snapshot, SwitchSnapshot, Update } from './engine/protocol';
+import type { MailMessage, AccessPointSnapshot, CloudSnapshot, WirelessRouterSnapshot, EventRow, FrameEvent, FrameInfo, HubSnapshot, PcSnapshot, RouterSnapshot, PduView, Proto, SimEvent, Snapshot, SwitchSnapshot, Update } from './engine/protocol';
 import { SPEED_FACTOR, settings } from './settings.svelte';
 import { offersWifi } from './types';
 import type { CableKind, IpSettings, LabData, RouterSettings, ServerServices, SwitchSettings, WirelessSettings, HomeSettings, CloudSettings } from './types';
@@ -49,6 +49,13 @@ const CAPTURE_LIMIT = 2000;
 const TERMINAL_LIMIT = 100_000;
 
 /** Everything the page knows about the running simulation. */
+export interface MailState {
+  busy: boolean;
+  /** What the last action was and how it ended. Empty before the first one. */
+  result: { action: 'send' | 'fetch'; ok: boolean; error: string } | null;
+  inbox: MailMessage[] | null;
+}
+
 export interface BrowserPage {
   url: string;
   loading: boolean;
@@ -78,9 +85,11 @@ export class SimStore {
   peak = $state(0);
   selected = $state<number | null>(null);
   detail = $state<FrameEvent | null>(null);
-  filters = $state<Record<Proto, boolean>>({ arp: true, icmp: true, udp: true, dhcp: true, dns: true, tcp: true, http: true });
+  filters = $state<Record<Proto, boolean>>({ arp: true, icmp: true, udp: true, dhcp: true, dns: true, tcp: true, http: true, smtp: true, pop3: true });
   /** The page each Browser tab shows, or that it is waiting for one. */
   pages = $state<Record<number, BrowserPage>>({});
+  /** What each Mail tab last did, and the messages it fetched. */
+  mail = $state<Record<number, MailState>>({});
   finished = $state<Finished | null>(null);
   /** The clock when simulation mode began. Times in simulation mode count from here. */
   origin = $state(0);
@@ -178,6 +187,15 @@ export class SimStore {
       case 'config_changed':
         this.onConfigChanged(event.device);
         break;
+      case 'mail': {
+        const before = this.mail[event.device];
+        this.mail[event.device] = {
+          busy: false,
+          result: { action: event.action, ok: event.ok, error: event.error },
+          inbox: event.action === 'fetch' && event.ok ? event.messages : (before?.inbox ?? null),
+        };
+        break;
+      }
       case 'http':
         this.pages[event.device] = { url: event.url, loading: false, status: event.status, body: event.body, error: event.error };
         break;
@@ -501,7 +519,7 @@ export class SimStore {
 
   async setServices(device: number, services: ServerServices) {
     const d = services.dhcp;
-    const reply = await this.call<{ snapshot: PcSnapshot }>({ cmd: 'set_services', device, dhcp_enabled: d.enabled, dhcp_first: d.first, dhcp_size: d.size, dns_enabled: services.dns.enabled, dns_records: services.dns.records, http_enabled: services.http.enabled, http_page: services.http.page });
+    const reply = await this.call<{ snapshot: PcSnapshot }>({ cmd: 'set_services', device, dhcp_enabled: d.enabled, dhcp_first: d.first, dhcp_size: d.size, dns_enabled: services.dns.enabled, dns_records: services.dns.records, http_enabled: services.http.enabled, http_page: services.http.page, email_enabled: services.email.enabled, email_domain: services.email.domain, email_users: services.email.users });
     this.snapshots[device] = reply.snapshot;
     return reply.snapshot;
   }
@@ -538,6 +556,27 @@ export class SimStore {
       this.pages[device] = { url, loading: false, status: null, body: '', error: error instanceof Error ? error.message : String(error) };
     }
     this.peak = this.eventCount;
+  }
+
+  private async mailCall(device: number, request: Record<string, unknown>, action: 'send' | 'fetch') {
+    const before = this.mail[device];
+    this.mail[device] = { busy: true, result: null, inbox: before?.inbox ?? null };
+    try {
+      await this.call({ cmd: action === 'send' ? 'mail_send' : 'mail_fetch', device, ...request });
+    } catch (error) {
+      this.mail[device] = { busy: false, result: { action, ok: false, error: error instanceof Error ? error.message : String(error) }, inbox: before?.inbox ?? null };
+    }
+    this.peak = this.eventCount;
+  }
+
+  /** Sends a message. The outcome arrives as an event. */
+  sendMail(device: number, server: string, from: string, to: string, subject: string, body: string) {
+    return this.mailCall(device, { server, from, to, subject, body }, 'send');
+  }
+
+  /** Fetches a mailbox. The outcome arrives as an event. */
+  fetchMail(device: number, server: string, user: string) {
+    return this.mailCall(device, { server, user }, 'fetch');
   }
 
   async interrupt(device: number) {

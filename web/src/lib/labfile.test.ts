@@ -84,7 +84,7 @@ describe('lab files with more devices', () => {
         { id: 1, kind: 'laptop', name: 'Laptop0', x: 0, y: 0, config: { ip: '10.0.0.1', mask: '255.255.255.0', gateway: '', dns: '' } },
         { id: 2, kind: 'hub', name: 'Hub0', x: 100, y: 0, ports: 12 },
         { id: 3, kind: 'bridge', name: 'Bridge0', x: 200, y: 0 },
-        { id: 4, kind: 'server', name: 'Server0', x: 300, y: 0, config: { ip: '', mask: '', gateway: '', dns: '' }, services: { dhcp: { enabled: false, first: '', size: 50 }, dns: { enabled: false, records: [] }, http: { enabled: false, page: '' } } },
+        { id: 4, kind: 'server', name: 'Server0', x: 300, y: 0, config: { ip: '', mask: '', gateway: '', dns: '' }, services: { dhcp: { enabled: false, first: '', size: 50 }, dns: { enabled: false, records: [] }, http: { enabled: false, page: '' }, email: { enabled: false, domain: 'lab.local', users: [] } } },
       ],
       links: [],
       notes: [],
@@ -144,7 +144,7 @@ describe('DHCP in lab files', () => {
       name: 'dhcp',
       devices: [
         { id: 1, kind: 'pc', name: 'PC0', x: 0, y: 0, config: { ip: '', mask: '', gateway: '', dns: '', dhcp: true } },
-        { id: 2, kind: 'server', name: 'Server0', x: 100, y: 0, config: { ip: '192.168.1.2', mask: '255.255.255.0', gateway: '', dns: '' }, services: { dhcp: { enabled: true, first: '192.168.1.100', size: 20 }, dns: { enabled: true, records: [{ name: 'www.lab.local', ip: '192.168.1.2' }] }, http: { enabled: false, page: '' } } },
+        { id: 2, kind: 'server', name: 'Server0', x: 100, y: 0, config: { ip: '192.168.1.2', mask: '255.255.255.0', gateway: '', dns: '' }, services: { dhcp: { enabled: true, first: '192.168.1.100', size: 20 }, dns: { enabled: true, records: [{ name: 'www.lab.local', ip: '192.168.1.2' }] }, http: { enabled: false, page: '' }, email: { enabled: false, domain: 'lab.local', users: [] } } },
       ],
       links: [],
       notes: [],
@@ -157,7 +157,7 @@ describe('DHCP in lab files', () => {
   it('opens a server saved before services existed with DHCP off', () => {
     const text = JSON.stringify({ format: 'hopwise-lab', version: 1, devices: [{ id: 1, kind: 'server', name: 'Server0', x: 0, y: 0, config: { ip: '10.0.0.2', mask: '255.0.0.0' } }], links: [] });
     const result = parse(text);
-    expect(result.ok && result.lab.devices[0].services).toEqual({ dhcp: { enabled: false, first: '', size: 50 }, dns: { enabled: false, records: [] }, http: { enabled: false, page: '' } });
+    expect(result.ok && result.lab.devices[0].services).toEqual({ dhcp: { enabled: false, first: '', size: 50 }, dns: { enabled: false, records: [] }, http: { enabled: false, page: '' }, email: { enabled: false, domain: 'lab.local', users: [] } });
   });
 
   it('ignores a pool size that makes no sense', () => {
@@ -176,6 +176,28 @@ describe('DNS records in lab files', () => {
     expect(dns?.enabled).toBe(true);
     expect(dns?.records.length).toBe(64);
     expect(dns?.records[0]).toEqual({ name: 'a.lab', ip: '10.0.0.1' });
+  });
+});
+
+describe('mail in lab files', () => {
+  const read = (services: unknown, mail?: unknown) => {
+    const text = JSON.stringify({ format: 'hopwise-lab', version: 1, devices: [{ id: 1, kind: 'server', name: 'Server0', x: 0, y: 0, services, mail }, { id: 2, kind: 'pc', name: 'PC0', x: 0, y: 0, mail }], links: [] });
+    const result = parse(text);
+    return result.ok ? result.lab.devices : [];
+  };
+  it('keeps the domain and the users of a mail server', () => {
+    const [server] = read({ email: { enabled: true, domain: 'school.test', users: ['alice', 'bob', 7] } });
+    expect(server.services?.email).toEqual({ enabled: true, domain: 'school.test', users: ['alice', 'bob'] });
+  });
+  it('opens a server saved without mail with mail off', () => {
+    const [server] = read({});
+    expect(server.services?.email).toEqual({ enabled: false, domain: 'lab.local', users: [] });
+  });
+  it('keeps the account of a client and leaves out an empty one', () => {
+    const [, pc] = read({}, { address: 'alice@lab.local', server: 'mail.lab.local' });
+    expect(pc.mail).toEqual({ address: 'alice@lab.local', server: 'mail.lab.local' });
+    const [, none] = read({}, { address: '', server: '' });
+    expect(none.mail).toBeUndefined();
   });
 });
 

@@ -1,5 +1,5 @@
 import { portNames } from './ports';
-import { emptyCloud, emptyHome, emptyRouter, emptyServices, emptyWireless, hasRadio, isHost, type RouterSettings, type CableKind, type DeviceKind, type IpSettings, type LabData, type LabDevice, type LabLink, type LabNote, type ServerServices, type SwitchSettings, type WirelessSettings, type HomeSettings, type CloudSettings } from './types';
+import { emptyCloud, emptyHome, emptyRouter, emptyServices, emptyWireless, hasRadio, isHost, type RouterSettings, type CableKind, type DeviceKind, type IpSettings, type LabData, type LabDevice, type LabLink, type LabNote, type ServerServices, type SwitchSettings, type WirelessSettings, type HomeSettings, type CloudSettings, type MailAccount } from './types';
 
 export const FORMAT = 'hopwise-lab';
 export const VERSION = 1;
@@ -129,7 +129,23 @@ function readServices(value: unknown): ServerServices {
       page: typeof value.http.page === 'string' ? value.http.page.slice(0, MAX_PAGE) : '',
     };
   }
+  if (isObject(value.email)) {
+    const e = value.email;
+    const users = Array.isArray(e.users) ? e.users : [];
+    services.email = {
+      enabled: e.enabled === true,
+      domain: typeof e.domain === 'string' && e.domain !== '' ? e.domain.slice(0, 253) : 'lab.local',
+      users: users.filter((u): u is string => typeof u === 'string').slice(0, 32).map((u) => u.slice(0, 32)),
+    };
+  }
   return services;
+}
+
+function readMail(value: unknown): MailAccount | undefined {
+  if (!isObject(value)) return undefined;
+  const address = typeof value.address === 'string' ? value.address.slice(0, 100) : '';
+  const server = typeof value.server === 'string' ? value.server.slice(0, 253) : '';
+  return address === '' && server === '' ? undefined : { address, server };
 }
 
 const MAX_PAGE = 2000;
@@ -200,6 +216,10 @@ export function parse(text: string): ParseResult {
     seen.add(d.id);
     const device: LabDevice = { id: d.id, kind: d.kind as DeviceKind, name: d.name.slice(0, 40), x: d.x, y: d.y };
     if (isHost(device.kind)) device.config = readIp(d.config) ?? { ip: '', mask: '', gateway: '', dns: '' };
+    if (isHost(device.kind)) {
+      const mail = readMail(d.mail);
+      if (mail) device.mail = mail;
+    }
     if (device.kind === 'laptop' && (d.ports === 1 || d.ports === 2)) device.ports = d.ports;
     if (hasRadio(device)) device.wireless = readWireless(d.wireless, '');
     if (device.kind === 'access_point') device.wireless = readWireless(d.wireless, device.name);

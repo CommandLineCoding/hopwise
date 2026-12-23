@@ -98,13 +98,28 @@ export interface HttpSettings {
   page: string;
 }
 
+export interface EmailSettings {
+  enabled: boolean;
+  /** The part of an address after the @. */
+  domain: string;
+  /** User names, each with a mailbox. */
+  users: string[];
+}
+
+/** Who a device sends mail as, and which server it uses. Kept in the lab, but only the client uses it. */
+export interface MailAccount {
+  address: string;
+  server: string;
+}
+
 export interface ServerServices {
   dhcp: DhcpSettings;
   dns: DnsSettings;
   http: HttpSettings;
+  email: EmailSettings;
 }
 
-export const emptyServices = (): ServerServices => ({ dhcp: { enabled: false, first: '', size: 50 }, dns: { enabled: false, records: [] }, http: { enabled: false, page: '' } });
+export const emptyServices = (): ServerServices => ({ dhcp: { enabled: false, first: '', size: 50 }, dns: { enabled: false, records: [] }, http: { enabled: false, page: '' }, email: { enabled: false, domain: 'lab.local', users: [] } });
 
 export interface RouterInterface {
   ip: string;
@@ -165,6 +180,8 @@ export interface LabDevice {
   services?: ServerServices;
   /** Ports shut down at the command line. Only switches have it. */
   switch?: SwitchSettings;
+  /** The mail account of a PC, laptop or server. */
+  mail?: MailAccount;
   /** The network an access point offers, or the one a laptop tries to join. */
   wireless?: WirelessSettings;
   /** The home network of a wireless router. */

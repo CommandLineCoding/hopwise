@@ -5,6 +5,7 @@
   import { tabsFor, type PanelTab } from '../lib/workspace.svelte';
   import { isHost, offersWifi } from '../lib/types';
   import BrowserView from './BrowserView.svelte';
+  import MailView from './MailView.svelte';
   import HubInfo from './HubInfo.svelte';
   import RouterConfig from './RouterConfig.svelte';
   import ServicesView from './ServicesView.svelte';
@@ -28,6 +29,7 @@
     services: 'Services',
     terminal: 'Terminal',
     browser: 'Browser',
+    mail: 'Mail',
     tables: 'Tables',
     traffic: 'Traffic',
     info: 'Info',
@@ -76,6 +78,8 @@
           <TerminalView id={device.id} />
         {:else if ws.panelTab === 'browser' && isHost(device.kind)}
           <BrowserView id={device.id} />
+        {:else if ws.panelTab === 'mail' && isHost(device.kind)}
+          <MailView id={device.id} />
         {:else if ws.panelTab === 'tables'}
           <TablesView id={device.id} />
         {:else if ws.panelTab === 'traffic'}
@@ -94,7 +98,7 @@
     z-index: 4;
     display: flex;
     flex-direction: column;
-    width: 356px;
+    width: 380px;
     max-height: calc(100% - 72px - 232px - 16px);
     min-height: 120px;
     padding: 14px 15px 15px;
@@ -133,9 +137,16 @@
     width: 100%;
     margin-bottom: 12px;
   }
+  .tabs {
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
   .tabs button {
+    flex: 1 0 auto;
     height: 28px;
-    padding: 0 6px;
+    padding: 0 3px;
+    font-size: 12px;
+    white-space: nowrap;
   }
   .body {
     min-height: 0;
