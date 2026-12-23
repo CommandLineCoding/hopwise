@@ -49,7 +49,7 @@
   <aside class="panel island" aria-label="{device.name} settings">
     <header>
       <h2>{device.name}</h2>
-      <span class="kind">{summaryFor(device.kind, device.ports)}</span>
+      <span class="kind">{summaryFor(device.kind, device.ports, device.serial)}</span>
       {#if sim.mode === 'simulation'}
       <button class="events btn" onclick={() => ws.closePanel()}>Event list</button>
     {/if}

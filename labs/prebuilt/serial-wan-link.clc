@@ -1,0 +1,226 @@
+{
+  "format": "hopwise-lab",
+  "version": 1,
+  "name": "serial-wan-link",
+  "devices": [
+    {
+      "id": 1,
+      "kind": "pc",
+      "name": "PC0",
+      "x": 96,
+      "y": 240,
+      "config": {
+        "ip": "192.168.1.10",
+        "mask": "255.255.255.0",
+        "gateway": "192.168.1.1",
+        "dns": ""
+      }
+    },
+    {
+      "id": 2,
+      "kind": "pc",
+      "name": "PC1",
+      "x": 912,
+      "y": 240,
+      "config": {
+        "ip": "192.168.2.10",
+        "mask": "255.255.255.0",
+        "gateway": "192.168.2.1",
+        "dns": ""
+      }
+    },
+    {
+      "id": 3,
+      "kind": "router",
+      "name": "R1",
+      "x": 312,
+      "y": 240,
+      "ports": 2,
+      "router": {
+        "interfaces": {
+          "g0/0": {
+            "ip": "192.168.1.1",
+            "mask": "255.255.255.0",
+            "up": true
+          },
+          "g0/1": {
+            "ip": "",
+            "mask": "",
+            "up": true
+          },
+          "s0/0": {
+            "ip": "10.0.0.1",
+            "mask": "255.255.255.252",
+            "up": true
+          }
+        },
+        "routes": [],
+        "rip": {
+          "enabled": false,
+          "networks": []
+        }
+      },
+      "serial": 1
+    },
+    {
+      "id": 4,
+      "kind": "router",
+      "name": "R2",
+      "x": 696,
+      "y": 240,
+      "ports": 2,
+      "router": {
+        "interfaces": {
+          "g0/0": {
+            "ip": "192.168.2.1",
+            "mask": "255.255.255.0",
+            "up": true
+          },
+          "g0/1": {
+            "ip": "",
+            "mask": "",
+            "up": true
+          },
+          "s0/0": {
+            "ip": "10.0.0.2",
+            "mask": "255.255.255.252",
+            "up": true
+          }
+        },
+        "routes": [],
+        "rip": {
+          "enabled": false,
+          "networks": []
+        }
+      },
+      "serial": 1
+    }
+  ],
+  "links": [
+    {
+      "id": 5,
+      "a": {
+        "device": 1,
+        "port": "eth0"
+      },
+      "b": {
+        "device": 3,
+        "port": "g0/0"
+      },
+      "cable": "cross"
+    },
+    {
+      "id": 6,
+      "a": {
+        "device": 3,
+        "port": "s0/0"
+      },
+      "b": {
+        "device": 4,
+        "port": "s0/0"
+      },
+      "cable": "serial"
+    },
+    {
+      "id": 7,
+      "a": {
+        "device": 4,
+        "port": "g0/0"
+      },
+      "b": {
+        "device": 2,
+        "port": "eth0"
+      },
+      "cable": "cross"
+    }
+  ],
+  "notes": [
+    {
+      "id": 8,
+      "x": 480,
+      "y": 168,
+      "text": "WAN 10.0.0.0/30"
+    },
+    {
+      "id": 9,
+      "x": 96,
+      "y": 312,
+      "text": "192.168.1.0/24"
+    },
+    {
+      "id": 10,
+      "x": 840,
+      "y": 312,
+      "text": "192.168.2.0/24"
+    }
+  ],
+  "nextId": 11,
+  "guide": {
+    "title": "A serial WAN link",
+    "steps": [
+      {
+        "text": "Two LANs are joined by a serial line, the way a branch office once was joined to a head office. The routers have serial ports named s0/0 next to their Gigabit ports, and a serial cable joins them. Look at the zigzag on the cable",
+        "checks": []
+      },
+      {
+        "text": "Ping PC1 from PC0. It fails, because neither router has a route to the far LAN yet",
+        "checks": []
+      },
+      {
+        "text": "On R1 add a static route to 192.168.2.0/24 through 10.0.0.2, and on R2 a route to 192.168.1.0/24 through 10.0.0.1",
+        "checks": [
+          {
+            "kind": "command",
+            "device": "R1",
+            "lines": [
+              "enable",
+              "show ip route"
+            ],
+            "expect": "S    192.168.2.0/24 [1/0] via 10.0.0.2",
+            "label": "R1 has the route to 192.168.2.0/24"
+          },
+          {
+            "kind": "command",
+            "device": "R2",
+            "lines": [
+              "enable",
+              "show ip route"
+            ],
+            "expect": "S    192.168.1.0/24 [1/0] via 10.0.0.1",
+            "label": "R2 has the route to 192.168.1.0/24"
+          }
+        ]
+      },
+      {
+        "text": "Ping PC1 from PC0. The ping crosses the serial line, which is slower than a LAN cable",
+        "checks": [
+          {
+            "kind": "ping",
+            "from": "PC0",
+            "to": "PC1",
+            "label": "PC0 can reach PC1"
+          }
+        ]
+      },
+      {
+        "text": "Read the interface list of R1. The serial port is Serial0/0 in the command line: run show ip interface brief",
+        "checks": [
+          {
+            "kind": "command",
+            "device": "R1",
+            "lines": [
+              "enable",
+              "show ip interface brief"
+            ],
+            "expect": "Serial0/0",
+            "label": "The serial port is listed"
+          }
+        ]
+      },
+      {
+        "text": "Replace the serial cable with a straight-through cable and see the link go down. An Ethernet cable does not fit a serial port",
+        "checks": []
+      }
+    ]
+  }
+}

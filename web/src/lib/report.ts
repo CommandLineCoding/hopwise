@@ -29,7 +29,7 @@ export function reportHtml(picture: string | null): string {
     return `<tr><td>${escape(d.name)}</td><td>${escape(d.kind.replace('_', ' '))}</td><td>${escape(address)}</td><td>${escape(d.config?.gateway ?? '')}</td></tr>`;
   });
   const nameOf = (id: number) => lab.devices.find((d) => d.id === id)?.name ?? '?';
-  const cables = lab.links.map((l) => `<tr><td>${escape(nameOf(l.a.device))} ${escape(l.a.port)}</td><td>${escape(nameOf(l.b.device))} ${escape(l.b.port)}</td><td>${l.cable === 'cross' ? 'cross-over' : 'straight-through'}</td></tr>`);
+  const cables = lab.links.map((l) => `<tr><td>${escape(nameOf(l.a.device))} ${escape(l.a.port)}</td><td>${escape(nameOf(l.b.device))} ${escape(l.b.port)}</td><td>${l.cable === 'cross' ? 'cross-over' : l.cable === 'serial' ? 'serial' : 'straight-through'}</td></tr>`);
 
   let steps = '';
   const guide = lab.guide;

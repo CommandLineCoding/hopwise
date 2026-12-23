@@ -124,6 +124,39 @@ function makeText(text: string, size: number, weight: 400 | 600, fill: string): 
 }
 
 /** Draws a dashed line along a path. Pixi has no dashed stroke, so the dashes are separate segments. */
+/** A serial cable: a straight line with a zigzag in the middle of its longest run. */
+function zigzag(g: Graphics, path: Pt[]) {
+  let best = 1;
+  let longest = 0;
+  for (let i = 1; i < path.length; i++) {
+    const len = Math.hypot(path[i].x - path[i - 1].x, path[i].y - path[i - 1].y);
+    if (len > longest) {
+      longest = len;
+      best = i;
+    }
+  }
+  g.moveTo(path[0].x, path[0].y);
+  for (let i = 1; i < path.length; i++) {
+    if (i !== best || longest < 48) {
+      g.lineTo(path[i].x, path[i].y);
+      continue;
+    }
+    const a = path[i - 1];
+    const b = path[i];
+    const ux = (b.x - a.x) / longest;
+    const uy = (b.y - a.y) / longest;
+    const mid = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
+    const px = -uy * 7;
+    const py = ux * 7;
+    const at = (t: number, side: number) => ({ x: mid.x + ux * t + px * side, y: mid.y + uy * t + py * side });
+    for (const [t, side] of [[-14, 0], [-7, 1], [0, -1], [7, 1], [14, 0]] as const) {
+      const p = at(t, side);
+      g.lineTo(p.x, p.y);
+    }
+    g.lineTo(b.x, b.y);
+  }
+}
+
 function dashed(g: Graphics, path: Pt[], dash: number, gap: number) {
   let draw = true;
   let left = dash;
@@ -462,6 +495,7 @@ export class Scene {
       const width = selected ? 3 : 1.75;
       if (!up) dashed(g, path, 6, 5);
       else if (link.cable === 'cross') dashed(g, path, 6, 4);
+      else if (link.cable === 'serial') zigzag(g, path);
       else {
         g.moveTo(path[0].x, path[0].y);
         for (const p of path.slice(1)) g.lineTo(p.x, p.y);

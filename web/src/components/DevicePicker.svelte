@@ -25,16 +25,16 @@
     return () => window.removeEventListener('hopwise:search', focus);
   });
 
-  const isPlacing = (model: Model) => !!model.kind && ws.placing?.kind === model.kind && ws.placing.ports === model.ports;
+  const isPlacing = (model: Model) => !!model.kind && ws.placing?.kind === model.kind && ws.placing.ports === model.ports && ws.placing.serial === model.serial;
 
   function pick(model: Model) {
     if (!model.kind) return;
-    ws.choosePlacing(isPlacing(model) ? null : model.kind, model.ports);
+    ws.choosePlacing(isPlacing(model) ? null : model.kind, model.ports, model.serial);
   }
 
   function chooseConnection(c: ConnectionType) {
     if (!c.supported) return;
-    ws.chooseConnection(ws.connection === c.id ? 'none' : (c.id as 'auto' | 'straight' | 'cross'));
+    ws.chooseConnection(ws.connection === c.id ? 'none' : (c.id as 'auto' | 'straight' | 'cross' | 'serial'));
   }
 
   function showCategory(id: CategoryId) {
@@ -46,7 +46,7 @@
 
   function onDragStart(event: DragEvent, model: Model) {
     if (!model.kind || !event.dataTransfer) return event.preventDefault();
-    event.dataTransfer.setData('application/x-hopwise-kind', model.ports ? `${model.kind}:${model.ports}` : model.kind);
+    event.dataTransfer.setData('application/x-hopwise-kind', model.ports ? `${model.kind}:${model.ports}:${model.serial ?? ''}` : model.kind);
     event.dataTransfer.effectAllowed = 'copy';
     ws.choosePlacing(null);
   }

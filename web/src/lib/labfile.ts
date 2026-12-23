@@ -8,7 +8,7 @@ export const EXTENSION = '.clc';
 const MAX_DEVICES = 200;
 const MAX_NOTES = 200;
 const KINDS: DeviceKind[] = ['pc', 'laptop', 'server', 'switch', 'bridge', 'hub', 'router', 'access_point', 'wireless_router', 'cloud'];
-const CABLES: CableKind[] = ['straight', 'cross'];
+const CABLES: CableKind[] = ['straight', 'cross', 'serial'];
 
 export type ParseResult =
   | { ok: true; lab: LabData }
@@ -361,7 +361,8 @@ export function parse(text: string): ParseResult {
     if (device.kind === 'hub') device.ports = isInt(d.ports) && d.ports >= 2 && d.ports <= 24 ? d.ports : 6;
     if (device.kind === 'router') {
       device.ports = isInt(d.ports) && d.ports >= 1 && d.ports <= 8 ? d.ports : 2;
-      device.router = readRouter(d.router, portNames('router', device.ports));
+      if (isInt(d.serial) && d.serial >= 1 && d.serial <= 4) device.serial = d.serial;
+      device.router = readRouter(d.router, portNames('router', device.ports, device.serial));
     }
     devices.push(device);
   }

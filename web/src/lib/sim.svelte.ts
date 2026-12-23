@@ -489,14 +489,14 @@ export class SimStore {
     return this.client.call<T>(command);
   }
 
-  async addDevice(id: number, kind: string, name: string, ports?: number) {
+  async addDevice(id: number, kind: string, name: string, ports?: number, serial?: number) {
     // For laptops, `ports` is 1 for Wi-Fi only and 2 for Wi-Fi and Ethernet. The engine calls that the radio.
     if (kind === 'laptop') {
       const wifi = ports === 1 ? 'only' : ports === 2 ? 'also' : 'none';
       await this.call({ cmd: 'add_device', id, kind, name, wifi });
       return;
     }
-    await this.call({ cmd: 'add_device', id, kind, name, ports });
+    await this.call({ cmd: 'add_device', id, kind, name, ports, ...(serial ? { serial } : {}) });
   }
 
   /** Tells the engine where a device is, because Wi-Fi range depends on it. */
@@ -772,7 +772,7 @@ export class SimStore {
     this.captureOpen = null;
     if (this.mode === 'simulation') await this.call({ cmd: 'record', on: true });
     for (const d of lab.devices) {
-      await this.addDevice(d.id, d.kind, d.name, d.ports);
+      await this.addDevice(d.id, d.kind, d.name, d.ports, d.serial);
       if (d.wireless) await this.setPosition(d.id, d.x, d.y).catch(() => undefined);
       if (d.config) await this.setIp(d.id, d.config).catch(() => undefined);
       if (d.router) await this.setRouter(d.id, d.router).catch(() => undefined);

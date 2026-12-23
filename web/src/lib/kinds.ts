@@ -76,9 +76,9 @@ export const kindSummary: Record<DeviceKind, string> = {
 };
 
 /** The line under a device name in its panel. Hubs come in more than one size. */
-export function summaryFor(kind: DeviceKind, ports?: number): string {
+export function summaryFor(kind: DeviceKind, ports?: number, serial?: number): string {
   if (kind === 'hub') return `Hub, ${ports ?? 6} ports`;
-  if (kind === 'router') return `Router, ${ports ?? 2} Gigabit ports`;
+  if (kind === 'router') return serial ? `Router, ${ports ?? 2} Gigabit and ${serial} serial ports` : `Router, ${ports ?? 2} Gigabit ports`;
   if (kind === 'laptop' && ports === 1) return 'Laptop, Wi-Fi';
   if (kind === 'laptop' && ports === 2) return 'Laptop, Wi-Fi and 1 Ethernet port';
   return kindSummary[kind];
@@ -92,6 +92,8 @@ export interface Model {
   kind?: DeviceKind;
   /** Port count, for hubs and routers. For laptops, 1 is Wi-Fi only and 2 is Wi-Fi and Ethernet. */
   ports?: number;
+  /** Serial ports of a router. */
+  serial?: number;
 }
 
 export interface DeviceType {
@@ -119,7 +121,7 @@ export const categories: Category[] = [
         models: [
           { label: 'Router', detail: '2 Gigabit ports', icon: 'router', kind: 'router', ports: 2 },
           { label: 'Router', detail: '4 Gigabit ports', icon: 'router', kind: 'router', ports: 4 },
-          { label: 'Router', detail: '2 ports + serial', icon: 'router' },
+          { label: 'Router', detail: '2 ports + serial', icon: 'router', kind: 'router', ports: 2, serial: 2 },
         ],
       },
       {
@@ -201,7 +203,7 @@ export const connections: ConnectionType[] = [
     help: 'Use it between like devices: PC to PC, switch to switch, router to PC.',
     supported: true,
   },
-  { id: 'serial', label: 'Serial', title: 'Serial', help: 'Joins two routers over a serial link. Not in this version yet.', supported: false },
+  { id: 'serial', label: 'Serial', title: 'Serial', help: 'Joins two serial ports of routers. A serial line is slower than a LAN cable, and an Ethernet cable does not work on it.', supported: true },
   { id: 'console', label: 'Console', title: 'Console', help: 'Reaches a device command line from a PC. Not in this version yet.', supported: false },
 ];
 

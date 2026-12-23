@@ -67,7 +67,7 @@ export class LabStore {
   }
 
   freePorts(device: LabDevice): string[] {
-    return portNames(device.kind, device.ports).filter((p) => !this.linkAt(device.id, p));
+    return portNames(device.kind, device.ports, device.serial).filter((p) => !this.linkAt(device.id, p));
   }
 
   /** The next free name for a kind: PC0, PC1, and so on. */
@@ -124,7 +124,7 @@ export class LabStore {
 
   // Devices
 
-  addDevice(kind: DeviceKind, x: number, y: number, ports?: number): LabDevice {
+  addDevice(kind: DeviceKind, x: number, y: number, ports?: number, serial?: number): LabDevice {
     const device: LabDevice = { id: this.nextId++, kind, name: this.suggestName(kind), x, y };
     if (isHost(kind)) device.config = emptyIp();
     if (kind === 'server') device.services = emptyServices();
@@ -141,7 +141,8 @@ export class LabStore {
     }
     if (kind === 'router') {
       device.ports = ports ?? 2;
-      device.router = emptyRouter(portNames('router', device.ports));
+      if (serial) device.serial = Math.min(serial, 4);
+      device.router = emptyRouter(portNames('router', device.ports, device.serial));
     }
     this.devices.push(device);
     return device;
