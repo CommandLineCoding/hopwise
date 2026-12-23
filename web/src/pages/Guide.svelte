@@ -128,12 +128,12 @@
 
         <nav class="pager" aria-label="Chapters">
           {#if current.n > 1}
-            <a href={`/guide/${current.n - 1}`} {@attach link}>&larr; {chapters[current.n - 2].title}</a>
+            <a href={`/guide/${current.n - 1}`} {@attach link}>Previous: {chapters[current.n - 2].title}</a>
           {:else}
-            <a href="/guide" {@attach link}>&larr; Contents</a>
+            <a href="/guide" {@attach link}>Contents</a>
           {/if}
           {#if current.n < chapters.length}
-            <a href={`/guide/${current.n + 1}`} {@attach link}>{chapters[current.n].title} &rarr;</a>
+            <a href={`/guide/${current.n + 1}`} {@attach link}>Next: {chapters[current.n].title}</a>
           {/if}
         </nav>
       {/if}
