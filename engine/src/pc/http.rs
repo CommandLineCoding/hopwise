@@ -8,13 +8,14 @@
 
 use std::net::Ipv4Addr;
 
+use super::mail::{MailJob, Session};
 use super::{DEFAULT_TTL, DnsPurpose, Pc, SECOND};
 use crate::device::{Ctx, Kind, Timer};
 use crate::event::SimEvent;
-use crate::frame::{AppData, HTTP_PORT, IpBody, Ipv4Packet, Tcp, TcpFlags};
+use crate::frame::{AppData, HTTP_PORT, IpBody, Ipv4Packet, Tcp, TcpFlags, TextProto};
 
 /// How long a client waits for the next segment before it sends again or gives up.
-const WAIT: u64 = 2 * SECOND;
+pub(super) const WAIT: u64 = 2 * SECOND;
 /// A SYN is sent this many times.
 const SYN_TRIES: u8 = 3;
 /// The first port a client opens, the start of the range Linux uses.
@@ -44,11 +45,13 @@ pub(super) struct Conn {
     snd_nxt: u32,
     /// The sequence number of the next byte this side expects.
     rcv_nxt: u32,
+    /// What a mail server remembers about this connection.
+    pub(super) session: Option<Session>,
 }
 
 #[derive(Clone)]
 pub(super) struct HttpJob {
-    id: u16,
+    pub(super) id: u16,
     /// What was typed after the scheme, shown in messages and sent as the Host header.
     host: String,
     path: String,
@@ -58,8 +61,10 @@ pub(super) struct HttpJob {
     pub(super) browser: bool,
     syns: u8,
     /// Counts the steps the job has taken, so an old timer can tell it is out of date.
-    step: u32,
+    pub(super) step: u32,
     started: u64,
+    /// Set when the job is a mail dialog instead of a web request.
+    pub(super) mail: Option<MailJob>,
 }
 
 impl Pc {
@@ -133,7 +138,7 @@ impl Pc {
         self.dns_start(ctx, &host, DnsPurpose::Fetch)
     }
 
-    fn new_job(
+    pub(super) fn new_job(
         &mut self,
         ctx: &mut Ctx,
         url: &str,
@@ -153,6 +158,7 @@ impl Pc {
             syns: 0,
             step: 0,
             started: ctx.now,
+            mail: None,
         }
     }
 
@@ -190,6 +196,7 @@ impl Pc {
             state: State::SynSent,
             snd_nxt: iss,
             rcv_nxt: 0,
+            session: None,
         });
         self.send_syn(ctx);
         true
@@ -277,6 +284,17 @@ impl Pc {
     /// so the prompt has to come back.
     pub(super) fn http_fail(&mut self, ctx: &mut Ctx, code: u8, text: String, later: bool) {
         let Some(job) = self.http.take() else { return };
+        if let Some(mail) = &job.mail {
+            ctx.event(SimEvent::Mail {
+                time_us: ctx.now,
+                device: ctx.device,
+                action: if mail.is_send() { "send" } else { "fetch" },
+                ok: false,
+                error: text,
+                messages: Vec::new(),
+            });
+            return;
+        }
         if job.browser {
             ctx.event(SimEvent::Http {
                 time_us: ctx.now,
@@ -352,6 +370,10 @@ impl Pc {
                 if t.flags.ack && t.ack == self.conns[i].snd_nxt {
                     ctx.note("TCP: the ACK ends the handshake. The connection is established.");
                     self.conns[i].state = State::Established;
+                    if let Some(proto) = self.conns[i].session.as_ref().map(|s| s.proto) {
+                        let greeting = self.mail_greeting(proto);
+                        self.send_text(ctx, i, proto, greeting);
+                    }
                 }
             }
             State::Established => {
@@ -405,9 +427,10 @@ impl Pc {
 
     /// A SYN for a port with nobody behind it, or for the web server.
     fn tcp_listen(&mut self, ctx: &mut Ctx, from: Ipv4Addr, to: Ipv4Addr, t: Tcp) {
-        let serving =
+        let web =
             self.kind == Kind::Server && self.services.http.enabled && t.dst_port == HTTP_PORT;
-        if !serving {
+        let mail = self.mail_listens(t.dst_port);
+        if !web && mail.is_none() {
             ctx.note(format!(
                 "TCP: nothing on this device listens on port {}, so a segment with RST and ACK refuses the connection.",
                 t.dst_port
@@ -428,7 +451,11 @@ impl Pc {
             return;
         }
         let iss = u32::from(t.src_port).wrapping_mul(7919).wrapping_add(1);
-        ctx.note("TCP: the web server listens on port 80. It answers the SYN with SYN and ACK.");
+        ctx.note(format!(
+            "TCP: the {} server listens on port {}. It answers the SYN with SYN and ACK.",
+            mail.map(|p| p.name()).unwrap_or("web"),
+            t.dst_port
+        ));
         self.conns.push(Conn {
             local_ip: to,
             local_port: t.dst_port,
@@ -437,6 +464,7 @@ impl Pc {
             state: State::SynReceived,
             snd_nxt: iss.wrapping_add(1),
             rcv_nxt: t.seq.wrapping_add(1),
+            session: mail.map(Session::new),
         });
         self.tcp_out(
             ctx,
@@ -462,6 +490,7 @@ impl Pc {
             return;
         };
         job.step += 1;
+        let is_mail = job.mail.is_some();
         let (id, step, host, path) = (job.id, job.step, job.host.clone(), job.path.clone());
         let c = &mut self.conns[i];
         c.rcv_nxt = t.seq.wrapping_add(1);
@@ -488,6 +517,11 @@ impl Pc {
                 data: None,
             },
         );
+        if is_mail {
+            // The server speaks first, so the client waits for its greeting.
+            ctx.timer(2 * WAIT, Timer::HttpTimeout(id, step));
+            return;
+        }
         let request = AppData::HttpRequest { host, path };
         let len = request.len();
         self.tcp_out(
@@ -547,40 +581,76 @@ impl Pc {
                 ctx.note(format!(
                     "HTTP: the answer has status {status}. The client confirms the data, then closes its side with a FIN."
                 ));
-                let c = &mut self.conns[i];
-                let (seq, ack) = (c.snd_nxt, c.rcv_nxt);
-                self.tcp_out(
-                    ctx,
-                    lip,
-                    rip,
-                    Tcp {
-                        src_port: lport,
-                        dst_port: rport,
-                        flags: TcpFlags::ACK,
-                        seq,
-                        ack,
-                        data: None,
-                    },
-                );
-                self.tcp_out(
-                    ctx,
-                    lip,
-                    rip,
-                    Tcp {
-                        src_port: lport,
-                        dst_port: rport,
-                        flags: TcpFlags::FIN_ACK,
-                        seq,
-                        ack,
-                        data: None,
-                    },
-                );
-                let c = &mut self.conns[i];
-                c.snd_nxt = seq.wrapping_add(1);
-                c.state = State::FinWait;
+                self.client_close(ctx, i);
                 self.http_done(ctx, status, body);
             }
+            AppData::Text { text, .. } => {
+                if self.conns[i].session.is_some() {
+                    self.mail_server_text(ctx, i, text);
+                } else {
+                    self.mail_client_text(ctx, i, text);
+                }
+            }
         }
+    }
+
+    /// The client has what it came for. It confirms the last data and closes its side.
+    pub(super) fn client_close(&mut self, ctx: &mut Ctx, i: usize) {
+        let c = &mut self.conns[i];
+        let (lip, lport, rip, rport, seq, ack) = (
+            c.local_ip,
+            c.local_port,
+            c.remote_ip,
+            c.remote_port,
+            c.snd_nxt,
+            c.rcv_nxt,
+        );
+        c.snd_nxt = seq.wrapping_add(1);
+        c.state = State::FinWait;
+        for flags in [TcpFlags::ACK, TcpFlags::FIN_ACK] {
+            self.tcp_out(
+                ctx,
+                lip,
+                rip,
+                Tcp {
+                    src_port: lport,
+                    dst_port: rport,
+                    flags,
+                    seq,
+                    ack,
+                    data: None,
+                },
+            );
+        }
+    }
+
+    /// Sends one line of a mail dialog in its own segment.
+    pub(super) fn send_text(&mut self, ctx: &mut Ctx, i: usize, proto: TextProto, text: String) {
+        let data = AppData::Text { proto, text };
+        let size = data.len();
+        let c = &mut self.conns[i];
+        let (lip, lport, rip, rport, seq, ack) = (
+            c.local_ip,
+            c.local_port,
+            c.remote_ip,
+            c.remote_port,
+            c.snd_nxt,
+            c.rcv_nxt,
+        );
+        c.snd_nxt = seq.wrapping_add(size);
+        self.tcp_out(
+            ctx,
+            lip,
+            rip,
+            Tcp {
+                src_port: lport,
+                dst_port: rport,
+                flags: TcpFlags::ACK,
+                seq,
+                ack,
+                data: Some(data),
+            },
+        );
     }
 
     /// The client closed. The server closes its side too.

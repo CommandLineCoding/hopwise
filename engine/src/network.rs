@@ -166,6 +166,9 @@ pub struct ServiceSettings {
     pub dns_records: Vec<(String, std::net::Ipv4Addr)>,
     pub http_enabled: bool,
     pub http_page: String,
+    pub email_enabled: bool,
+    pub email_domain: String,
+    pub email_users: Vec<String>,
 }
 
 /// What a home router shows besides the routing: its internet side, its DHCP pool and its NAT table.
@@ -198,6 +201,9 @@ pub struct ServicesView {
     pub dns_records: Vec<DnsRecordRow>,
     pub http_enabled: bool,
     pub http_page: String,
+    pub email_enabled: bool,
+    pub email_domain: String,
+    pub mailboxes: Vec<crate::services::MailboxRow>,
 }
 
 /// A snapshot is built, serialised and dropped at once, so the size of the largest variant does not matter.
@@ -1084,7 +1090,54 @@ impl Network {
         }
         pc.services.http.enabled = s.http_enabled;
         pc.services.http.page = s.http_page;
+        if s.email_users.len() > 32 {
+            return Err("A mail server can have up to 32 users".to_string());
+        }
+        if s.email_enabled && s.email_domain.is_empty() {
+            return Err("Enter the mail domain, such as lab.local".to_string());
+        }
+        let email = &mut pc.services.email;
+        email.enabled = s.email_enabled;
+        email.domain = s.email_domain;
+        email.users = s.email_users;
+        email.trim();
         Ok(())
+    }
+
+    /// Sends a message for a device, as the Mail tab does.
+    pub fn mail_send(
+        &mut self,
+        id: DeviceId,
+        server: &str,
+        from: &str,
+        to: &str,
+        subject: &str,
+        body: &str,
+    ) -> Result<(), String> {
+        if !matches!(self.devices.get(&id), Some(Device::Pc(_))) {
+            return Err("this device has no mail client".to_string());
+        }
+        let mut problem = Ok(());
+        self.run(id, |d, ctx| {
+            if let Device::Pc(pc) = d {
+                problem = pc.mail_send(ctx, server, from, to, subject, body);
+            }
+        })?;
+        problem
+    }
+
+    /// Fetches a mailbox for a device, as the Mail tab does.
+    pub fn mail_fetch(&mut self, id: DeviceId, server: &str, user: &str) -> Result<(), String> {
+        if !matches!(self.devices.get(&id), Some(Device::Pc(_))) {
+            return Err("this device has no mail client".to_string());
+        }
+        let mut problem = Ok(());
+        self.run(id, |d, ctx| {
+            if let Device::Pc(pc) = d {
+                problem = pc.mail_fetch(ctx, server, user);
+            }
+        })?;
+        problem
     }
 
     /// Starts a web request for a device, as the Browser tab does.
@@ -1352,6 +1405,9 @@ impl Network {
                         dns_enabled: pc.services.dns.enabled,
                         http_enabled: pc.services.http.enabled,
                         http_page: pc.services.http.page.clone(),
+                        email_enabled: pc.services.email.enabled,
+                        email_domain: pc.services.email.domain.clone(),
+                        mailboxes: pc.services.email.rows(),
                         dns_records: pc
                             .services
                             .dns

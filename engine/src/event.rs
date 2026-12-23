@@ -67,6 +67,16 @@ pub enum SimEvent {
         body: String,
         error: String,
     },
+    /// A message was sent, or a mailbox was fetched, from the Mail tab.
+    Mail {
+        time_us: Time,
+        device: DeviceId,
+        /// `send` or `fetch`.
+        action: &'static str,
+        ok: bool,
+        error: String,
+        messages: Vec<crate::services::Mail>,
+    },
     /// An entry was added to the event log. Read it with the `event_log` command.
     FrameEvent {
         index: usize,

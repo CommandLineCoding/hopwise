@@ -73,8 +73,41 @@ pub struct TcpFlags {
 /// What a segment carries. Only web traffic exists in this simulator.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum AppData {
-    HttpRequest { host: String, path: String },
-    HttpResponse { status: u16, body: String },
+    HttpRequest {
+        host: String,
+        path: String,
+    },
+    HttpResponse {
+        status: u16,
+        body: String,
+    },
+    /// A command or a reply of a mail protocol. A mail message is several lines in one segment.
+    Text {
+        proto: TextProto,
+        text: String,
+    },
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum TextProto {
+    Smtp,
+    Pop3,
+}
+
+impl TextProto {
+    pub fn name(self) -> &'static str {
+        match self {
+            TextProto::Smtp => "SMTP",
+            TextProto::Pop3 => "POP3",
+        }
+    }
+
+    pub fn port(self) -> u16 {
+        match self {
+            TextProto::Smtp => SMTP_PORT,
+            TextProto::Pop3 => POP3_PORT,
+        }
+    }
 }
 
 impl AppData {
@@ -93,6 +126,7 @@ impl AppData {
                 .len() as u32
                     + body.len() as u32
             }
+            AppData::Text { text, .. } => text.len() as u32 + 2,
         }
     }
 
@@ -120,6 +154,8 @@ pub struct Tcp {
 }
 
 pub const HTTP_PORT: u16 = 80;
+pub const SMTP_PORT: u16 = 25;
+pub const POP3_PORT: u16 = 110;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum DnsKind {
@@ -311,6 +347,8 @@ pub enum Proto {
     Dns,
     Tcp,
     Http,
+    Smtp,
+    Pop3,
 }
 
 /// The headers of a frame as fields of text, for the layer view and for captures.
@@ -326,6 +364,13 @@ pub struct FrameInfo {
     pub dns: Option<DnsInfo>,
     pub tcp: Option<TcpInfo>,
     pub http: Option<HttpInfo>,
+    pub mail: Option<MailInfo>,
+}
+
+#[derive(Clone, Debug, Serialize)]
+pub struct MailInfo {
+    pub protocol: String,
+    pub text: String,
 }
 
 #[derive(Clone, Debug, Serialize)]
@@ -440,6 +485,7 @@ impl Frame {
             dns: None,
             tcp: None,
             http: None,
+            mail: None,
         };
         match &self.payload {
             Payload::Arp(a) => {
@@ -523,17 +569,24 @@ impl Frame {
                             ack: t.ack,
                             flags: t.flags.label(),
                         });
-                        info.http = t.data.as_ref().map(|d| match d {
-                            AppData::HttpRequest { host, path } => HttpInfo {
+                        info.http = t.data.as_ref().and_then(|d| match d {
+                            AppData::HttpRequest { host, path } => Some(HttpInfo {
                                 start_line: format!("GET {path} HTTP/1.1"),
                                 host: host.clone(),
                                 length: d.len(),
-                            },
-                            AppData::HttpResponse { status, body } => HttpInfo {
+                            }),
+                            AppData::HttpResponse { status, body } => Some(HttpInfo {
                                 start_line: format!("HTTP/1.1 {status} {}", reason(*status)),
                                 host: String::new(),
                                 length: body.len() as u32,
-                            },
+                            }),
+                            AppData::Text { proto, text } => {
+                                info.mail = Some(MailInfo {
+                                    protocol: proto.name().to_string(),
+                                    text: text.clone(),
+                                });
+                                None
+                            }
                         });
                         return info;
                     }
@@ -622,6 +675,30 @@ impl Frame {
                 ..
             }) => Proto::Dns,
             Payload::Ipv4(Ipv4Packet {
+                body:
+                    IpBody::Tcp(Tcp {
+                        data:
+                            Some(AppData::Text {
+                                proto: TextProto::Smtp,
+                                ..
+                            }),
+                        ..
+                    }),
+                ..
+            }) => Proto::Smtp,
+            Payload::Ipv4(Ipv4Packet {
+                body:
+                    IpBody::Tcp(Tcp {
+                        data:
+                            Some(AppData::Text {
+                                proto: TextProto::Pop3,
+                                ..
+                            }),
+                        ..
+                    }),
+                ..
+            }) => Proto::Pop3,
+            Payload::Ipv4(Ipv4Packet {
                 body: IpBody::Tcp(Tcp { data: Some(_), .. }),
                 ..
             }) => Proto::Http,
@@ -677,6 +754,10 @@ impl Frame {
                     Some(AppData::HttpRequest { path, .. }) => format!("HTTP GET {path}"),
                     Some(AppData::HttpResponse { status, .. }) => {
                         format!("HTTP {status} {}", reason(*status))
+                    }
+                    Some(AppData::Text { proto, text }) => {
+                        let first = text.lines().next().unwrap_or("");
+                        format!("{}: {first}", proto.name())
                     }
                     None => format!("TCP {} to port {}", t.flags.label(), t.dst_port),
                 },
