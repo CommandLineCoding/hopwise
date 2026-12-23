@@ -179,6 +179,24 @@ describe('DNS records in lab files', () => {
   });
 });
 
+describe('OSPF in lab files', () => {
+  const open = (ospf: unknown) => {
+    const text = JSON.stringify({ format: 'hopwise-lab', version: 1, devices: [{ id: 1, kind: 'router', name: 'R1', x: 0, y: 0, ports: 2, router: { interfaces: {}, routes: [], rip: { enabled: false, networks: [] }, ospf } }], links: [] });
+    const result = parse(text);
+    return result.ok ? result.lab.devices[0].router?.ospf : undefined;
+  };
+  it('keeps the process and the network statements', () => {
+    expect(open({ enabled: true, process: 7, networks: [{ network: '10.0.0.0', wildcard: '0.255.255.255' }, { network: 5 }] })).toEqual({ enabled: true, process: 7, networks: [{ network: '10.0.0.0', wildcard: '0.255.255.255' }] });
+  });
+  it('leaves OSPF out when it is off or missing', () => {
+    expect(open({ enabled: false, process: 1, networks: [] })).toBeUndefined();
+    expect(open(undefined)).toBeUndefined();
+  });
+  it('uses process 1 when the number is wrong', () => {
+    expect(open({ enabled: true, process: 0, networks: [] })?.process).toBe(1);
+  });
+});
+
 describe('mail in lab files', () => {
   const read = (services: unknown, mail?: unknown) => {
     const text = JSON.stringify({ format: 'hopwise-lab', version: 1, devices: [{ id: 1, kind: 'server', name: 'Server0', x: 0, y: 0, services, mail }, { id: 2, kind: 'pc', name: 'PC0', x: 0, y: 0, mail }], links: [] });

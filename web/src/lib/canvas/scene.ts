@@ -83,6 +83,7 @@ interface Colors {
   http: string;
   smtp: string;
   pop3: string;
+  ospf: string;
 }
 
 function readColors(): Colors {
@@ -106,6 +107,7 @@ function readColors(): Colors {
     http: get('--pdu-http'),
     smtp: get('--pdu-smtp'),
     pop3: get('--pdu-pop3'),
+    ospf: get('--pdu-ospf'),
   };
 }
 

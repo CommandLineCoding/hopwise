@@ -166,6 +166,17 @@ function readRouter(value: unknown, ports: string[]): RouterSettings {
     const nets = Array.isArray(value.rip.networks) ? value.rip.networks.filter((n): n is string => typeof n === 'string').map((n) => n.slice(0, 15)).slice(0, 16) : [];
     settings.rip = { enabled: value.rip.enabled === true, networks: nets };
   }
+  if (isObject(value.ospf) && value.ospf.enabled === true) {
+    const nets = Array.isArray(value.ospf.networks) ? value.ospf.networks : [];
+    settings.ospf = {
+      enabled: true,
+      process: isInt(value.ospf.process) && value.ospf.process >= 1 && value.ospf.process <= 65535 ? value.ospf.process : 1,
+      networks: nets
+        .filter((n): n is Record<string, unknown> => isObject(n) && typeof n.network === 'string' && typeof n.wildcard === 'string')
+        .slice(0, 16)
+        .map((n) => ({ network: (n.network as string).slice(0, 15), wildcard: (n.wildcard as string).slice(0, 15) })),
+    };
+  }
   if (Array.isArray(value.routes)) {
     for (const r of value.routes.slice(0, MAX_ROUTES)) {
       if (isObject(r)) settings.routes.push({ network: text(r.network), mask: text(r.mask), nextHop: text(r.nextHop) });

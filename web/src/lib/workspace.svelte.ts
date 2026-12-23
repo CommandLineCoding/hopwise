@@ -373,6 +373,9 @@ export class Workspace {
         routes: snapshot.static_routes.map((r) => ({ network: r.network, mask: r.mask, nextHop: r.next_hop })),
         rip: { enabled: snapshot.rip.enabled, networks: [...snapshot.rip.networks] },
       };
+      if (snapshot.ospf.enabled) {
+        settings.ospf = { enabled: true, process: snapshot.ospf.process, networks: snapshot.ospf.networks.map((n) => ({ ...n })) };
+      }
       if (JSON.stringify(settings) === JSON.stringify(current.router) && current.name === snapshot.name) return;
       this.lab.checkpoint();
       this.lab.setRouter(device, settings);

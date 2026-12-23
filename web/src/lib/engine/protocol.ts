@@ -1,6 +1,6 @@
 /** Shapes of what the engine sends. They mirror engine/src/event.rs and network.rs. */
 
-export type Proto = 'arp' | 'icmp' | 'udp' | 'dhcp' | 'dns' | 'tcp' | 'http' | 'smtp' | 'pop3';
+export type Proto = 'arp' | 'icmp' | 'udp' | 'dhcp' | 'dns' | 'tcp' | 'http' | 'smtp' | 'pop3' | 'ospf';
 
 export interface FrameInfo {
   ethernet: { dst: string; src: string; ethertype: string };
@@ -14,6 +14,7 @@ export interface FrameInfo {
   tcp: { src_port: number; dst_port: number; seq: number; ack: number; flags: string } | null;
   http: { start_line: string; host: string; length: number } | null;
   mail: { protocol: string; text: string } | null;
+  ospf: { packet: string; router_id: string; area: string; lines: string[] } | null;
 }
 
 export interface MailMessage {
@@ -157,9 +158,17 @@ export interface RouterSnapshot {
   kind: 'router';
   name: string;
   interfaces: { port: string; ip: string; mask: string; prefix: number | null; admin_up: boolean; link_up: boolean; mac: string }[];
-  routes: { type: 'C' | 'S' | 'R'; network: string; next_hop: string; port: string; cost: number }[];
+  routes: { type: 'C' | 'S' | 'R' | 'O'; network: string; next_hop: string; port: string; cost: number }[];
   static_routes: { network: string; mask: string; prefix: number | null; next_hop: string; active: boolean }[];
   rip: { enabled: boolean; networks: string[] };
+  ospf: {
+    enabled: boolean;
+    process: number;
+    router_id: string;
+    networks: { network: string; wildcard: string }[];
+    neighbors: { router_id: string; state: 'FULL' | 'INIT'; dead_s: number; address: string; port: string }[];
+    database: { router_id: string; seq: number; links: number }[];
+  };
   arp: { ip: string; mac: string; port: string; age_s: number }[];
   traffic: TrafficRow[];
 }
