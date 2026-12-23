@@ -184,7 +184,7 @@ export const chapters: Chapter[] = [
           },
           {
             t: 'p',
-            text: 'Hopwise checks the entries as you type. An address needs four numbers from 0 to 255. A mask has to be a run of 1 bits followed by 0 bits. If you give an address and leave the mask empty, the classful mask for that address is used. Addresses are static in this version. DHCP is planned.',
+            text: 'Hopwise checks the entries as you type. An address needs four numbers from 0 to 255. A mask has to be a run of 1 bits followed by 0 bits. If you give an address and leave the mask empty, the classful mask for that address is used. A PC can also take its address from a DHCP server, as section 3.7 describes.',
           },
         ],
       },
@@ -354,10 +354,33 @@ export const chapters: Chapter[] = [
           },
         ],
       },
+      {
+        id: '3.7',
+        num: '3.7',
+        title: 'Servers and DHCP',
+        blocks: [
+          {
+            t: 'p',
+            text: 'A server has a Services tab. Turn DHCP on, enter the first address of the pool and how many addresses it holds, and the server hands them out. The server needs its own address first, and the pool has to be inside the same network. The server gives each client its own mask and its own default gateway, and never hands out its own address or the gateway.',
+          },
+          {
+            t: 'p',
+            text: 'On a PC or a laptop, choose DHCP beside Address from in the Config tab and select Apply. The fields fill in when the server answers, and they cannot be typed over while DHCP is on. A device set to DHCP asks again whenever its cable comes up. In the terminal, `dhclient` asks again and waits for the answer. Typing an address with `ip addr add` ends DHCP for that device.',
+          },
+          {
+            t: 'p',
+            text: 'Four messages make up the exchange. The client broadcasts a discover from the address 0.0.0.0. The server answers with an offer. The client asks for the offered address in a request, and the server confirms it in an acknowledgement. Open each one in Simulation mode to read the DHCP header. The server keeps one lease for each client MAC address, so a client that asks again gets the same address.',
+          },
+          {
+            t: 'p',
+            text: 'A router does not forward a broadcast, and there is no relay in this version. A server has to be on the same network as the clients it serves. A client that gets no answer tries three times, two seconds apart, and then reports that no server answered.',
+          },
+        ],
+      },
     ],
     summary: [
       'A PC has Config, Terminal, Tables and Traffic tabs. A switch has Config, Tables and Traffic.',
-      'The PC terminal accepts ip, arp, ping, hostname, clear and help.',
+      'The PC terminal accepts ip, arp, ping, dhclient, hostname, clear and help.',
       'The ARP cache and the MAC address table fill as traffic moves, and old entries expire.',
       'A router has an address on each port, a routing table, static routes you add yourself, RIP, and a command line in the style of Cisco IOS.',
     ],
