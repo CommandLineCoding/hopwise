@@ -15,7 +15,7 @@
       <tbody>
         <tr><td>Devices</td><td>PCs, laptops and servers, a switch with 24 Fast Ethernet and 2 Gigabit ports, a two-port bridge, hubs of 6 or 12 ports with a collision count, and routers with 2 or 4 Gigabit ports. Straight-through and cross-over cables.</td></tr>
         <tr><td>Protocols</td><td>Ethernet, ARP with retries and a four-minute cache, a learning switch with aging, IPv4 forwarding with connected and static routes, RIP version 2, DHCP with a server pool, DNS with A records, ICMP echo and the errors a router sends.</td></tr>
-        <tr><td>Command line</td><td>A Linux-style shell on PCs with ip, arp, ping, nslookup, dhclient, hostname, clear and help, and a command line in the style of Cisco IOS on routers.</td></tr>
+        <tr><td>Command line</td><td>A Linux-style shell on PCs with ip, arp, ping, nslookup, dhclient, hostname, clear and help, and a command line in the style of Cisco IOS on routers and switches.</td></tr>
         <tr><td>Observing</td><td>Realtime mode with frames moving on the cables, notes for learned addresses, simple PDUs, tables and a traffic list on each device.</td></tr>
         <tr><td>Simulation mode</td><td>An event list, stepping forward and back, play and pause, the layers and headers of each PDU, and a capture on a cable.</td></tr>
         <tr><td>Sharing</td><td>.clc files, share links, a picture of the canvas, a lab library, and use without a network.</td></tr>
@@ -26,7 +26,6 @@
       <thead><tr><th>Area</th><th>Next</th></tr></thead>
       <tbody>
         <tr><td>Devices</td><td>Access points and home routers.</td></tr>
-        <tr><td>Command lines</td><td>A subset of Cisco IOS on switches.</td></tr>
         <tr><td>Protocols</td><td>OSPF in one area, TCP, HTTP, SMTP and POP3, and Wi-Fi association.</td></tr>
         <tr><td>Views</td><td>A physical view with a floor plan and a wiring closet rack.</td></tr>
       </tbody>

@@ -207,7 +207,7 @@ export const chapters: Chapter[] = [
         blocks: [
           {
             t: 'p',
-            text: 'Clicking a device opens its panel on the right. A PC has four tabs: Config, Terminal, Tables and Traffic. A switch has Config, Tables and Traffic. A hub has Info and Traffic. A router has Config, CLI, Tables and Traffic. The Config tab of a switch holds its name. A switch has no address to set. It learns where devices are from the frames it sees. Close the panel with the cross at its top right.',
+            text: 'Clicking a device opens its panel on the right. A PC has four tabs: Config, Terminal, Tables and Traffic. A switch has Config, CLI, Tables and Traffic. A hub has Info and Traffic. A router has Config, CLI, Tables and Traffic. The Config tab of a switch holds its name. A switch has no address to set. It learns where devices are from the frames it sees. Close the panel with the cross at its top right.',
           },
         ],
       },
@@ -350,7 +350,7 @@ export const chapters: Chapter[] = [
           },
           {
             t: 'p',
-            text: 'What you type here and what the Config tab shows are the same settings. A route added at the prompt appears in the Config tab, and an address set in the Config tab shows in `show running-config`. Both are saved with the lab. The switch and the other devices have no command line yet.',
+            text: 'What you type here and what the Config tab shows are the same settings. A route added at the prompt appears in the Config tab, and an address set in the Config tab shows in `show running-config`. Both are saved with the lab. Switches have a command line too, described in section 3.9.',
           },
         ],
       },
@@ -396,9 +396,36 @@ export const chapters: Chapter[] = [
           },
         ],
       },
+      {
+        id: '3.9',
+        num: '3.9',
+        title: 'The switch command line',
+        blocks: [
+          {
+            t: 'p',
+            text: 'A switch has a CLI tab too, with the same modes and prompts as the router: `Switch0>` in user mode, `Switch0#` after `enable`, `Switch0(config)#` after `configure terminal`, and `Switch0(config-if)#` inside an interface. Words can be shortened, ? lists what can come next, and `do` runs a privileged command from inside configuration. A bridge has no command line.',
+          },
+          {
+            t: 'table',
+            head: ['Command', 'What it does'],
+            rows: [
+              ['show mac address-table', 'Lists the MAC addresses the switch has learned, with the port of each. The Tables tab shows the same list.'],
+              ['show interfaces status', 'Lists every port as connected, notconnect or disabled, with its speed.'],
+              ['show running-config', 'Prints the host name and the ports that are shut down.'],
+              ['clear mac address-table dynamic', 'Forgets every learned address, so the next frames are flooded again.'],
+              ['hostname NAME', 'Renames the switch.'],
+              ['interface fa0/3, shutdown, no shutdown', 'Switches one port off or on. A port that is shut down has no link, as if its cable were pulled, and the device at the other end sees the link go down.'],
+            ],
+          },
+          {
+            t: 'p',
+            text: 'Ports are named like fa0/1 or g0/1, and the long forms such as `FastEthernet0/1` work too. The host name and the ports that are shut down are saved with the lab.',
+          },
+        ],
+      },
     ],
     summary: [
-      'A PC has Config, Terminal, Tables and Traffic tabs. A switch has Config, Tables and Traffic.',
+      'A PC has Config, Terminal, Tables and Traffic tabs. A switch has Config, CLI, Tables and Traffic.',
       'The PC terminal accepts ip, arp, ping, nslookup, dhclient, hostname, clear and help.',
       'The ARP cache and the MAC address table fill as traffic moves, and old entries expire.',
       'A router has an address on each port, a routing table, static routes you add yourself, RIP, and a command line in the style of Cisco IOS.',
