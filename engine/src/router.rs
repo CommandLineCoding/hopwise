@@ -226,13 +226,18 @@ pub struct RouterArpRow {
 }
 
 impl Router {
-    pub fn new(id: u32, name: String, ports: usize) -> Self {
+    pub fn new(id: u32, name: String, ports: usize, serial: usize) -> Self {
         let ports = ports.clamp(1, 8);
+        let serial = serial.min(4);
         Router {
             name,
-            ifaces: (0..ports)
+            ifaces: (0..ports + serial)
                 .map(|i| Iface {
-                    name: format!("g0/{i}"),
+                    name: if i < ports {
+                        format!("g0/{i}")
+                    } else {
+                        format!("s0/{}", i - ports)
+                    },
                     mac: Mac::for_port(0x03, id, i as u8),
                     addr: None,
                     admin_up: true,
@@ -242,7 +247,7 @@ impl Router {
                     acl: acl::Binding::default(),
                 })
                 .collect(),
-            physical: ports,
+            physical: ports + serial,
             statics: Vec::new(),
             arp: HashMap::new(),
             resolving: HashMap::new(),

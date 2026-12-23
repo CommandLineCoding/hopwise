@@ -82,6 +82,9 @@ pub enum Command {
         /// The radio of a laptop.
         #[serde(default)]
         wifi: Wifi,
+        /// Serial ports of a router, named s0/0 and up.
+        #[serde(default)]
+        serial: Option<usize>,
     },
     /// Where a device is on the canvas. Wi-Fi range depends on it.
     SetPosition {
@@ -413,8 +416,9 @@ impl Network {
                 name,
                 ports,
                 wifi,
+                serial,
             } => {
-                self.add_device_with(id, kind, name, ports, wifi)?;
+                self.add_device_with(id, kind, name, ports, wifi, serial)?;
                 Ok(json!({}))
             }
             Command::SetPosition { device, x, y } => {

@@ -50,7 +50,7 @@ pub struct HomeLan {
 
 impl WirelessRouter {
     pub fn new(id: u32, name: String) -> Self {
-        let mut router = Router::new(id, name.clone(), 2);
+        let mut router = Router::new(id, name.clone(), 2, 0);
         router.make_home(id, ROUTER_LAN, ROUTER_WAN);
         // The LAN interface is wired to the inner switch, so it never goes down.
         let mut quiet = Ctx::new(0, id);
