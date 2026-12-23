@@ -14,7 +14,6 @@ import {
 } from '../geometry';
 import type { Proto } from '../engine/protocol';
 import type { Caption, Transit } from '../sim.svelte';
-import { isHost } from '../types';
 import type { Grid } from '../settings.svelte';
 import type { LabDevice, LabLink, LabNote } from '../types';
 
@@ -361,36 +360,13 @@ export class Scene {
       view.address.text = address;
       view.address.visible = address !== '';
       view.address.style.fill = this.colors.text2;
-      const side = this.labelSide(d, model);
-      if (side === 'below') {
-        view.name.anchor.set(0.5, 0);
-        view.name.position.set(0, ICON_H / 2 + 6);
-        view.address.position.set(0, ICON_H / 2 + 6 + 20);
-      } else {
-        // Beside the icon, so a cable that enters from above or below does not run through the name.
-        view.name.anchor.set(side === 'left' ? 1 : 0, 0.5);
-        view.name.position.set(side === 'left' ? -ICON_W / 2 - 10 : ICON_W / 2 + 10, 0);
-        view.address.position.set(0, ICON_H / 2 + 6 + 20);
-      }
+      // Every device is named below its icon.
+      view.name.anchor.set(0.5, 0);
+      view.name.position.set(0, ICON_H / 2 + 6);
+      view.address.position.set(0, ICON_H / 2 + 6 + 20);
       const waiting = model.pduFrom === d.id || model.cableFrom?.device === d.id;
       view.container.alpha = waiting ? 0.7 : 1;
     }
-  }
-
-  /** Hosts are named below. Switches are named to the left, unless a cable leaves that way. */
-  private labelSide(d: LabDevice, model: SceneModel): 'below' | 'left' | 'right' {
-    if (isHost(d.kind) || d.kind === 'router') return 'below';
-    let left = false;
-    let right = false;
-    for (const link of model.links) {
-      const other = link.a.device === d.id ? link.b.device : link.b.device === d.id ? link.a.device : null;
-      const o = other === null ? undefined : model.devices.find((x) => x.id === other);
-      if (!o || Math.abs(o.y - d.y) > 4) continue;
-      if (o.x < d.x) left = true;
-      else right = true;
-    }
-    if (left && right) return 'below';
-    return left ? 'right' : 'left';
   }
 
   private createDeviceView(d: LabDevice, texture: Texture): DeviceView {

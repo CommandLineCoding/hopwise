@@ -283,6 +283,10 @@ export function routeAll(devices: RoutedDevice[], links: RoutedLink[]): Map<numb
         }
         // Fanning out: ends on the same spot as another cable's end.
       }
+      // A cable that leaves by the bottom edge would run through the name, so it keeps to the sides.
+      for (const [end, own] of [[path[0], a], [path[path.length - 1], b]] as const) {
+        if (end.y >= own.y + HALF_H - 1 && Math.abs(end.x - own.x) < 20) score += 30;
+      }
       for (const end of [path[0], path[path.length - 1]]) {
         for (const p of placed) {
           const near = (px: number, py: number) => Math.hypot(px - end.x, py - end.y) < 10;
