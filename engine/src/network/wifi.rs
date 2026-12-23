@@ -279,7 +279,7 @@ impl Network {
             self.devices[&station].name().to_string(),
             self.devices[&ap].name().to_string(),
         );
-        self.push_event(SimEvent::Notice {
+        self.push_event(SimEvent::Info {
             time_us: self.now,
             text: format!(
                 "{name} joined {} through {ap_name}, with a {} signal.",
@@ -311,7 +311,7 @@ impl Network {
             up: false,
         });
         let name = self.devices[&station].name().to_string();
-        self.push_event(SimEvent::Notice {
+        self.push_event(SimEvent::Info {
             time_us: self.now,
             text: format!("{name} left its Wi-Fi network because {why}."),
         });

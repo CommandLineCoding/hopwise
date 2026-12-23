@@ -53,6 +53,11 @@ pub enum SimEvent {
         time_us: Time,
         text: String,
     },
+    /// Something happened that is worth a short message but is not a problem, such as a laptop joining Wi-Fi.
+    Info {
+        time_us: Time,
+        text: String,
+    },
     /// An entry was added to the event log. Read it with the `event_log` command.
     FrameEvent {
         index: usize,
