@@ -250,6 +250,8 @@ export type GuideCheck = { label: string; hint?: string } & (
   | { kind: 'address'; device: string; ip: string; prefix?: number }
   | { kind: 'service'; device: string; service: 'dns' | 'dhcp' | 'http' | 'email' }
   | { kind: 'mode'; mode: 'simulation' }
+  /** The student has sent a ping from one device to another and the reply came back. With `fail`, the ping was sent and did not get an answer. */
+  | { kind: 'ping'; from: string; to: string; fail?: boolean }
   /** Types the lines at the terminal of a device on a copy of the network. It passes when the output has the text. */
   | { kind: 'command'; device: string; lines: string[]; expect: string; absent?: boolean }
 );

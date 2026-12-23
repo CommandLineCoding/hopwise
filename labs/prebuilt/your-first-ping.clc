@@ -83,12 +83,9 @@
         "text": "Ping PC1 from PC0 and watch ARP",
         "checks": [
           {
-            "kind": "command",
-            "device": "PC0",
-            "lines": [
-              "ping -c 1 192.168.1.11"
-            ],
-            "expect": "1 received",
+            "kind": "ping",
+            "from": "PC0",
+            "to": "192.168.1.11",
             "label": "PC0 can reach PC1"
           }
         ]

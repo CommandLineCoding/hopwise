@@ -142,12 +142,9 @@
         "text": "Ping the name",
         "checks": [
           {
-            "kind": "command",
-            "device": "PC0",
-            "lines": [
-              "ping -c 1 www.lab.local"
-            ],
-            "expect": "1 received",
+            "kind": "ping",
+            "from": "PC0",
+            "to": "Server0",
             "label": "PC0 can ping www.lab.local"
           }
         ]

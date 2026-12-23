@@ -157,12 +157,9 @@
         "text": "Check that Laptop0 reaches PC0 over the air",
         "checks": [
           {
-            "kind": "command",
-            "device": "Laptop0",
-            "lines": [
-              "ping -c 1 192.168.1.10"
-            ],
-            "expect": "1 received",
+            "kind": "ping",
+            "from": "Laptop0",
+            "to": "PC0",
             "label": "Laptop0 can reach PC0"
           }
         ]
@@ -171,12 +168,9 @@
         "text": "Give Laptop1 the right passphrase, lab-secret-1",
         "checks": [
           {
-            "kind": "command",
-            "device": "Laptop1",
-            "lines": [
-              "ping -c 1 192.168.1.10"
-            ],
-            "expect": "1 received",
+            "kind": "ping",
+            "from": "Laptop1",
+            "to": "PC0",
             "label": "Laptop1 can reach PC0",
             "hint": "Open the Wireless tab of Laptop1 and enter lab-secret-1."
           }

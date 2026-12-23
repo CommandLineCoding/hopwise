@@ -88,6 +88,8 @@ export class SimStore {
   filters = $state<Record<Proto, boolean>>({ arp: true, icmp: true, udp: true, dhcp: true, dns: true, tcp: true, http: true, smtp: true, pop3: true, ospf: true, stp: true });
   /** The page each Browser tab shows, or that it is waiting for one. */
   pages = $state<Record<number, BrowserPage>>({});
+  /** The echo requests and replies seen on the cables, as `req|source|destination` and `rep|source|destination`. */
+  echoLog = $state<string[]>([]);
   /** The spanning tree state of switch ports that are not forwarding, by `device:port`. */
   portStates = $state<Record<string, string>>({});
   /** What each Mail tab last did, and the messages it fetched. */
@@ -167,6 +169,7 @@ export class SimStore {
   private handleEvent(event: SimEvent) {
     switch (event.type) {
       case 'transit':
+        this.logEcho(event);
         this.capture(event);
         this.transits.push({
           link: event.link,
@@ -221,6 +224,18 @@ export class SimStore {
         this.refreshSoon();
         break;
     }
+  }
+
+  /** Keeps a note of each echo seen on a cable, so a guided lab can tell that a ping was really sent. */
+  private logEcho(event: Extract<SimEvent, { type: 'transit' }>) {
+    const icmp = event.frame.icmp;
+    const ip = event.frame.ipv4;
+    if (!icmp || !ip) return;
+    const kind = icmp.kind.startsWith('8') ? 'req' : icmp.kind.startsWith('0') ? 'rep' : null;
+    if (!kind) return;
+    const entry = `${kind}|${ip.src}|${ip.dst}`;
+    this.echoLog.push(entry);
+    if (this.echoLog.length > 500) this.echoLog.shift();
   }
 
   // Captures

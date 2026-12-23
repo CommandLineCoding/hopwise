@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { GuidedStore, evaluate } from './guided.svelte';
+import { sim } from './sim.svelte';
 import { LabStore } from './lab.svelte';
 import { parse } from './labfile';
 import type { Guide } from './types';
@@ -46,6 +47,45 @@ describe('checks', () => {
     const name = lab.devices[0].name;
     expect((await evaluate(lab, { kind: 'address', device: name, ip: '192.168.1.10', prefix: 24, label: 'x' })).ok).toBe(true);
     expect((await evaluate(lab, { kind: 'address', device: name, ip: '192.168.1.10', prefix: 25, label: 'x' })).ok).toBe(false);
+  });
+});
+
+describe('ping checks', () => {
+  function pcs(): LabStore {
+    const lab = labWith(['pc', 'pc']);
+    lab.devices[0].config = { ip: '192.168.1.10', mask: '255.255.255.0', gateway: '', dns: '' };
+    lab.devices[1].config = { ip: '192.168.1.11', mask: '255.255.255.0', gateway: '', dns: '' };
+    return lab;
+  }
+
+  it('need a ping that was really sent and answered', async () => {
+    const lab = pcs();
+    const [a, b] = lab.devices;
+    sim.echoLog = [];
+    const check = { kind: 'ping', from: a.name, to: b.name, label: 'x' } as const;
+    expect((await evaluate(lab, check)).detail).toContain('Send a ping');
+    sim.echoLog = ['req|192.168.1.10|192.168.1.11'];
+    expect((await evaluate(lab, check)).ok).toBe(false);
+    sim.echoLog = ['req|192.168.1.10|192.168.1.11', 'rep|192.168.1.11|192.168.1.10'];
+    expect((await evaluate(lab, check)).ok).toBe(true);
+  });
+
+  it('do not count a ping the other way round', async () => {
+    const lab = pcs();
+    const [a, b] = lab.devices;
+    sim.echoLog = ['req|192.168.1.11|192.168.1.10', 'rep|192.168.1.10|192.168.1.11'];
+    expect((await evaluate(lab, { kind: 'ping', from: a.name, to: b.name, label: 'x' })).ok).toBe(false);
+  });
+
+  it('for a ping that should fail need the ping to have been sent', async () => {
+    const lab = pcs();
+    const [a, b] = lab.devices;
+    sim.echoLog = [];
+    const check = { kind: 'ping', from: a.name, to: b.name, fail: true, label: 'x' } as const;
+    expect((await evaluate(lab, check)).detail).toContain('Send a ping');
+    // An answer after the last request means it got through.
+    sim.echoLog = ['req|192.168.1.10|192.168.1.11', 'rep|192.168.1.11|192.168.1.10'];
+    expect((await evaluate(lab, { ...check, hint: 'it should not get through' })).detail).toBe('it should not get through');
   });
 });
 
