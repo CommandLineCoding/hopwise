@@ -538,6 +538,9 @@ impl Router {
             return;
         }
         let mut packet = packet;
+        if !self.home_proxy_dns(ctx, in_port, &mut packet) {
+            return;
+        }
         if self.home.as_ref().is_some_and(|h| h.wan == in_port) {
             match self.home_from_wan(ctx, packet) {
                 Some(p) => packet = p,

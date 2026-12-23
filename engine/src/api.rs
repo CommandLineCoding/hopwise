@@ -114,6 +114,13 @@ pub enum Command {
         pool_first: String,
         pool_size: u16,
     },
+    /// The public network of an Internet cloud, as an address with a prefix such as 203.0.113.0/24.
+    SetCloud {
+        device: DeviceId,
+        range: String,
+        dhcp: bool,
+        sites: Vec<DnsRecordIn>,
+    },
     /// Makes a router a home router: DHCP on both sides and NAT.
     MakeHome {
         device: DeviceId,
@@ -390,6 +397,27 @@ impl Network {
                     crate::services::DhcpService::check(first, pool_size, lan)?;
                 }
                 self.set_home_router(device, lan, (pool_enabled, first, pool_size))?;
+                self.apply(Command::Snapshot { device })
+            }
+            Command::SetCloud {
+                device,
+                range,
+                dhcp,
+                sites,
+            } => {
+                let (ip, mask) = crate::addr::parse_cidr(&range)
+                    .ok_or("The range is an address with a prefix, such as 203.0.113.0/24")?;
+                let mut list: Vec<(String, Ipv4Addr)> = Vec::new();
+                for s in &sites {
+                    let name = clean_name(&s.name)?;
+                    let ip = parse_optional("The address of a site", &s.ip)?
+                        .ok_or(format!("The site {name} has no address"))?;
+                    if list.iter().any(|(n, _)| *n == name) {
+                        return Err(format!("There are two sites called {name}"));
+                    }
+                    list.push((name, ip));
+                }
+                self.set_cloud(device, (ip, mask), dhcp, list)?;
                 self.apply(Command::Snapshot { device })
             }
             Command::MakeHome { device, lan, wan } => {

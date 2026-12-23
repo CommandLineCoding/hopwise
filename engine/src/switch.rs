@@ -79,6 +79,13 @@ impl Switch {
         Self::with_ports(name, Kind::WirelessRouter, ports)
     }
 
+    /// The switch inside an Internet cloud: four ports and one that leads to the host.
+    pub fn cloud_lan(name: String) -> Self {
+        let mut ports: Vec<String> = (1..=4).map(|i| format!("port{i}")).collect();
+        ports.push("host".to_string());
+        Self::with_ports(name, Kind::Cloud, ports)
+    }
+
     /// A bridge joins two LAN segments. It learns and forwards like a switch, with two ports.
     pub fn bridge(name: String) -> Self {
         Self::with_ports(
