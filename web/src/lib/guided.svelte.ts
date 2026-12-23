@@ -21,11 +21,14 @@ export class GuidedStore {
   checked = $state(false);
   /** Steps with no checks are ticked by hand. */
   ticked = $state<number[]>([]);
+  /** The step whose failures are shown in red, because Check my work was pressed on it. */
+  revealed = $state<number | null>(null);
 
   reset() {
     this.results = {};
     this.checked = false;
     this.ticked = [];
+    this.revealed = null;
   }
 
   result(step: number, check: number): CheckResult | undefined {
@@ -51,6 +54,17 @@ export class GuidedStore {
 
   toggleTick(step: number) {
     this.ticked = this.ticked.includes(step) ? this.ticked.filter((s) => s !== step) : [...this.ticked, step];
+  }
+
+  /** A failure is red only after the student asked for a check of that step. */
+  showFailure(step: number): boolean {
+    return this.revealed === step;
+  }
+
+  /** Check my work: run every check, and show what fails on the step that is current. */
+  async press(lab: LabStore) {
+    await this.run(lab);
+    if (lab.guide) this.revealed = this.current(lab.guide);
   }
 
   async run(lab: LabStore) {
