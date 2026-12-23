@@ -1,5 +1,5 @@
 import { portNames } from './ports';
-import { switchIsEmpty, emptyCloud, emptyHome, emptyRouter, emptyServices, emptyWireless, hasRadio, isHost, type RouterSettings, type CableKind, type DeviceKind, type IpSettings, type LabData, type LabDevice, type LabLink, type LabNote, type ServerServices, type SwitchSettings, type WirelessSettings, type HomeSettings, type CloudSettings, type MailAccount, type Guide, type GuideCheck, type GuideStep, type SwitchPortSetting, type SubInterfaceSetting, type AclSetting, type AclBinding } from './types';
+import { switchIsEmpty, emptyCloud, emptyHome, emptyRouter, emptyServices, emptyWireless, hasRadio, isHost, type RouterSettings, type CableKind, type DeviceKind, type IpSettings, type LabData, type LabDevice, type LabLink, type LabNote, type ServerServices, type SwitchSettings, type WirelessSettings, type HomeSettings, type CloudSettings, type MailAccount, type Guide, type GuideCheck, type GuideStep, type SwitchPortSetting, type SubInterfaceSetting, type AclSetting, type AclBinding, type Physical, type Spot } from './types';
 
 export const FORMAT = 'hopwise-lab';
 export const VERSION = 1;
@@ -26,6 +26,7 @@ export function serialize(lab: LabData, options: { notes?: boolean; pretty?: boo
     nextId: lab.nextId,
     ...(lab.guide ? { guide: lab.guide } : {}),
     ...(lab.labNotes ? { labNotes: lab.labNotes } : {}),
+    ...(lab.physical ? { physical: lab.physical } : {}),
   };
   return JSON.stringify(body, null, options.pretty === false ? undefined : 2);
 }
@@ -43,6 +44,41 @@ export function labNameFromFile(fileName: string): string {
 const isObject = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
 const isInt = (v: unknown): v is number => typeof v === 'number' && Number.isInteger(v) && v >= 0;
 const isNum = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v);
+
+const MAX_ROOMS = 100;
+const MAX_BENDS = 40;
+const COORD = 5000;
+
+/** Reads the floor plan. Entries for devices and cables that are not in the lab are left out. */
+function readPhysical(value: unknown, deviceIds: Set<number>, linkIds: Set<number>): Physical | undefined {
+  if (!isObject(value)) return undefined;
+  const coord = (v: unknown): v is number => isNum(v) && Math.abs(v) <= COORD;
+  const spot = (v: unknown): Spot | null => (isObject(v) && coord(v.x) && coord(v.y) ? { x: Math.round(v.x), y: Math.round(v.y) } : null);
+  const out: Physical = { rooms: [], places: {}, routes: {} };
+  if (Array.isArray(value.rooms)) {
+    for (const r of value.rooms.slice(0, MAX_ROOMS)) {
+      if (isObject(r) && isInt(r.id) && typeof r.name === 'string' && coord(r.x) && coord(r.y) && isNum(r.w) && isNum(r.h) && r.w >= 1 && r.w <= COORD && r.h >= 1 && r.h <= COORD) {
+        out.rooms.push({ id: r.id, name: r.name.slice(0, 40), x: Math.round(r.x), y: Math.round(r.y), w: Math.round(r.w), h: Math.round(r.h) });
+      }
+    }
+  }
+  if (isObject(value.places)) {
+    for (const [key, v] of Object.entries(value.places)) {
+      const id = Number(key);
+      const s = spot(v);
+      if (s && deviceIds.has(id)) out.places[id] = s;
+    }
+  }
+  if (isObject(value.routes)) {
+    for (const [key, v] of Object.entries(value.routes)) {
+      const id = Number(key);
+      if (!linkIds.has(id) || !Array.isArray(v)) continue;
+      const bends = v.slice(0, MAX_BENDS).map(spot).filter((s): s is Spot => s !== null);
+      if (bends.length > 0) out.routes[id] = bends;
+    }
+  }
+  return out;
+}
 
 function fail(title: string, detail: string): ParseResult {
   return { ok: false, title, detail };
@@ -415,6 +451,8 @@ export function parse(text: string): ParseResult {
   const lab: LabData = { name, devices, links, notes, nextId };
   const guide = readGuide(raw.guide);
   if (guide) lab.guide = guide;
+  const physical = readPhysical(raw.physical, new Set(devices.map((d) => d.id)), new Set(links.map((l) => l.id)));
+  if (physical) lab.physical = physical;
   if (typeof raw.labNotes === 'string' && raw.labNotes !== '') lab.labNotes = raw.labNotes.slice(0, MAX_LAB_NOTES);
   return { ok: true, lab };
 }
