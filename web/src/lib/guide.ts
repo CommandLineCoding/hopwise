@@ -207,7 +207,7 @@ export const chapters: Chapter[] = [
         blocks: [
           {
             t: 'p',
-            text: 'Clicking a device opens its panel on the right. A PC has four tabs: Config, Terminal, Tables and Traffic. A switch has Config, CLI, Tables and Traffic. A hub has Info and Traffic. A router has Config, CLI, Tables and Traffic. The Config tab of a switch holds its name. A switch has no address to set. It learns where devices are from the frames it sees. Close the panel with the cross at its top right.',
+            text: 'Clicking a device opens its panel on the right. A PC has five tabs: Config, Terminal, Browser, Tables and Traffic. A switch has Config, CLI, Tables and Traffic. A hub has Info and Traffic. A router has Config, CLI, Tables and Traffic. The Config tab of a switch holds its name. A switch has no address to set. It learns where devices are from the frames it sees. Close the panel with the cross at its top right.',
           },
         ],
       },
@@ -469,14 +469,33 @@ export const chapters: Chapter[] = [
           },
           {
             t: 'p',
-            text: 'The Internet cloud, in the Internet type of the device picker, is the provider side. It has four ports that adapt to the cable. It takes the first address of a public range, 203.0.113.0/24 by default, as its own, and hands out addresses from the hundredth with DHCP. It is the gateway and the DNS server for what is plugged in. A list of public sites on its Config tab gives each a name and an address outside the range, and the cloud answers ping and name lookups for them as if they were machines out there. A server can be plugged in next to the router, at an address in the range with the cloud as its gateway, and a home router passes on the DNS questions of its clients to the cloud. Entries are worked out again each time the lab runs and are not saved, and an entry never times out. DHCP leases show no time left, because leases do not expire here. Port forwarding, TCP and a firewall are not in this version.',
+            text: 'The Internet cloud, in the Internet type of the device picker, is the provider side. It has four ports that adapt to the cable. It takes the first address of a public range, 203.0.113.0/24 by default, as its own, and hands out addresses from the hundredth with DHCP. It is the gateway and the DNS server for what is plugged in. A list of public sites on its Config tab gives each a name and an address outside the range, and the cloud answers ping and name lookups for them as if they were machines out there. A server can be plugged in next to the router, at an address in the range with the cloud as its gateway, and a home router passes on the DNS questions of its clients to the cloud. Entries are worked out again each time the lab runs and are not saved, and an entry never times out. DHCP leases show no time left, because leases do not expire here. Port forwarding and a firewall are not in this version. NAT also changes the TCP port of a web request, and shows those entries as TCP.',
+          },
+        ],
+      },
+      {
+        id: '3.12',
+        num: '3.12',
+        title: 'Web pages with TCP and HTTP',
+        blocks: [
+          {
+            t: 'p',
+            text: 'A server can serve one web page. Open its Services tab, turn HTTP on and type the text of the page. The first line is the heading. When the text is empty the server makes a short page that names the site. The server needs an address on its Config tab. The only page is at / and /index.html, and any other path gets a 404 answer.',
+          },
+          {
+            t: 'p',
+            text: 'Any PC, laptop or server can ask for a page. In the terminal, run curl followed by an address or a name, such as curl http://www.lab.local or curl 192.168.1.2. The Browser tab does the same with an address bar and a Go button, and shows the page and its status. A name is looked up with DNS first. Then the device opens a TCP connection to port 80: a SYN, a SYN with ACK, and an ACK. The HTTP request goes next, then the answer with its status, and four segments close the connection, a FIN and an ACK in each direction. In Simulation mode each of these is one frame, and the layer view shows the ports, the sequence and acknowledgement numbers and the flags. Sequence numbers start at a fixed value for each connection and grow with the bytes sent.',
+          },
+          {
+            t: 'p',
+            text: 'A server with HTTP off answers a SYN with a reset, and curl says Connection refused. An address that nobody has gives no answer, and curl gives up after three tries with a timeout. A name that DNS does not know cannot be resolved. A web request crosses routers and NAT like a ping does. The public sites of the Internet cloud answer with a page that names them. Encrypted connections, redirects, cookies, retransmission of lost data and window sizes are not in this version, because the virtual network does not lose frames by chance.',
           },
         ],
       },
     ],
     summary: [
-      'A PC has Config, Terminal, Tables and Traffic tabs. A switch has Config, CLI, Tables and Traffic.',
-      'The PC terminal accepts ip, arp, ping, nslookup, dhclient, hostname, clear and help.',
+      'A PC has Config, Terminal, Browser, Tables and Traffic tabs. A switch has Config, CLI, Tables and Traffic.',
+      'The PC terminal accepts ip, arp, ping, nslookup, curl, dhclient, hostname, clear and help.',
       'The ARP cache and the MAC address table fill as traffic moves, and old entries expire.',
       'A router has an address on each port, a routing table, static routes you add yourself, RIP, and a command line in the style of Cisco IOS.',
     ],
