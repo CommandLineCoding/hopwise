@@ -52,6 +52,16 @@ pub enum Command {
         mask: String,
         gateway: String,
         dns: String,
+        /// Take the address from a DHCP server. The fields above are not used then.
+        #[serde(default)]
+        dhcp: bool,
+    },
+    /// What a server hands out and answers. Only servers have services.
+    SetServices {
+        device: DeviceId,
+        dhcp_enabled: bool,
+        dhcp_first: String,
+        dhcp_size: u16,
     },
     /// Sets the address of one router interface. An empty address clears it.
     SetInterface {
@@ -207,6 +217,7 @@ impl Network {
                 mask,
                 gateway,
                 dns,
+                dhcp,
             } => {
                 let ip = parse_optional("The address", &ip)?;
                 let mut mask = parse_optional("The subnet mask", &mask)?;
@@ -225,7 +236,17 @@ impl Network {
                     gateway: parse_optional("The default gateway", &gateway)?,
                     dns: parse_optional("The DNS server", &dns)?,
                 };
-                self.set_pc_config(device, cfg)?;
+                self.set_pc_config(device, cfg, dhcp)?;
+                self.apply(Command::Snapshot { device })
+            }
+            Command::SetServices {
+                device,
+                dhcp_enabled,
+                dhcp_first,
+                dhcp_size,
+            } => {
+                let first = parse_optional("The first address", &dhcp_first)?;
+                self.set_services(device, dhcp_enabled, first, dhcp_size)?;
                 self.apply(Command::Snapshot { device })
             }
             Command::SetInterface {

@@ -1,0 +1,105 @@
+//! What a server offers to other devices.
+//!
+//! DHCP hands out addresses from a pool. The server keeps one lease per client
+//! MAC address, so a client that asks again gets the same address back.
+
+use std::net::Ipv4Addr;
+
+use crate::addr::{Mac, network_address, same_subnet};
+
+/// The largest pool a server can have. A /24 holds 254 hosts.
+pub const MAX_POOL: u16 = 254;
+
+#[derive(Clone, Debug, Default)]
+pub struct DhcpService {
+    pub enabled: bool,
+    pub first: Option<Ipv4Addr>,
+    pub size: u16,
+    leases: Vec<(Mac, Ipv4Addr)>,
+}
+
+#[derive(Clone, Debug, Default)]
+pub struct Services {
+    pub dhcp: DhcpService,
+}
+
+/// One row of the lease table in a server's panel.
+#[derive(Clone, Debug, serde::Serialize)]
+pub struct LeaseRow {
+    pub mac: String,
+    pub ip: String,
+}
+
+impl DhcpService {
+    pub fn leases(&self) -> Vec<LeaseRow> {
+        self.leases
+            .iter()
+            .map(|(mac, ip)| LeaseRow {
+                mac: mac.cisco(),
+                ip: ip.to_string(),
+            })
+            .collect()
+    }
+
+    pub fn clear_leases(&mut self) {
+        self.leases.clear();
+    }
+
+    /// Checks pool settings against the address of the server that will hand them out.
+    pub fn check(
+        first: Ipv4Addr,
+        size: u16,
+        server: Option<(Ipv4Addr, Ipv4Addr)>,
+    ) -> Result<(), String> {
+        if size == 0 || size > MAX_POOL {
+            return Err(format!("The pool size must be from 1 to {MAX_POOL}"));
+        }
+        let Some((ip, mask)) = server else {
+            return Err(
+                "Give the server an address on its Config tab before turning DHCP on".to_string(),
+            );
+        };
+        let last = u32::from(first).saturating_add(u32::from(size) - 1);
+        let broadcast = u32::from(ip) | !u32::from(mask);
+        let network = u32::from(network_address(ip, mask));
+        if !same_subnet(ip, first, mask) || u32::from(first) <= network || last >= broadcast {
+            return Err(format!(
+                "The pool must fit in the server's network, which ends at {}",
+                Ipv4Addr::from(broadcast - 1)
+            ));
+        }
+        Ok(())
+    }
+
+    fn in_pool(&self, ip: Ipv4Addr) -> bool {
+        let Some(first) = self.first else {
+            return false;
+        };
+        let (a, f) = (u32::from(ip), u32::from(first));
+        a >= f && a < f + u32::from(self.size)
+    }
+
+    /// The address a client gets: its old lease, or the first free one in the pool.
+    /// Addresses the server or its gateway already use are skipped.
+    pub fn allocate(&mut self, client: Mac, taken: &[Ipv4Addr]) -> Option<Ipv4Addr> {
+        if let Some((_, ip)) = self.leases.iter().find(|(m, _)| *m == client) {
+            if self.in_pool(*ip) {
+                return Some(*ip);
+            }
+        }
+        self.leases.retain(|(m, _)| *m != client);
+        let first = u32::from(self.first?);
+        let free = (0..u32::from(self.size))
+            .map(|i| Ipv4Addr::from(first + i))
+            .find(|ip| !taken.contains(ip) && !self.leases.iter().any(|(_, l)| l == ip))?;
+        self.leases.push((client, free));
+        Some(free)
+    }
+
+    pub fn leased_to(&self, client: Mac) -> Option<Ipv4Addr> {
+        self.leases
+            .iter()
+            .find(|(m, _)| *m == client)
+            .map(|(_, ip)| *ip)
+    }
+}

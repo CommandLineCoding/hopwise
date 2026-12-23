@@ -10,7 +10,10 @@ use std::net::Ipv4Addr;
 use crate::addr::{Mac, network_address, parse_cidr, prefix_len, same_subnet};
 use crate::device::{Ctx, Kind, Timer, TrafficLog};
 use crate::event::{DeviceId, PduStatus, SimEvent, Time, TrafficRow};
-use crate::frame::{Arp, ArpOp, Frame, Icmp, IpBody, Ipv4Packet, Payload, Unreachable};
+use crate::frame::{
+    Arp, ArpOp, Dhcp, DhcpKind, Frame, Icmp, IpBody, Ipv4Packet, Payload, Unreachable,
+};
+use crate::services::{LeaseRow, Services};
 
 const SECOND: Time = 1_000_000;
 /// Cache entries are dropped after four minutes, which is what the ARP panel tells students.
@@ -23,6 +26,9 @@ const PING_WAIT: Time = 5 * SECOND;
 const DEFAULT_TTL: u8 = 64;
 const DEFAULT_PING_COUNT: u16 = 4;
 const MAX_PING_COUNT: u16 = 1000;
+const DHCP_RETRY_AFTER: Time = 2 * SECOND;
+/// Messages sent in each step of getting an address before the client gives up.
+const DHCP_TRIES: u8 = 3;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct IpConfig {
@@ -86,6 +92,42 @@ pub struct RouteRow {
     pub port: String,
 }
 
+/// Where a client stands in getting an address from a DHCP server.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum DhcpState {
+    /// Not asking: the address is typed in, or the cable is not connected yet.
+    Idle,
+    /// A discover went out and no offer has come back.
+    Selecting,
+    /// An offer was taken and the server has not confirmed it.
+    Requesting,
+    Bound,
+    /// No server answered.
+    Failed,
+}
+
+impl DhcpState {
+    pub fn label(self) -> &'static str {
+        match self {
+            DhcpState::Idle => "idle",
+            DhcpState::Selecting | DhcpState::Requesting => "waiting",
+            DhcpState::Bound => "bound",
+            DhcpState::Failed => "failed",
+        }
+    }
+}
+
+#[derive(Clone)]
+struct DhcpClient {
+    state: DhcpState,
+    xid: u32,
+    tries: u8,
+    /// The server and address from the offer that was taken.
+    offer: Option<(Ipv4Addr, Ipv4Addr)>,
+    /// A `dhclient` command is waiting for the outcome before it shows a prompt.
+    command: bool,
+}
+
 #[derive(Clone)]
 pub struct Pc {
     pub name: String,
@@ -101,6 +143,11 @@ pub struct Pc {
     echo_pdus: HashMap<(u16, u16), u32>,
     ident: u16,
     traffic: TrafficLog,
+    /// True when the address comes from a DHCP server instead of being typed in.
+    dhcp_mode: bool,
+    dhcp: DhcpClient,
+    /// What this device serves, when it is a server.
+    pub services: Services,
 }
 
 impl Pc {
@@ -118,6 +165,15 @@ impl Pc {
             echo_pdus: HashMap::new(),
             ident: (id as u16).wrapping_mul(257).wrapping_add(1),
             traffic: TrafficLog::default(),
+            dhcp_mode: false,
+            dhcp: DhcpClient {
+                state: DhcpState::Idle,
+                xid: id.wrapping_mul(0x9e37_79b1),
+                tries: 0,
+                offer: None,
+                command: false,
+            },
+            services: Services::default(),
         }
     }
 
@@ -152,8 +208,234 @@ impl Pc {
         self.link_up
     }
 
-    pub fn link_changed(&mut self, up: bool) {
+    pub fn link_changed(&mut self, ctx: &mut Ctx, up: bool) {
         self.link_up = up;
+        if up && self.dhcp_mode {
+            self.dhcp_start(ctx);
+        }
+    }
+
+    // DHCP client
+
+    pub fn dhcp_mode(&self) -> bool {
+        self.dhcp_mode
+    }
+
+    pub fn dhcp_state(&self) -> DhcpState {
+        self.dhcp.state
+    }
+
+    /// Applies what the Config tab holds. With DHCP on, the typed values are not used.
+    pub fn set_addressing(&mut self, ctx: &mut Ctx, cfg: IpConfig, dhcp: bool) {
+        self.dhcp_mode = dhcp;
+        self.dhcp.command = false;
+        if dhcp {
+            self.set_config(IpConfig::default());
+            self.dhcp.state = DhcpState::Idle;
+            if self.link_up {
+                self.dhcp_start(ctx);
+            }
+        } else {
+            self.dhcp.state = DhcpState::Idle;
+            self.set_config(cfg);
+        }
+    }
+
+    /// Typing an address by hand ends DHCP for this device.
+    fn dhcp_stop(&mut self) {
+        self.dhcp_mode = false;
+        self.dhcp.state = DhcpState::Idle;
+        self.dhcp.command = false;
+    }
+
+    fn dhcp_start(&mut self, ctx: &mut Ctx) {
+        self.set_config(IpConfig::default());
+        self.dhcp.xid = self.dhcp.xid.wrapping_add(1);
+        self.dhcp.state = DhcpState::Selecting;
+        self.dhcp.tries = 0;
+        self.dhcp.offer = None;
+        ctx.event(SimEvent::ConfigChanged { device: ctx.device });
+        self.dhcp_send(ctx);
+    }
+
+    /// Sends the message that fits the current step, and waits for the answer.
+    fn dhcp_send(&mut self, ctx: &mut Ctx) {
+        self.dhcp.tries += 1;
+        let (kind, your_ip, server) = match (self.dhcp.state, self.dhcp.offer) {
+            (DhcpState::Requesting, Some((server, ip))) => {
+                (DhcpKind::Request, Some(ip), Some(server))
+            }
+            _ => (DhcpKind::Discover, None, None),
+        };
+        ctx.note(match kind {
+            DhcpKind::Request => format!(
+                "DHCP: the client accepts the offer and asks the server for {}.",
+                your_ip.map(|a| a.to_string()).unwrap_or_default()
+            ),
+            _ => format!(
+                "DHCP: this device has no address, so it broadcasts a discover to find a server (try {} of {DHCP_TRIES}).",
+                self.dhcp.tries
+            ),
+        });
+        let message = Dhcp {
+            kind,
+            xid: self.dhcp.xid,
+            client: self.mac,
+            your_ip,
+            server,
+            mask: None,
+            gateway: None,
+            dns: None,
+        };
+        let packet = Ipv4Packet {
+            src: Ipv4Addr::UNSPECIFIED,
+            dst: Ipv4Addr::BROADCAST,
+            ttl: DEFAULT_TTL,
+            body: IpBody::Dhcp(message),
+        };
+        self.transmit(ctx, Mac::BROADCAST, packet);
+        ctx.timer(DHCP_RETRY_AFTER, Timer::DhcpRetry(self.dhcp.xid));
+    }
+
+    fn dhcp_timeout(&mut self, ctx: &mut Ctx, xid: u32) {
+        let waiting = matches!(
+            self.dhcp.state,
+            DhcpState::Selecting | DhcpState::Requesting
+        );
+        if !waiting || xid != self.dhcp.xid {
+            return;
+        }
+        if self.dhcp.tries < DHCP_TRIES {
+            self.dhcp_send(ctx);
+            return;
+        }
+        self.dhcp.state = DhcpState::Failed;
+        ctx.note("DHCP: no server answered, so this device stays without an address.");
+        ctx.event(SimEvent::ConfigChanged { device: ctx.device });
+        self.dhcp_finish_command(ctx, "No DHCPOFFERS received.\r\n");
+    }
+
+    /// Shows the outcome of `dhclient` and brings the prompt back.
+    fn dhcp_finish_command(&mut self, ctx: &mut Ctx, text: &str) {
+        if std::mem::take(&mut self.dhcp.command) {
+            ctx.terminal(text);
+            self.prompt(ctx);
+        }
+    }
+
+    fn on_dhcp(&mut self, ctx: &mut Ctx, d: Dhcp) {
+        match d.kind {
+            DhcpKind::Discover | DhcpKind::Request => self.dhcp_serve(ctx, d),
+            DhcpKind::Offer | DhcpKind::Ack => self.dhcp_reply(ctx, d),
+        }
+    }
+
+    /// The server side: answers a discover with an offer and a request with an acknowledgement.
+    fn dhcp_serve(&mut self, ctx: &mut Ctx, d: Dhcp) {
+        let (Some(my_ip), Some(mask)) = (self.cfg.ip, self.cfg.mask) else {
+            ctx.note("DHCP: this device has no address yet, so it cannot serve one.");
+            return;
+        };
+        if !self.services.dhcp.enabled || self.kind != Kind::Server {
+            ctx.note("DHCP: this device is not a DHCP server, so the message is ignored.");
+            return;
+        }
+        if d.kind == DhcpKind::Request && d.server.is_some_and(|s| s != my_ip) {
+            ctx.note("DHCP: the client chose another server, so this one ignores the request.");
+            return;
+        }
+        let mut taken = vec![my_ip];
+        taken.extend(self.cfg.gateway);
+        let granted = if d.kind == DhcpKind::Discover {
+            self.services.dhcp.allocate(d.client, &taken)
+        } else {
+            self.services
+                .dhcp
+                .leased_to(d.client)
+                .filter(|ip| Some(*ip) == d.your_ip)
+        };
+        let Some(ip) = granted else {
+            ctx.note(if d.kind == DhcpKind::Discover {
+                "DHCP: the pool has no free address left, so there is no offer."
+            } else {
+                "DHCP: that address is not leased to this client, so the request is ignored."
+            });
+            return;
+        };
+        let kind = if d.kind == DhcpKind::Discover {
+            ctx.note(format!(
+                "DHCP: a discover from {}. The server offers {ip} from its pool.",
+                d.client.cisco()
+            ));
+            DhcpKind::Offer
+        } else {
+            ctx.note(format!(
+                "DHCP: the request for {ip} is accepted. The server acknowledges it, and {} may use the address.",
+                d.client.cisco()
+            ));
+            DhcpKind::Ack
+        };
+        ctx.event(SimEvent::ConfigChanged { device: ctx.device });
+        let reply = Dhcp {
+            kind,
+            xid: d.xid,
+            client: d.client,
+            your_ip: Some(ip),
+            server: Some(my_ip),
+            mask: Some(mask),
+            gateway: self.cfg.gateway,
+            dns: None,
+        };
+        let packet = Ipv4Packet {
+            src: my_ip,
+            dst: Ipv4Addr::BROADCAST,
+            ttl: DEFAULT_TTL,
+            body: IpBody::Dhcp(reply),
+        };
+        // The client has no address to ARP for, so the reply goes to the MAC it put in the message.
+        self.transmit(ctx, d.client, packet);
+    }
+
+    /// The client side: takes the first offer, then the acknowledgement.
+    fn dhcp_reply(&mut self, ctx: &mut Ctx, d: Dhcp) {
+        if !self.dhcp_mode || d.client != self.mac || d.xid != self.dhcp.xid {
+            ctx.note("DHCP: this message is not an answer to a request from this device, so it is ignored.");
+            return;
+        }
+        let (Some(ip), Some(server)) = (d.your_ip, d.server) else {
+            return;
+        };
+        match (d.kind, self.dhcp.state) {
+            (DhcpKind::Offer, DhcpState::Selecting) => {
+                ctx.note(format!("DHCP: the server {server} offers {ip}."));
+                self.dhcp.state = DhcpState::Requesting;
+                self.dhcp.offer = Some((server, ip));
+                self.dhcp.tries = 0;
+                self.dhcp_send(ctx);
+            }
+            (DhcpKind::Ack, DhcpState::Requesting) if self.dhcp.offer == Some((server, ip)) => {
+                self.dhcp.state = DhcpState::Bound;
+                self.set_config(IpConfig {
+                    ip: Some(ip),
+                    mask: d.mask.or(Some(default_mask(ip))),
+                    gateway: d.gateway,
+                    dns: d.dns,
+                });
+                ctx.note(format!(
+                    "DHCP: the server {server} confirms {ip}. This device now has an address."
+                ));
+                ctx.event(SimEvent::ConfigChanged { device: ctx.device });
+                self.dhcp_finish_command(
+                    ctx,
+                    &format!("DHCPACK of {ip} from {server}\r\nbound to {ip}\r\n"),
+                );
+            }
+            _ => ctx.note("DHCP: this message does not fit the current step, so it is ignored."),
+        }
+    }
+
+    pub fn leases(&self) -> Vec<LeaseRow> {
+        self.services.dhcp.leases()
     }
 
     pub fn clear_arp(&mut self) {
@@ -294,6 +576,11 @@ impl Pc {
     }
 
     fn on_ipv4(&mut self, ctx: &mut Ctx, packet: Ipv4Packet) {
+        if let IpBody::Dhcp(d) = packet.body {
+            ctx.note("Layer 3: a DHCP message may arrive before this device has an address, so the destination is not checked.");
+            self.on_dhcp(ctx, d);
+            return;
+        }
         if Some(packet.dst) != self.cfg.ip {
             ctx.note(format!(
                 "Layer 3: the destination {} is not the address of this PC, and a host does not forward packets, so it is dropped.",
@@ -325,6 +612,7 @@ impl Pc {
             IpBody::Rip(_) => {
                 ctx.note("RIP: a PC does not run a routing protocol, so it ignores the message.")
             }
+            IpBody::Dhcp(_) => {}
             IpBody::Icmp(Icmp::Unreachable { why, id, seq }) => {
                 let text = match why {
                     Unreachable::Net => "Destination Net Unreachable",
@@ -522,6 +810,7 @@ impl Pc {
                     self.ping_check_done(ctx);
                 }
             }
+            Timer::DhcpRetry(xid) => self.dhcp_timeout(ctx, xid),
             Timer::RipTick => {}
             Timer::PduTimeout(pdu) => {
                 let before = self.echo_pdus.len();
@@ -657,6 +946,9 @@ impl Pc {
         ctx.terminal("^C\r\n");
         if self.ping.is_some() {
             self.ping_finish(ctx);
+        } else if self.dhcp.command {
+            self.dhcp.command = false;
+            self.prompt(ctx);
         } else {
             self.prompt(ctx);
         }
@@ -665,7 +957,7 @@ impl Pc {
     // Terminal
 
     pub fn exec(&mut self, ctx: &mut Ctx, line: &str) {
-        if self.ping.is_some() {
+        if self.ping.is_some() || self.dhcp.command {
             return; // a command is still running
         }
         let words: Vec<&str> = line.split_whitespace().collect();
@@ -682,6 +974,11 @@ impl Pc {
                 }
             }
             "arp" => self.cmd_arp(ctx, args),
+            "dhclient" => {
+                if self.cmd_dhclient(ctx) {
+                    return; // the prompt comes back when the server has answered or the tries run out
+                }
+            }
             "hostname" => ctx.terminal(format!("{}\r\n", self.name.to_lowercase())),
             "clear" => ctx.terminal("\x1b[2J\x1b[3J\x1b[H"),
             "traceroute" | "nslookup" | "curl" => {
@@ -744,6 +1041,19 @@ impl Pc {
         });
         ctx.terminal(format!("PING {dst} 56 bytes of data.\r\n"));
         self.ping_send(ctx);
+        true
+    }
+
+    /// Asks a DHCP server for an address. Returns true when the client now waits for the answer.
+    fn cmd_dhclient(&mut self, ctx: &mut Ctx) -> bool {
+        if !self.link_up {
+            ctx.terminal("dhclient: eth0: no link, so there is nobody to ask\r\n");
+            return false;
+        }
+        self.dhcp_mode = true;
+        self.dhcp.command = true;
+        ctx.terminal("Listening on eth0. Sending DHCPDISCOVER.\r\n");
+        self.dhcp_start(ctx);
         true
     }
 
@@ -820,6 +1130,7 @@ impl Pc {
                     let mut cfg = self.cfg;
                     cfg.ip = Some(ip);
                     cfg.mask = Some(mask);
+                    self.dhcp_stop();
                     self.set_config(cfg);
                     ctx.event(SimEvent::ConfigChanged { device: ctx.device });
                 }
@@ -832,6 +1143,7 @@ impl Pc {
                 cfg.ip = None;
                 cfg.mask = None;
                 cfg.gateway = None;
+                self.dhcp_stop();
                 self.set_config(cfg);
                 ctx.event(SimEvent::ConfigChanged { device: ctx.device });
             }
@@ -955,5 +1267,6 @@ const HELP: &str = "Commands:\r\n\
   ip link                         show the link state\r\n\
   arp [-a] [-d ADDR]              show or delete ARP cache entries\r\n\
   ping [-c N] ADDR                send echo requests, 4 by default\r\n\
+  dhclient                        ask a DHCP server for an address\r\n\
   hostname                        show the host name\r\n\
   clear                           clear the screen\r\n";
