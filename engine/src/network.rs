@@ -958,12 +958,10 @@ impl Network {
             crate::services::DhcpService::check(first, size, cfg.ip.zip(cfg.mask))?;
         }
         let dhcp = &mut pc.services.dhcp;
-        if dhcp.first != first || dhcp.size != size {
-            dhcp.clear_leases();
-        }
         dhcp.enabled = dhcp_enabled;
         dhcp.first = first;
         dhcp.size = size;
+        dhcp.trim_leases();
         Ok(())
     }
 

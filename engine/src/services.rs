@@ -41,8 +41,16 @@ impl DhcpService {
             .collect()
     }
 
-    pub fn clear_leases(&mut self) {
-        self.leases.clear();
+    /// Drops leases that fall outside the pool after it changed.
+    pub fn trim_leases(&mut self) {
+        let (first, size) = (self.first, self.size);
+        self.leases.retain(|(_, ip)| match first {
+            Some(f) => {
+                let (a, f) = (u32::from(*ip), u32::from(f));
+                a >= f && a < f + u32::from(size)
+            }
+            None => false,
+        });
     }
 
     /// Checks pool settings against the address of the server that will hand them out.

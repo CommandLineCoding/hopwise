@@ -319,3 +319,23 @@ fn a_server_that_is_not_serving_ignores_discovers() {
     net.run_until_idle();
     assert_eq!(config(&mut net, 1)["dhcp_state"], json!("failed"));
 }
+
+#[test]
+fn shrinking_the_pool_keeps_the_leases_that_still_fit() {
+    let mut net = lab();
+    use_dhcp(&mut net, 1);
+    use_dhcp(&mut net, 2);
+    net.run_until_idle();
+    assert_eq!(pool(&mut net, 4, "192.168.1.100", 1)["ok"], json!(true));
+    let snap = cmd(&mut net, json!({"cmd": "snapshot", "device": 4}));
+    let leases = snap["snapshot"]["services"]["leases"]
+        .as_array()
+        .unwrap()
+        .len();
+    assert_eq!(leases, 1);
+    // The client that lost its lease asks again and finds the pool full.
+    use_dhcp(&mut net, 2);
+    net.run_until_idle();
+    assert_eq!(config(&mut net, 2)["dhcp_state"], json!("failed"));
+    assert_eq!(config(&mut net, 1)["ip"], json!("192.168.1.100"));
+}
