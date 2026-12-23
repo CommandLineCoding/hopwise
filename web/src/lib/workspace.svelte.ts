@@ -389,10 +389,15 @@ export class Workspace {
         rip: { enabled: snapshot.rip.enabled, networks: [...snapshot.rip.networks] },
       };
       if (subs.length > 0) settings.subs = subs;
+      if (snapshot.acls.length > 0) {
+        settings.acls = snapshot.acls.map((a) => ({ name: a.name, kind: a.extended ? 'extended' : 'standard', rules: a.rules.map((r) => r.text) }));
+        const bindings = snapshot.acl_bindings.map((b) => ({ port: b.port, inbound: b.inbound, outbound: b.outbound }));
+        if (bindings.length > 0) settings.aclBindings = bindings;
+      }
       if (snapshot.ospf.enabled) {
         settings.ospf = { enabled: true, process: snapshot.ospf.process, networks: snapshot.ospf.networks.map((n) => ({ ...n })) };
       }
-      if (JSON.stringify(settings) === JSON.stringify(current.router) && current.name === snapshot.name) return;
+      if (stable(settings) === stable(current.router) && current.name === snapshot.name) return;
       this.lab.checkpoint();
       this.lab.setRouter(device, settings);
       if (current.name !== snapshot.name) this.lab.rename(device, snapshot.name);
@@ -405,7 +410,7 @@ export class Workspace {
     if (snapshot?.kind === 'switch') {
       // A command typed at the switch's prompt: the lab follows, so Save and Share agree.
       const next = switchSettingsFrom(snapshot);
-      if (current.name === snapshot.name && JSON.stringify(current.switch ?? { shutdown: [] }) === JSON.stringify(next)) return;
+      if (current.name === snapshot.name && stable(current.switch ?? { shutdown: [] }) === stable(next)) return;
       this.lab.checkpoint();
       this.lab.setSwitch(device, next);
       if (current.name !== snapshot.name) this.lab.rename(device, snapshot.name);
@@ -547,6 +552,11 @@ export class Workspace {
   fit() {
     this.fitRequest++;
   }
+}
+
+/** JSON with the keys in order, so two copies of one setting compare equal however they were made. */
+function stable(value: unknown): string {
+  return JSON.stringify(value, (_, v) => (v && typeof v === 'object' && !Array.isArray(v) ? Object.fromEntries(Object.entries(v).sort(([a], [b]) => a.localeCompare(b))) : v));
 }
 
 /** What the lab should store for a switch, from what the engine reports. */

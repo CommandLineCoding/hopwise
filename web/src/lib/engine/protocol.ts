@@ -173,6 +173,8 @@ export interface RouterSnapshot {
     neighbors: { router_id: string; state: 'FULL' | 'INIT'; dead_s: number; address: string; port: string }[];
     database: { router_id: string; seq: number; links: number }[];
   };
+  acls: { name: string; extended: boolean; rules: { text: string; hits: number }[] }[];
+  acl_bindings: { port: string; inbound: string; outbound: string }[];
   arp: { ip: string; mac: string; port: string; age_s: number }[];
   traffic: TrafficRow[];
 }

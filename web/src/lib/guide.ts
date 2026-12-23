@@ -581,6 +581,25 @@ export const chapters: Chapter[] = [
           },
         ],
       },
+      {
+        id: '3.17',
+        num: '3.17',
+        title: 'Access lists and port forwarding',
+        blocks: [
+          {
+            t: 'p',
+            text: 'An access list is a series of lines that decide which packets a router lets through. Each line permits or denies, and the router reads them from the top: the first line that matches decides. A packet that matches no line is denied, because every list ends with an invisible deny. A standard list, numbered 1 to 99 or named, looks only at the source address. An extended list, numbered 100 to 199 or named, looks at the protocol (ip, icmp, tcp or udp), the source, the destination and, for tcp and udp, the destination port. An address is written as any, as host followed by an address, or as an address followed by a wildcard mask, which is the subnet mask turned over, so 0.0.0.255 covers a /24.',
+          },
+          {
+            t: 'p',
+            text: 'A list does nothing until it is applied to a port, for packets coming in or for packets going out. Write the lists in the Access lists section of the Config tab of a router and choose, for each port, the list for each direction, or use the CLI: `access-list 101 deny ip host 192.168.1.10 host 192.168.3.2`, `access-list 101 permit ip any any`, and under the interface `ip access-group 101 in`. A named list is written with `ip access-list extended NAME`. `show access-lists` counts the packets each line has matched. A list does not know about replies, so a line that denies traffic to a host also stops the answers that go to it.',
+          },
+          {
+            t: 'p',
+            text: 'A ping that a list refuses gets an ICMP message from the router, and the PC prints Packet filtered. A TCP connection that is refused gets no answer, so curl waits and times out. Port forwarding is the opposite of a block: on a home router or wireless router, a forward sends a TCP port on the internet side to a port of a host inside, so a device on the internet can reach a server behind the router. Add forwards in the Config tab of the router. Without one, the router drops a connection from the internet, because nothing inside asked for it.',
+          },
+        ],
+      },
     ],
     summary: [
       'A PC has Config, Terminal, Browser, Mail, Tables and Traffic tabs. A switch has Config, CLI, Tables and Traffic.',

@@ -587,6 +587,7 @@ export class SimStore {
       await this.call({ cmd: 'set_subinterface', device, port: s.port, vlan: s.vlan, ip: s.ip, mask: s.mask, admin_up: s.up });
     }
     await this.call({ cmd: 'set_rip', device, enabled: settings.rip.enabled, networks: settings.rip.networks });
+    await this.call({ cmd: 'set_acls', device, acls: settings.acls ?? [], bindings: settings.aclBindings ?? [] });
     const o = settings.ospf;
     await this.call({ cmd: 'set_ospf', device, enabled: o?.enabled ?? false, process: o?.process ?? 1, networks: o?.networks ?? [] });
     return this.refresh(device);
@@ -724,7 +725,13 @@ export class SimStore {
       pool_size: home.pool.size,
     });
     this.snapshots[device] = reply.snapshot;
-    return reply.snapshot;
+    const forwarded = await this.call<{ snapshot: WirelessRouterSnapshot }>({
+      cmd: 'set_port_forwards',
+      device,
+      forwards: (home.forwards ?? []).map((f) => ({ port: f.port, ip: f.ip, inside_port: f.insidePort })),
+    });
+    this.snapshots[device] = forwarded.snapshot;
+    return forwarded.snapshot;
   }
 
   switchSnapshot(device: number): SwitchSnapshot | null {

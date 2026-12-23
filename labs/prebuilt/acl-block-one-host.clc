@@ -183,7 +183,7 @@
         ]
       },
       {
-        "text": "On the CLI tab of R1 write an extended list that stops PC0 from reaching Server0 and lets everything else through. Type: configure terminal, access-list 101 deny ip host 192.168.1.10 host 192.168.3.2, access-list 101 permit ip any any",
+        "text": "On R1 write an extended list that stops PC0 from reaching Server0 and lets everything else through. Use the Access lists section of the Config tab, or the CLI tab: configure terminal, access-list 101 deny ip host 192.168.1.10 host 192.168.3.2, access-list 101 permit ip any any",
         "checks": [
           {
             "kind": "command",
@@ -210,7 +210,7 @@
         ]
       },
       {
-        "text": "Apply the list on the interface that faces the PCs, for packets coming in: interface g0/0 and ip access-group 101 in",
+        "text": "Apply the list on the interface that faces the PCs, for packets coming in: g0/0, in. In the CLI that is interface g0/0 and ip access-group 101 in",
         "checks": [
           {
             "kind": "command",

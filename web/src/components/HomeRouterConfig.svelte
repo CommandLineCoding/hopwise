@@ -16,6 +16,11 @@
   let enabled = $state(true);
   let first = $state('');
   let size = $state('50');
+  let forwards = $state<{ port: number; ip: string; insidePort: number }[]>([]);
+  let newPort = $state('');
+  let newIp = $state('');
+  let newInsidePort = $state('');
+  let forwardProblem = $state('');
   let problem = $state('');
   let nameProblem = $state('');
   let seen = '';
@@ -30,6 +35,7 @@
     enabled = saved.pool.enabled;
     first = saved.pool.first;
     size = String(saved.pool.size);
+    forwards = (saved.forwards ?? []).map((f) => ({ ...f }));
     problem = '';
     nameProblem = '';
   });
@@ -63,6 +69,28 @@
     }
   });
 
+  function addForward() {
+    forwardProblem = '';
+    const port = Number(newPort);
+    const inside = Number(newInsidePort || newPort);
+    if (![port, inside].every((n) => Number.isInteger(n) && n >= 1 && n <= 65535)) {
+      forwardProblem = 'A port is a whole number from 1 to 65535.';
+      return;
+    }
+    if (!isIpv4(newIp.trim())) {
+      forwardProblem = 'Give the address of the host inside, such as 192.168.0.50.';
+      return;
+    }
+    if (forwards.some((f) => f.port === port)) {
+      forwardProblem = `Port ${port} is already forwarded.`;
+      return;
+    }
+    forwards.push({ port, ip: newIp.trim(), insidePort: inside });
+    newPort = '';
+    newIp = '';
+    newInsidePort = '';
+  }
+
   async function apply() {
     if (locked) return;
     const parsed = parseAddress(address);
@@ -79,7 +107,7 @@
       problem = 'Give the first address of the pool, and a size from 1 to 254.';
       return;
     }
-    const next: HomeSettings = { address: parsed.ip, mask: parsed.mask || '255.255.255.0', pool: { enabled, first, size: Number.isInteger(count) ? count : saved.pool.size } };
+    const next: HomeSettings = { address: parsed.ip, mask: parsed.mask || '255.255.255.0', pool: { enabled, first, size: Number.isInteger(count) ? count : saved.pool.size }, ...(forwards.length > 0 ? { forwards: forwards.map((f) => ({ ...f })) } : {}) };
     problem = (await ws.applyHome(id, next)) ?? '';
   }
 
@@ -127,6 +155,28 @@
   {/if}
 
   <div>
+    <span class="label">Port forwarding</span>
+    {#if forwards.length > 0}
+      <table class="fwd">
+        <thead><tr><th>Internet port</th><th>Host inside</th><th>Port</th><th></th></tr></thead>
+        <tbody>
+          {#each forwards as f, i (f.port)}
+            <tr><td>{f.port}</td><td class="mono">{f.ip}</td><td>{f.insidePort}</td><td><button type="button" class="link" onclick={() => forwards.splice(i, 1)} disabled={locked} aria-label="Remove the forward of port {f.port}">Remove</button></td></tr>
+          {/each}
+        </tbody>
+      </table>
+    {/if}
+    <div class="addfwd">
+      <input class="field" bind:value={newPort} placeholder="8080" inputmode="numeric" aria-label="Internet port to forward" disabled={locked} />
+      <input class="field" bind:value={newIp} placeholder="192.168.0.50" aria-label="Address of the host inside" spellcheck="false" disabled={locked} />
+      <input class="field" bind:value={newInsidePort} placeholder="80" inputmode="numeric" aria-label="Port of the host inside" onkeydown={(e) => { if (e.key === 'Enter') { e.preventDefault(); addForward(); } }} disabled={locked} />
+      <button type="button" class="btn" onclick={addForward} disabled={locked}>Add</button>
+    </div>
+    {#if forwardProblem}<p class="problem" role="alert">{forwardProblem}</p>{/if}
+    <p class="note">A TCP connection from the internet to the router's public address and that port goes to the host inside. Without a forward the router drops it, because nothing inside asked for it. Press Apply to save the list.</p>
+  </div>
+
+  <div>
     <span class="label">Internet port</span>
     <p class="status" role="status">{internet}</p>
   </div>
@@ -151,6 +201,36 @@
 <p class="note">A home router hands out addresses on its own, so devices behind it need no manual setup. Its internet port gets an address from the provider side, and NAT shares that one address between everything inside.</p>
 
 <style>
+  .fwd {
+    width: 100%;
+    margin: 6px 0;
+    border-collapse: collapse;
+    font-size: 12.5px;
+  }
+  .fwd th {
+    padding: 4px 8px 4px 0;
+    border-bottom: 1px solid var(--border);
+    text-align: left;
+    font-weight: 600;
+    color: var(--text-2);
+  }
+  .fwd td {
+    padding: 4px 8px 4px 0;
+  }
+  .link {
+    padding: 0;
+    border: 0;
+    background: transparent;
+    font-size: 12.5px;
+    color: var(--accent);
+    text-decoration: underline;
+  }
+  .addfwd {
+    display: grid;
+    grid-template-columns: 76px 1fr 60px auto;
+    gap: 6px;
+    margin-top: 6px;
+  }
   .home {
     display: flex;
     flex-direction: column;

@@ -1,5 +1,5 @@
 import { portNames } from './ports';
-import { switchIsEmpty, emptyCloud, emptyHome, emptyRouter, emptyServices, emptyWireless, hasRadio, isHost, type RouterSettings, type CableKind, type DeviceKind, type IpSettings, type LabData, type LabDevice, type LabLink, type LabNote, type ServerServices, type SwitchSettings, type WirelessSettings, type HomeSettings, type CloudSettings, type MailAccount, type Guide, type GuideCheck, type GuideStep, type SwitchPortSetting, type SubInterfaceSetting } from './types';
+import { switchIsEmpty, emptyCloud, emptyHome, emptyRouter, emptyServices, emptyWireless, hasRadio, isHost, type RouterSettings, type CableKind, type DeviceKind, type IpSettings, type LabData, type LabDevice, type LabLink, type LabNote, type ServerServices, type SwitchSettings, type WirelessSettings, type HomeSettings, type CloudSettings, type MailAccount, type Guide, type GuideCheck, type GuideStep, type SwitchPortSetting, type SubInterfaceSetting, type AclSetting, type AclBinding } from './types';
 
 export const FORMAT = 'hopwise-lab';
 export const VERSION = 1;
@@ -111,6 +111,15 @@ function readHome(value: unknown): HomeSettings {
       first: typeof value.pool.first === 'string' ? value.pool.first.slice(0, 15) : home.pool.first,
       size: isInt(value.pool.size) && value.pool.size >= 1 && value.pool.size <= 254 ? value.pool.size : home.pool.size,
     };
+  }
+  if (Array.isArray(value.forwards)) {
+    const forwards: NonNullable<HomeSettings['forwards']> = [];
+    const port = (v: unknown): v is number => isInt(v) && v >= 1 && v <= 65535;
+    for (const f of value.forwards.slice(0, 16)) {
+      if (!isObject(f) || !port(f.port) || !port(f.insidePort) || typeof f.ip !== 'string' || forwards.some((x) => x.port === f.port)) continue;
+      forwards.push({ port: f.port, ip: f.ip.slice(0, 15), insidePort: f.insidePort });
+    }
+    if (forwards.length > 0) home.forwards = forwards;
   }
   return home;
 }
@@ -261,6 +270,26 @@ function readRouter(value: unknown, ports: string[]): RouterSettings {
       subs.push({ port: sInfo.port, vlan: sInfo.vlan, ip: text(sInfo.ip), mask: text(sInfo.mask), up: sInfo.up !== false });
     }
     if (subs.length > 0) settings.subs = subs;
+  }
+  if (Array.isArray(value.acls)) {
+    const acls: AclSetting[] = [];
+    for (const a of value.acls.slice(0, 16)) {
+      if (!isObject(a) || typeof a.name !== 'string' || !/^[A-Za-z0-9_-]{1,32}$/.test(a.name) || (a.kind !== 'standard' && a.kind !== 'extended') || acls.some((x) => x.name === a.name)) continue;
+      const rules = Array.isArray(a.rules) ? a.rules.filter((r): r is string => typeof r === 'string').map((r) => r.slice(0, 160)).slice(0, 64) : [];
+      acls.push({ name: a.name, kind: a.kind, rules });
+    }
+    if (acls.length > 0) settings.acls = acls;
+  }
+  if (Array.isArray(value.aclBindings) && settings.acls) {
+    const names = new Set(settings.acls.map((a) => a.name));
+    const bindings: AclBinding[] = [];
+    for (const b of value.aclBindings.slice(0, 40)) {
+      if (!isObject(b) || typeof b.port !== 'string' || !/^g0\/\d+(\.\d+)?$/.test(b.port)) continue;
+      const inbound = typeof b.inbound === 'string' && names.has(b.inbound) ? b.inbound : '';
+      const outbound = typeof b.outbound === 'string' && names.has(b.outbound) ? b.outbound : '';
+      if (inbound || outbound) bindings.push({ port: b.port, inbound, outbound });
+    }
+    if (bindings.length > 0) settings.aclBindings = bindings;
   }
   if (Array.isArray(value.routes)) {
     for (const r of value.routes.slice(0, MAX_ROUTES)) {
