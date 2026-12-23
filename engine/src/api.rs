@@ -105,6 +105,19 @@ pub enum Command {
         port: String,
         up: bool,
     },
+    /// Makes a router a home router: DHCP on both sides and NAT.
+    MakeHome {
+        device: DeviceId,
+        lan: String,
+        wan: String,
+    },
+    /// The DHCP pool on the home side of a home router.
+    SetHomePool {
+        device: DeviceId,
+        enabled: bool,
+        first: String,
+        size: u16,
+    },
     /// Sets the address of one router interface. An empty address clears it.
     SetInterface {
         device: DeviceId,
@@ -337,6 +350,20 @@ impl Network {
             }
             Command::SetPort { device, port, up } => {
                 self.set_port_enabled(device, &port, up)?;
+                self.apply(Command::Snapshot { device })
+            }
+            Command::MakeHome { device, lan, wan } => {
+                self.make_home(device, &lan, &wan)?;
+                self.apply(Command::Snapshot { device })
+            }
+            Command::SetHomePool {
+                device,
+                enabled,
+                first,
+                size,
+            } => {
+                let first = parse_optional("The first address", &first)?;
+                self.set_home_pool(device, enabled, first, size)?;
                 self.apply(Command::Snapshot { device })
             }
             Command::SetInterface {

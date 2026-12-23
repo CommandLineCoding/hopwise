@@ -165,6 +165,20 @@ pub struct ServiceSettings {
     pub dns_records: Vec<(String, std::net::Ipv4Addr)>,
 }
 
+/// What a home router shows besides the routing: its internet side, its DHCP pool and its NAT table.
+#[derive(Serialize)]
+pub struct HomeView {
+    /// `idle`, `waiting`, `bound` or `failed`.
+    pub wan_state: &'static str,
+    pub wan_ip: String,
+    pub dns: String,
+    pub dhcp_enabled: bool,
+    pub dhcp_first: String,
+    pub dhcp_size: u16,
+    pub leases: Vec<crate::services::LeaseRow>,
+    pub nat: Vec<crate::router::NatRow>,
+}
+
 #[derive(Serialize)]
 pub struct DnsRecordRow {
     pub name: String,
@@ -218,6 +232,7 @@ pub enum Snapshot {
         static_routes: Vec<StaticRow>,
         rip: RipRow,
         arp: Vec<RouterArpRow>,
+        home: Option<HomeView>,
         traffic: Vec<TrafficRow>,
     },
     Hub {
@@ -1092,6 +1107,46 @@ impl Network {
     }
 
     /// Turns RIP on or off for a router and sets the networks it covers.
+    /// Makes a router a home router. `lan` and `wan` are port names such as g0/0.
+    pub fn make_home(&mut self, id: DeviceId, lan: &str, wan: &str) -> Result<(), String> {
+        let (lan, wan) = {
+            let d = self.devices.get(&id).ok_or(format!("no device {id}"))?;
+            if !matches!(d, Device::Router(_)) {
+                return Err("only a router can be a home router".to_string());
+            }
+            let find = |name: &str| {
+                d.port_index(name)
+                    .ok_or(format!("{} has no port {name}", d.name()))
+            };
+            (find(lan)?, find(wan)?)
+        };
+        if lan == wan {
+            return Err("the home side and the internet side are different ports".to_string());
+        }
+        if let Some(Device::Router(r)) = self.devices.get_mut(&id) {
+            r.make_home(id, lan, wan);
+        }
+        Ok(())
+    }
+
+    /// The DHCP pool on the home side of a home router.
+    pub fn set_home_pool(
+        &mut self,
+        id: DeviceId,
+        enabled: bool,
+        first: Option<std::net::Ipv4Addr>,
+        size: u16,
+    ) -> Result<(), String> {
+        let Some(Device::Router(r)) = self.devices.get_mut(&id) else {
+            return Err("only a home router has a pool".to_string());
+        };
+        if r.wan_port().is_none() {
+            return Err("only a home router has a pool".to_string());
+        }
+        r.set_home_pool(enabled, first, size);
+        Ok(())
+    }
+
     pub fn set_rip(
         &mut self,
         id: DeviceId,
@@ -1254,6 +1309,24 @@ impl Network {
                 static_routes: r.static_rows(),
                 rip: r.rip_row(),
                 arp: r.arp_rows(self.now),
+                home: r.wan_state().map(|state| HomeView {
+                    wan_state: state.label(),
+                    wan_ip: r
+                        .wan_port()
+                        .and_then(|p| r.interface_rows().into_iter().nth(p))
+                        .map(|i| i.ip)
+                        .unwrap_or_default(),
+                    dns: r.home_dns().map(|a| a.to_string()).unwrap_or_default(),
+                    dhcp_enabled: r.home_pool().is_some_and(|p| p.0),
+                    dhcp_first: r
+                        .home_pool()
+                        .and_then(|p| p.1)
+                        .map(|a| a.to_string())
+                        .unwrap_or_default(),
+                    dhcp_size: r.home_pool().map(|p| p.2).unwrap_or(0),
+                    leases: r.home_leases(),
+                    nat: r.nat_rows(self.now),
+                }),
                 traffic: r.traffic(),
             },
             Device::Hub(h) => {
