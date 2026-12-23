@@ -351,7 +351,8 @@ fn the_command_line_configures_and_shows_ospf() {
     );
     let route = run(&mut net, "show ip route");
     assert!(route.contains("O - OSPF"), "{route}");
-    assert!(route.contains("O "), "{route}");
+    assert!(route.contains("[110/2] via"), "{route}");
+    assert!(!route.contains("R    "), "{route}");
     let database = run(&mut net, "show ip ospf database");
     assert!(database.contains("192.168.2.1"), "{database}");
     let overview = run(&mut net, "show ip ospf");
