@@ -16,6 +16,7 @@
     <p>Hopwise is part of Command Line Coding, an open-source community. Everyone who has contributed code, labs or fixes is listed in the repository on GitHub.</p>
     <h2>Source code</h2>
     <p><a class="mono" href={REPO_URL} rel="noopener">github.com/commandlinecoding/hopwise</a></p>
+    <p>If Hopwise helps you learn or teach networking, please star the repository on GitHub. A star is the easiest way to say it is useful, and it helps other students find the project.</p>
     <h2>Version</h2>
     <table>
       <thead><tr><th>Item</th><th>Value</th></tr></thead>

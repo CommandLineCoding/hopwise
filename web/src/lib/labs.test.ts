@@ -66,3 +66,32 @@ describe('community labs', () => {
     expect(parsed).toEqual([{ file: 'a.clc', unit: '3' }, { file: 'b.clc', unit: '2' }]);
   });
 });
+
+describe('guided labs', () => {
+  const guided = Object.entries(files).map(([path, text]) => ({ path, parsed: parse(text) })).filter((x) => x.parsed.ok && x.parsed.lab.guide);
+
+  it('ships at least one guided lab', () => {
+    expect(guided.length).toBeGreaterThan(5);
+  });
+
+  it.each(guided.map((g) => [g.path, g] as const))('%s only names devices that the lab has', (_path, g) => {
+    if (!g.parsed.ok || !g.parsed.lab.guide) return;
+    const lab = g.parsed.lab;
+    // A lab that starts empty names the devices the student is told to place.
+    if (lab.devices.length === 0) return;
+    const names = new Set(lab.devices.map((d) => d.name.toLowerCase()));
+    for (const step of lab.guide!.steps) {
+      for (const check of step.checks) {
+        const named = 'device' in check ? [check.device] : 'a' in check ? [check.a, check.b] : [];
+        for (const n of named) expect(names.has(n.toLowerCase()), `${check.label} names ${n}`).toBe(true);
+      }
+    }
+  });
+
+  it('gives every check a label', () => {
+    for (const g of guided) {
+      if (!g.parsed.ok) continue;
+      for (const step of g.parsed.lab.guide!.steps) for (const check of step.checks) expect(check.label.length).toBeGreaterThan(0);
+    }
+  });
+});

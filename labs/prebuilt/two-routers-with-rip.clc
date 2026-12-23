@@ -230,5 +230,110 @@
       "text": "192.168.3.0/24"
     }
   ],
-  "nextId": 19
+  "nextId": 19,
+  "guide": {
+    "title": "Two routers with RIP",
+    "steps": [
+      {
+        "text": "Address the routers",
+        "checks": [
+          {
+            "kind": "address",
+            "device": "R1",
+            "ip": "192.168.1.1",
+            "prefix": 24,
+            "label": "R1 has 192.168.1.1/24"
+          },
+          {
+            "kind": "address",
+            "device": "R1",
+            "ip": "10.0.0.1",
+            "prefix": 30,
+            "label": "R1 has 10.0.0.1/30"
+          },
+          {
+            "kind": "address",
+            "device": "R2",
+            "ip": "10.0.0.2",
+            "prefix": 30,
+            "label": "R2 has 10.0.0.2/30"
+          },
+          {
+            "kind": "address",
+            "device": "R2",
+            "ip": "192.168.3.1",
+            "prefix": 24,
+            "label": "R2 has 192.168.3.1/24"
+          }
+        ]
+      },
+      {
+        "text": "Turn RIP on for both routers",
+        "checks": [
+          {
+            "kind": "command",
+            "device": "R1",
+            "lines": [
+              "enable",
+              "show ip protocols"
+            ],
+            "expect": "rip",
+            "label": "R1 runs RIP",
+            "hint": "Open the Config tab of R1 and turn on RIP with its networks."
+          },
+          {
+            "kind": "command",
+            "device": "R2",
+            "lines": [
+              "enable",
+              "show ip protocols"
+            ],
+            "expect": "rip",
+            "label": "R2 runs RIP"
+          }
+        ]
+      },
+      {
+        "text": "Let each router learn the far LAN",
+        "checks": [
+          {
+            "kind": "command",
+            "device": "R1",
+            "lines": [
+              "enable",
+              "show ip route"
+            ],
+            "expect": "R    192.168.3.0/24",
+            "label": "R1 learned 192.168.3.0/24 from RIP",
+            "hint": "Name the networks 192.168.1.0 and 10.0.0.0 on R1."
+          },
+          {
+            "kind": "command",
+            "device": "R2",
+            "lines": [
+              "enable",
+              "show ip route"
+            ],
+            "expect": "R    192.168.1.0/24",
+            "label": "R2 learned 192.168.1.0/24 from RIP",
+            "hint": "Name the networks 10.0.0.0 and 192.168.3.0 on R2."
+          }
+        ]
+      },
+      {
+        "text": "Ping the server from PC0",
+        "checks": [
+          {
+            "kind": "command",
+            "device": "PC0",
+            "lines": [
+              "ping -c 1 192.168.3.2"
+            ],
+            "expect": "1 received",
+            "label": "PC0 can reach Server0"
+          }
+        ]
+      }
+    ]
+  }
 }

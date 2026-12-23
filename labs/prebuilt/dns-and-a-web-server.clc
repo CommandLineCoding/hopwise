@@ -120,5 +120,50 @@
       "text": "192.168.1.0/24"
     }
   ],
-  "nextId": 9
+  "nextId": 9,
+  "guide": {
+    "title": "DNS and a web server",
+    "steps": [
+      {
+        "text": "Fetch the page by name",
+        "checks": [
+          {
+            "kind": "command",
+            "device": "PC0",
+            "lines": [
+              "curl http://www.lab.local"
+            ],
+            "expect": "Server0 web page",
+            "label": "PC0 got the page of www.lab.local"
+          }
+        ]
+      },
+      {
+        "text": "Ask for a path that does not exist",
+        "checks": [
+          {
+            "kind": "command",
+            "device": "PC0",
+            "lines": [
+              "curl http://www.lab.local/nothing"
+            ],
+            "expect": "404 Not Found",
+            "label": "The server answers 404"
+          }
+        ]
+      },
+      {
+        "text": "Check that HTTP is on at Server0",
+        "checks": [
+          {
+            "kind": "service",
+            "device": "Server0",
+            "service": "http",
+            "label": "HTTP is on at Server0",
+            "hint": "Open the Services tab of Server0."
+          }
+        ]
+      }
+    ]
+  }
 }
