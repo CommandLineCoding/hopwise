@@ -1,0 +1,252 @@
+{
+  "format": "hopwise-lab",
+  "version": 1,
+  "name": "ospf-in-one-area",
+  "devices": [
+    {
+      "id": 1,
+      "kind": "pc",
+      "name": "PC0",
+      "x": 96,
+      "y": 120,
+      "config": {
+        "ip": "192.168.1.10",
+        "mask": "255.255.255.0",
+        "gateway": "192.168.1.1",
+        "dns": ""
+      }
+    },
+    {
+      "id": 2,
+      "kind": "pc",
+      "name": "PC1",
+      "x": 624,
+      "y": 120,
+      "config": {
+        "ip": "192.168.3.10",
+        "mask": "255.255.255.0",
+        "gateway": "192.168.3.1",
+        "dns": ""
+      }
+    },
+    {
+      "id": 3,
+      "kind": "router",
+      "name": "R1",
+      "x": 240,
+      "y": 168,
+      "ports": 4,
+      "router": {
+        "interfaces": {
+          "g0/0": {
+            "ip": "192.168.1.1",
+            "mask": "255.255.255.0",
+            "up": true
+          },
+          "g0/1": {
+            "ip": "10.0.12.1",
+            "mask": "255.255.255.252",
+            "up": true
+          },
+          "g0/2": {
+            "ip": "10.0.13.1",
+            "mask": "255.255.255.252",
+            "up": true
+          },
+          "g0/3": {
+            "ip": "",
+            "mask": "",
+            "up": true
+          }
+        },
+        "routes": [],
+        "rip": {
+          "enabled": false,
+          "networks": []
+        }
+      }
+    },
+    {
+      "id": 4,
+      "kind": "router",
+      "name": "R2",
+      "x": 360,
+      "y": 336,
+      "ports": 4,
+      "router": {
+        "interfaces": {
+          "g0/0": {
+            "ip": "192.168.2.1",
+            "mask": "255.255.255.0",
+            "up": true
+          },
+          "g0/1": {
+            "ip": "10.0.12.2",
+            "mask": "255.255.255.252",
+            "up": true
+          },
+          "g0/2": {
+            "ip": "10.0.23.1",
+            "mask": "255.255.255.252",
+            "up": true
+          },
+          "g0/3": {
+            "ip": "",
+            "mask": "",
+            "up": true
+          }
+        },
+        "routes": [],
+        "rip": {
+          "enabled": false,
+          "networks": []
+        }
+      }
+    },
+    {
+      "id": 5,
+      "kind": "router",
+      "name": "R3",
+      "x": 480,
+      "y": 168,
+      "ports": 4,
+      "router": {
+        "interfaces": {
+          "g0/0": {
+            "ip": "192.168.3.1",
+            "mask": "255.255.255.0",
+            "up": true
+          },
+          "g0/1": {
+            "ip": "10.0.23.2",
+            "mask": "255.255.255.252",
+            "up": true
+          },
+          "g0/2": {
+            "ip": "10.0.13.2",
+            "mask": "255.255.255.252",
+            "up": true
+          },
+          "g0/3": {
+            "ip": "",
+            "mask": "",
+            "up": true
+          }
+        },
+        "routes": [],
+        "rip": {
+          "enabled": false,
+          "networks": []
+        }
+      }
+    },
+    {
+      "id": 6,
+      "kind": "pc",
+      "name": "PC2",
+      "x": 360,
+      "y": 480,
+      "config": {
+        "ip": "192.168.2.10",
+        "mask": "255.255.255.0",
+        "gateway": "192.168.2.1",
+        "dns": ""
+      }
+    }
+  ],
+  "links": [
+    {
+      "id": 7,
+      "a": {
+        "device": 1,
+        "port": "eth0"
+      },
+      "b": {
+        "device": 3,
+        "port": "g0/0"
+      },
+      "cable": "cross"
+    },
+    {
+      "id": 8,
+      "a": {
+        "device": 6,
+        "port": "eth0"
+      },
+      "b": {
+        "device": 4,
+        "port": "g0/0"
+      },
+      "cable": "cross"
+    },
+    {
+      "id": 9,
+      "a": {
+        "device": 2,
+        "port": "eth0"
+      },
+      "b": {
+        "device": 5,
+        "port": "g0/0"
+      },
+      "cable": "cross"
+    },
+    {
+      "id": 10,
+      "a": {
+        "device": 3,
+        "port": "g0/1"
+      },
+      "b": {
+        "device": 4,
+        "port": "g0/1"
+      },
+      "cable": "cross"
+    },
+    {
+      "id": 11,
+      "a": {
+        "device": 4,
+        "port": "g0/2"
+      },
+      "b": {
+        "device": 5,
+        "port": "g0/1"
+      },
+      "cable": "cross"
+    },
+    {
+      "id": 12,
+      "a": {
+        "device": 3,
+        "port": "g0/2"
+      },
+      "b": {
+        "device": 5,
+        "port": "g0/2"
+      },
+      "cable": "cross"
+    }
+  ],
+  "notes": [
+    {
+      "id": 13,
+      "x": 96,
+      "y": 216,
+      "text": "192.168.1.0/24"
+    },
+    {
+      "id": 14,
+      "x": 624,
+      "y": 216,
+      "text": "192.168.3.0/24"
+    },
+    {
+      "id": 15,
+      "x": 456,
+      "y": 456,
+      "text": "192.168.2.0/24"
+    }
+  ],
+  "nextId": 16
+}

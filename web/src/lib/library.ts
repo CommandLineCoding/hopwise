@@ -35,8 +35,6 @@ export interface LibraryLab {
   source: 'prebuilt' | 'community';
 }
 
-const unavailable = (needs: string) => ({ needs });
-
 export const prebuilt: LibraryLab[] = [
   {
     id: 'straight-and-cross-over-cables',
@@ -224,11 +222,20 @@ export const prebuilt: LibraryLab[] = [
     id: 'ospf-in-one-area',
     title: 'OSPF in one area',
     unit: 3,
+    file: 'ospf-in-one-area.clc',
     devices: 6,
     preview: ['router', 'router', 'router'],
-    covers: 'Three routers in a single OSPF area, and the neighbour and route tables they build.',
-    tasks: ['Enable OSPF on every router.', 'Read the neighbour table.'],
-    ...unavailable('Needs OSPF'),
+    covers:
+      'Three routers joined in a triangle, each with a PC on its own network. The interfaces are addressed and OSPF is off. Turn it on, and the routers find each other, share one database and each work out the shortest path.',
+    tasks: [
+      'Open the Config tab of R1, turn OSPF on and add two networks: 10.0.0.0 with the wildcard 0.255.255.255, and 192.168.0.0 with 0.0.255.255. Apply. Do the same on R2 and R3.',
+      'Open the Tables tab of R1. It lists two neighbours in the FULL state, and a database of three routers, one for each of them.',
+      'Read the routing table of R1. The networks behind R2 and R3 are marked O. The LAN of R3 costs 2, one link and the final network.',
+      'Ping 192.168.3.10 from the terminal of PC0. It crosses the direct link between R1 and R3.',
+      'Delete the cable between R1 and R3. R1 loses a neighbour at once, and the route to 192.168.3.0 moves to the long way round through R2, at cost 3. Ping again.',
+      'Switch to Simulation mode and turn OSPF on for another router. Step through a hello to the group address 224.0.0.5, then the link state updates that follow.',
+      'Open the CLI tab of R1 and run show ip ospf neighbor, show ip ospf database and show ip route.',
+    ],
     source: 'prebuilt',
   },
   {

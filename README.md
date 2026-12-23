@@ -17,11 +17,11 @@ Site: https://hopwise.commandlinecoding.in
 - Simulation mode: an event list, step forward and back, the layers and headers of each PDU, and a capture on any cable.
 - Undo and redo, notes on the canvas, save and open `.clc` files, share links, a picture of the canvas, and a copy kept in the browser in case the tab closes.
 - Light and dark themes, and use without a network.
-- A guide in five chapters, a lab library with 16 labs that run and the rest listed with what they need, and the information pages: about, changes, privacy and how to contribute.
+- A guide in five chapters, a lab library with 17 labs that run and the rest listed with what they need, and the information pages: about, changes, privacy and how to contribute.
 
 ## Not built yet
 
-OSPF and other routing protocols. Also the floor plan view, the guided lab with its task checks, and the printable lab report. The design has all of them. Their controls show as disabled until they exist.
+Other routing protocols and serial links. Also the floor plan view, the guided lab with its task checks, and the printable lab report. The design has all of them. Their controls show as disabled until they exist.
 
 ## Running it
 
