@@ -3,11 +3,12 @@
   import { summaryFor } from '../lib/kinds';
   import { sim } from '../lib/sim.svelte';
   import { tabsFor, type PanelTab } from '../lib/workspace.svelte';
-  import { isHost } from '../lib/types';
+  import { isHost, offersWifi } from '../lib/types';
   import HubInfo from './HubInfo.svelte';
   import RouterConfig from './RouterConfig.svelte';
   import ServicesView from './ServicesView.svelte';
   import Icon from './Icon.svelte';
+  import HomeRouterConfig from './HomeRouterConfig.svelte';
   import PcConfig from './PcConfig.svelte';
   import SwitchConfig from './SwitchConfig.svelte';
   import TablesView from './TablesView.svelte';
@@ -59,9 +60,9 @@
     <div class="body" role="tabpanel">
       {#key `${device.id}:${ws.panelTab}`}
         {#if ws.panelTab === 'config'}
-          {#if isHost(device.kind)}<PcConfig id={device.id} />{:else if device.kind === 'router'}<RouterConfig id={device.id} />{:else}<SwitchConfig id={device.id} />{/if}
+          {#if isHost(device.kind)}<PcConfig id={device.id} />{:else if device.kind === 'wireless_router'}<HomeRouterConfig id={device.id} />{:else if device.kind === 'router'}<RouterConfig id={device.id} />{:else}<SwitchConfig id={device.id} />{/if}
         {:else if ws.panelTab === 'wireless'}
-          {#if device.kind === 'access_point'}<WirelessAp id={device.id} />{:else}<WirelessLaptop id={device.id} />{/if}
+          {#if offersWifi(device.kind)}<WirelessAp id={device.id} />{:else}<WirelessLaptop id={device.id} />{/if}
         {:else if ws.panelTab === 'info'}
           <HubInfo id={device.id} />
         {:else if ws.panelTab === 'cli'}

@@ -7,7 +7,7 @@ import { sim } from './sim.svelte';
 import { clearAutosave, rememberLab, writeAutosave } from './storage';
 import { portNames } from './ports';
 import { settingsFromEngine } from './addressing';
-import { hasRadio, isHost, type WirelessSettings, type ServerServices, type RouterSettings, type CableKind, type DeviceKind, type IpSettings, type LabData } from './types';
+import { hasRadio, isHost, offersWifi, type HomeSettings, type WirelessSettings, type ServerServices, type RouterSettings, type CableKind, type DeviceKind, type IpSettings, type LabData } from './types';
 
 export type Tool = 'select' | 'inspect' | 'delete' | 'note' | 'pdu';
 export type PanelTab = 'config' | 'wireless' | 'cli' | 'services' | 'terminal' | 'tables' | 'traffic' | 'info';
@@ -20,6 +20,7 @@ export function tabsFor(kind: DeviceKind, ports?: number): PanelTab[] {
     case 'pc':
       return ['config', 'terminal', 'tables', 'traffic'];
     case 'access_point':
+    case 'wireless_router':
       return ['config', 'wireless', 'tables', 'traffic'];
     case 'server':
       return ['config', 'services', 'terminal', 'traffic'];
@@ -194,7 +195,7 @@ export class Workspace {
     const allowed = tabsFor(kind, this.lab.device(device)?.ports);
     this.panelDevice = device;
     if (tab && allowed.includes(tab)) this.panelTab = tab;
-    else if (!allowed.includes(this.panelTab)) this.panelTab = isHost(kind) || kind === 'access_point' ? 'config' : kind === 'hub' ? 'info' : 'tables';
+    else if (!allowed.includes(this.panelTab)) this.panelTab = isHost(kind) || offersWifi(kind) ? 'config' : kind === 'hub' ? 'info' : 'tables';
     this.selected = device;
   }
 
@@ -211,6 +212,7 @@ export class Workspace {
     await this.guard(async () => {
       await sim.addDevice(d.id, d.kind, d.name, d.ports);
       if (d.wireless) await sim.setPosition(d.id, d.x, d.y);
+      if (d.home) await sim.setHome(d.id, d.home);
     });
     this.selected = d.id;
     this.selectedLink = null;
@@ -287,6 +289,19 @@ export class Workspace {
     }, 80);
   }
 
+  async applyHome(id: number, home: HomeSettings): Promise<string | null> {
+    try {
+      this.lab.checkpoint();
+      await sim.setHome(id, home);
+      this.lab.setHome(id, home);
+      return null;
+    } catch (error) {
+      this.lab.undo();
+      await this.guard(() => sim.syncLab(this.lab.data()));
+      return error instanceof EngineError ? error.message : 'The settings could not be applied.';
+    }
+  }
+
   async applyWireless(id: number, settings: WirelessSettings): Promise<string | null> {
     const kind = this.lab.device(id)?.kind;
     if (!kind) return 'The device is gone.';
@@ -348,7 +363,7 @@ export class Workspace {
       if (current.name !== snapshot.name) this.lab.rename(device, snapshot.name);
       return;
     }
-    if (snapshot?.kind === 'access_point') {
+    if (snapshot?.kind === 'access_point' || snapshot?.kind === 'wireless_router') {
       // The name may have changed from a rename. Joined laptops come and go with the radio, and none of that is saved.
       return;
     }

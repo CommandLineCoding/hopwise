@@ -238,3 +238,48 @@ describe('Wi-Fi in lab files', () => {
     expect(result.ok && result.lab.devices[1].ports).toBeUndefined();
   });
 });
+
+describe('wireless routers in lab files', () => {
+  it('round trips the network and the home settings', () => {
+    const lab: LabData = {
+      name: 'home',
+      devices: [
+        {
+          id: 1,
+          kind: 'wireless_router',
+          name: 'HomeRouter0',
+          x: 0,
+          y: 0,
+          wireless: { ssid: 'home-wifi', channel: 1, security: 'wpa2', passphrase: 'home-secret' },
+          home: { address: '192.168.0.1', mask: '255.255.255.0', pool: { enabled: true, first: '192.168.0.100', size: 50 } },
+        },
+      ],
+      links: [],
+      notes: [],
+      nextId: 3,
+    };
+    const result = parse(serialize(lab));
+    expect(result.ok && result.lab).toEqual(lab);
+  });
+
+  it('gives a wireless router with no settings the usual home network', () => {
+    const text = JSON.stringify({ format: 'hopwise-lab', version: 1, devices: [{ id: 1, kind: 'wireless_router', name: 'HomeRouter0', x: 0, y: 0 }], links: [] });
+    const result = parse(text);
+    const d = result.ok ? result.lab.devices[0] : undefined;
+    expect(d?.home).toEqual({ address: '192.168.0.1', mask: '255.255.255.0', pool: { enabled: true, first: '192.168.0.100', size: 50 } });
+    expect(d?.wireless?.ssid).toBe('HomeRouter0');
+  });
+
+  it('accepts the ports of a wireless router on a cable', () => {
+    const text = JSON.stringify({
+      format: 'hopwise-lab',
+      version: 1,
+      devices: [
+        { id: 1, kind: 'wireless_router', name: 'H', x: 0, y: 0 },
+        { id: 2, kind: 'pc', name: 'PC0', x: 0, y: 0 },
+      ],
+      links: [{ id: 3, a: { device: 2, port: 'eth0' }, b: { device: 1, port: 'lan1' }, cable: 'straight' }],
+    });
+    expect(parse(text).ok).toBe(true);
+  });
+});

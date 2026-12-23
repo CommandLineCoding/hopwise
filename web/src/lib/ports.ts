@@ -4,6 +4,7 @@ import { isHost, type DeviceKind } from './types';
 export function portNames(kind: DeviceKind, ports?: number): string[] {
   // A laptop that is Wi-Fi only has no port for a cable.
   if (kind === 'laptop' && ports === 1) return [];
+  if (kind === 'wireless_router') return ['internet', 'lan1', 'lan2', 'lan3', 'lan4'];
   if (isHost(kind) || kind === 'access_point') return ['eth0'];
   if (kind === 'bridge') return ['port 1', 'port 2'];
   if (kind === 'router') return Array.from({ length: ports ?? 2 }, (_, i) => `g0/${i}`);

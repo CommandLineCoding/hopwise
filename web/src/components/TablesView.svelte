@@ -11,6 +11,7 @@
   const sw = $derived(sim.switchSnapshot(id));
   const router = $derived(sim.routerSnapshot(id));
   const ap = $derived(sim.accessPointSnapshot(id));
+  const home = $derived(sim.wirelessRouterSnapshot(id));
   const where = (port: string) => (port.startsWith('wlan') ? 'Wi-Fi' : port);
   let copied = $state(false);
 
@@ -110,6 +111,37 @@
     {#if sw.ports.length > ports.length || showAll}
       <button class="btn plain" onclick={() => (showAll = !showAll)}>{showAll ? 'Show fewer ports' : 'Show all ports'}</button>
     {/if}
+  </div>
+{:else if device?.kind === 'wireless_router' && ap}
+  <h3>NAT table</h3>
+  {#if !home || home.nat.length === 0}
+    <p class="empty">Empty. A device behind the router sends something to the internet, and the entry appears here.</p>
+  {:else}
+    <table class="data">
+      <thead><tr><th>Protocol</th><th>Inside</th><th>Outside</th></tr></thead>
+      <tbody>
+        {#each home.nat as row, i (i)}
+          <tr><td>{row.protocol}</td><td>{row.inside}</td><td>{row.outside}</td></tr>
+        {/each}
+      </tbody>
+    </table>
+  {/if}
+  <p class="help">NAT changes the private source address of a packet to the one address the router has on the internet, and remembers who asked, so the answer can find its way back. A packet from the internet with no entry in this table is dropped.</p>
+  <h3>MAC address table</h3>
+  {#if ap.mac_table.length === 0}
+    <p class="empty">Empty. The switch part fills it as frames arrive from the cables and from the air.</p>
+  {:else}
+    <table class="data">
+      <thead><tr><th>MAC</th><th>Side</th><th>Learned</th></tr></thead>
+      <tbody>
+        {#each ap.mac_table as row (row.mac)}
+          <tr><td>{row.mac}</td><td>{where(row.port)}</td><td>{formatAge(row.age_s)} ago</td></tr>
+        {/each}
+      </tbody>
+    </table>
+  {/if}
+  <div class="row">
+    <button class="btn plain" onclick={() => void sim.clearMacTable(id)} disabled={ap.mac_table.length === 0}>Clear MAC table</button>
   </div>
 {:else if device?.kind === 'access_point' && ap}
   <h3>MAC address table</h3>

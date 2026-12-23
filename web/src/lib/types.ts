@@ -1,4 +1,4 @@
-export type DeviceKind = 'pc' | 'laptop' | 'server' | 'switch' | 'bridge' | 'hub' | 'router' | 'access_point';
+export type DeviceKind = 'pc' | 'laptop' | 'server' | 'switch' | 'bridge' | 'hub' | 'router' | 'access_point' | 'wireless_router';
 
 /** Devices with an IP address of their own: they run the PC stack and have a terminal. */
 export const isHost = (kind: DeviceKind): boolean => kind === 'pc' || kind === 'laptop' || kind === 'server';
@@ -13,6 +13,9 @@ export type CableKind = 'straight' | 'cross';
  */
 export const hasRadio = (d: { kind: DeviceKind; ports?: number }): boolean => d.kind === 'laptop' && (d.ports === 1 || d.ports === 2);
 
+/** Devices that offer a Wi-Fi network. */
+export const offersWifi = (kind: DeviceKind): boolean => kind === 'access_point' || kind === 'wireless_router';
+
 export type WifiSecurity = 'open' | 'wpa2';
 
 /** An access point offers a network with all four fields. A laptop uses the name and the passphrase. */
@@ -22,6 +25,20 @@ export interface WirelessSettings {
   security: WifiSecurity;
   passphrase: string;
 }
+
+/** The home side of a wireless router: its address, and the pool of addresses it hands out. */
+export interface HomeSettings {
+  /** The address of the router on the home network. */
+  address: string;
+  mask: string;
+  pool: { enabled: boolean; first: string; size: number };
+}
+
+export const emptyHome = (): HomeSettings => ({
+  address: '192.168.0.1',
+  mask: '255.255.255.0',
+  pool: { enabled: true, first: '192.168.0.100', size: 50 },
+});
 
 export const emptyWireless = (ssid = ''): WirelessSettings => ({ ssid, channel: 6, security: 'open', passphrase: '' });
 
@@ -120,6 +137,8 @@ export interface LabDevice {
   switch?: SwitchSettings;
   /** The network an access point offers, or the one a laptop tries to join. */
   wireless?: WirelessSettings;
+  /** The home network of a wireless router. */
+  home?: HomeSettings;
 }
 
 export interface LabLink {

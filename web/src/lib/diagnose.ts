@@ -56,12 +56,17 @@ export function diagnose(lab: LabStore, pdu: PduView, linkUp: Record<number, boo
   if (!s || !valid(s.ip) || !valid(s.mask)) {
     return { title: head, body: `${source.name} has no address yet. Set an IPv4 address and mask in its Config tab.`, openConfigFor: source.id };
   }
-  const hasRouter = lab.devices.some((d) => d.kind === 'router');
+  const hasRouter = lab.devices.some((d) => d.kind === 'router' || d.kind === 'wireless_router');
   let targetIp = '';
   if (target.kind === 'router') {
     targetIp = Object.values(target.router?.interfaces ?? {}).find((i) => valid(i.ip))?.ip ?? '';
     if (!targetIp) {
       return { title: head, body: `${target.name} has no interface address yet. Give one of its interfaces an address in its Config tab.`, openConfigFor: target.id };
+    }
+  } else if (target.kind === 'wireless_router') {
+    targetIp = target.home?.address ?? '';
+    if (!valid(targetIp)) {
+      return { title: head, body: `${target.name} has no address on its home network yet. Set one on its Config tab.`, openConfigFor: target.id };
     }
   } else if (!isHost(target.kind)) {
     const what = target.kind === 'switch' ? 'a switch' : target.kind === 'bridge' ? 'a bridge' : 'a hub';
@@ -74,7 +79,7 @@ export function diagnose(lab: LabStore, pdu: PduView, linkUp: Record<number, boo
     targetIp = t.ip;
   }
   const tgtCable = cable(target);
-  if (!tgtCable && !onWifi(target)) return { title: head, body: hasRadio(target) ? wifiHint(target) : `${target.name} has no cable plugged in.` };
+  if (!tgtCable && !onWifi(target) && !(target.kind === 'wireless_router' && onWifi(source))) return { title: head, body: hasRadio(target) ? wifiHint(target) : `${target.name} has no cable plugged in.` };
   if (tgtCable && linkUp[tgtCable.id] === false) {
     return { title: head, body: `The cable from ${target.name} is the wrong type, so its link is down. Replace it with a ${tgtCable.cable === 'straight' ? 'cross-over' : 'straight-through'} cable.` };
   }

@@ -45,6 +45,7 @@ export const baseName: Record<DeviceKind, string> = {
   hub: 'Hub',
   router: 'Router',
   access_point: 'AP',
+  wireless_router: 'HomeRouter',
 };
 
 export const kindIcon: Record<DeviceKind, IconName> = {
@@ -56,6 +57,7 @@ export const kindIcon: Record<DeviceKind, IconName> = {
   hub: 'hub',
   router: 'router',
   access_point: 'access-point',
+  wireless_router: 'wireless-router',
 };
 
 export const kindSummary: Record<DeviceKind, string> = {
@@ -67,6 +69,7 @@ export const kindSummary: Record<DeviceKind, string> = {
   hub: 'Hub',
   router: 'Router',
   access_point: 'Access point, Wi-Fi',
+  wireless_router: 'Wireless router, 4 LAN ports',
 };
 
 /** The line under a device name in its panel. Hubs come in more than one size. */
@@ -137,7 +140,7 @@ export const categories: Category[] = [
         icon: 'access-point',
         models: [
           { label: 'Access point', detail: '1 Ethernet port', icon: 'access-point', kind: 'access_point' },
-          { label: 'Wireless router', detail: 'Wi-Fi and 4 ports', icon: 'wireless-router' },
+          { label: 'Wireless router', detail: '4 LAN ports', icon: 'wireless-router', kind: 'wireless_router' },
         ],
       },
       { id: 'bridges', label: 'Bridges', icon: 'bridge', models: [{ label: 'Bridge', detail: '2 ports', icon: 'bridge', kind: 'bridge' }] },

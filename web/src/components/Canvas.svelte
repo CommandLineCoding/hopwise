@@ -1,5 +1,6 @@
 <script lang="ts">
   import { withLeases } from '../lib/addressing';
+  import { offersWifi } from '../lib/types';
   import { onMount, tick } from 'svelte';
   import { Scene, type SceneModel } from '../lib/canvas/scene';
   import { ws } from '../lib/app';
@@ -146,7 +147,7 @@
     for (const d of ws.lab.devices) {
       const wifi = d.wireless && d.kind === 'laptop' ? sim.pcSnapshot(d.id)?.wifi : null;
       if (!wifi || wifi.status !== 'joined' || !wifi.ap || !wifi.signal) continue;
-      const ap = ws.lab.devices.find((x) => x.kind === 'access_point' && x.name === wifi.ap);
+      const ap = ws.lab.devices.find((x) => offersWifi(x.kind) && x.name === wifi.ap);
       if (ap) pairs.push({ ap: ap.id, station: d.id, signal: wifi.signal });
     }
     return pairs;
