@@ -29,6 +29,7 @@ export class GuidedStore {
     this.checked = false;
     this.ticked = [];
     this.revealed = null;
+    sim.echoLog = [];
   }
 
   result(step: number, check: number): CheckResult | undefined {
@@ -132,6 +133,31 @@ export async function evaluate(lab: LabStore, check: GuideCheck): Promise<CheckR
     }
     case 'mode':
       return sim.mode === check.mode ? pass : fail();
+    case 'ping': {
+      const from = named(lab, check.from);
+      if (!from) return missing(check.from);
+      const target = named(lab, check.to);
+      const fromIps = addressesOf(lab, from);
+      const toIps = target ? addressesOf(lab, target) : [check.to];
+      // The last time an echo of each kind went between the two, as a position in the log.
+      const last = (kind: string, a: string[], b: string[]) => {
+        let at = -1;
+        sim.echoLog.forEach((e, i) => {
+          if (a.some((x) => b.some((y) => e === `${kind}|${x}|${y}`))) at = i;
+        });
+        return at;
+      };
+      const request = last('req', fromIps, toIps);
+      const reply = last('rep', toIps, fromIps);
+      const send = `Send a ping from ${check.from} to ${check.to}.`;
+      if (check.fail !== true) {
+        if (reply >= 0) return pass;
+        return fail(request >= 0 ? (check.hint ?? explainPing(lab, check.from, check.to)) : send);
+      }
+      if (request < 0) return fail(send);
+      if (reply > request) return fail(check.hint);
+      return (await stillFails(from, toIps[0])) ? pass : fail(check.hint);
+    }
     case 'command': {
       const d = named(lab, check.device);
       if (!d) return missing(check.device);
@@ -146,6 +172,37 @@ export async function evaluate(lab: LabStore, check: GuideCheck): Promise<CheckR
       return fail(check.hint ?? explain(lab, check, out));
     }
   }
+}
+
+/** Every address a device answers on. */
+function addressesOf(lab: LabStore, d: LabDevice): string[] {
+  const devices = withLeases(lab.devices, (id) => sim.pcSnapshot(id));
+  const now = devices.find((x) => x.id === d.id) ?? d;
+  const out: string[] = [];
+  if (now.config?.ip) out.push(now.config.ip);
+  for (const i of Object.values(now.router?.interfaces ?? {})) if (i.ip) out.push(i.ip);
+  for (const s of now.router?.subs ?? []) if (s.ip) out.push(s.ip);
+  if (now.home?.address) out.push(now.home.address);
+  return out;
+}
+
+/** True when a ping from the device to the address still gets no answer. */
+async function stillFails(from: LabDevice, to: string): Promise<boolean> {
+  try {
+    const out = await sim.probe(from.id, [`ping -c 1 ${to}`]);
+    return !out.includes('1 received');
+  } catch {
+    return true;
+  }
+}
+
+function explainPing(lab: LabStore, from: string, to: string): string {
+  const target = named(lab, to);
+  if (target) {
+    const found = diagnose(lab, { id: 0, status: 'failed', source: from, destination: target.name, type: 'ICMP', fired_us: 0 }, sim.linkUp, (id) => sim.pcSnapshot(id));
+    if (found) return found.body;
+  }
+  return `${from} sent a ping and got no answer from ${to}.`;
 }
 
 /** When a ping fails with no hint written for it, say what the usual mistakes check finds. */

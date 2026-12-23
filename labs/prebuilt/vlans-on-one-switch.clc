@@ -208,21 +208,15 @@
         "text": "Ping inside a VLAN. PC0 and PC1 are together, and so are PC2 and PC3",
         "checks": [
           {
-            "kind": "command",
-            "device": "PC0",
-            "lines": [
-              "ping -c 1 192.168.1.11"
-            ],
-            "expect": "1 received",
+            "kind": "ping",
+            "from": "PC0",
+            "to": "PC1",
             "label": "PC0 can reach PC1"
           },
           {
-            "kind": "command",
-            "device": "PC2",
-            "lines": [
-              "ping -c 1 192.168.1.13"
-            ],
-            "expect": "1 received",
+            "kind": "ping",
+            "from": "PC2",
+            "to": "PC3",
             "label": "PC2 can reach PC3"
           }
         ]
@@ -231,15 +225,12 @@
         "text": "Ping across VLANs. The frames never leave their VLAN, so it fails",
         "checks": [
           {
-            "kind": "command",
-            "device": "PC0",
-            "lines": [
-              "ping -c 1 192.168.1.12"
-            ],
-            "expect": "1 received",
+            "kind": "ping",
+            "from": "PC0",
+            "to": "PC2",
             "label": "PC0 cannot reach PC2",
             "hint": "The switch should keep VLAN 10 and VLAN 20 apart. Check the access ports.",
-            "absent": true
+            "fail": true
           }
         ]
       },

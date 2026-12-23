@@ -82,7 +82,7 @@ describe('guided labs', () => {
     const names = new Set(lab.devices.map((d) => d.name.toLowerCase()));
     for (const step of lab.guide!.steps) {
       for (const check of step.checks) {
-        const named = 'device' in check ? [check.device] : 'a' in check ? [check.a, check.b] : [];
+        const named = 'device' in check ? [check.device] : 'a' in check ? [check.a, check.b] : 'from' in check ? [check.from, ...(/^[\d.]+$/.test(check.to) ? [] : [check.to])] : [];
         for (const n of named) expect(names.has(n.toLowerCase()), `${check.label} names ${n}`).toBe(true);
       }
     }

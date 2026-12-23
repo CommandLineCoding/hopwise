@@ -324,12 +324,9 @@
         "text": "Ping the server from PC0",
         "checks": [
           {
-            "kind": "command",
-            "device": "PC0",
-            "lines": [
-              "ping -c 1 192.168.3.2"
-            ],
-            "expect": "1 received",
+            "kind": "ping",
+            "from": "PC0",
+            "to": "Server0",
             "label": "PC0 can reach Server0"
           }
         ]

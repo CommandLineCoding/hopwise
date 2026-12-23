@@ -199,6 +199,8 @@ function readCheck(value: unknown): GuideCheck | null {
         : null;
     case 'service':
       return typeof value.device === 'string' && SERVICES.includes(value.service as (typeof SERVICES)[number]) ? { ...base, kind: 'service', device: value.device.slice(0, 40), service: value.service as (typeof SERVICES)[number] } : null;
+    case 'ping':
+      return typeof value.from === 'string' && typeof value.to === 'string' ? { ...base, kind: 'ping', from: value.from.slice(0, 40), to: value.to.slice(0, 40), ...(value.fail === true ? { fail: true } : {}) } : null;
     case 'mode':
       return value.mode === 'simulation' ? { ...base, kind: 'mode', mode: 'simulation' } : null;
     case 'command': {

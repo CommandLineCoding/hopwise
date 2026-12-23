@@ -192,12 +192,9 @@
         "text": "Ping PC1 from PC0. The packet goes to the router and comes back on the same cable",
         "checks": [
           {
-            "kind": "command",
-            "device": "PC0",
-            "lines": [
-              "ping -c 1 192.168.20.10"
-            ],
-            "expect": "1 received",
+            "kind": "ping",
+            "from": "PC0",
+            "to": "PC1",
             "label": "PC0 can reach PC1"
           }
         ]

@@ -177,12 +177,9 @@
         "text": "Ping PC0 from PC2",
         "checks": [
           {
-            "kind": "command",
-            "device": "PC2",
-            "lines": [
-              "ping -c 1 192.168.1.100"
-            ],
-            "expect": "1 received",
+            "kind": "ping",
+            "from": "PC2",
+            "to": "192.168.1.100",
             "label": "PC2 can reach PC0"
           }
         ]
