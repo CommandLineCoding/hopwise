@@ -1,0 +1,342 @@
+{
+  "format": "hopwise-lab",
+  "version": 1,
+  "name": "rip-a-link-goes-down",
+  "devices": [
+    {
+      "id": 1,
+      "kind": "pc",
+      "name": "PC0",
+      "x": 96,
+      "y": 120,
+      "config": {
+        "ip": "192.168.1.10",
+        "mask": "255.255.255.0",
+        "gateway": "192.168.1.1",
+        "dns": ""
+      }
+    },
+    {
+      "id": 2,
+      "kind": "pc",
+      "name": "PC1",
+      "x": 624,
+      "y": 120,
+      "config": {
+        "ip": "192.168.3.10",
+        "mask": "255.255.255.0",
+        "gateway": "192.168.3.1",
+        "dns": ""
+      }
+    },
+    {
+      "id": 3,
+      "kind": "pc",
+      "name": "PC2",
+      "x": 360,
+      "y": 480,
+      "config": {
+        "ip": "192.168.2.10",
+        "mask": "255.255.255.0",
+        "gateway": "192.168.2.1",
+        "dns": ""
+      }
+    },
+    {
+      "id": 4,
+      "kind": "router",
+      "name": "R1",
+      "x": 240,
+      "y": 168,
+      "ports": 4,
+      "router": {
+        "interfaces": {
+          "g0/0": {
+            "ip": "192.168.1.1",
+            "mask": "255.255.255.0",
+            "up": true
+          },
+          "g0/1": {
+            "ip": "10.0.12.1",
+            "mask": "255.255.255.252",
+            "up": true
+          },
+          "g0/2": {
+            "ip": "10.0.13.1",
+            "mask": "255.255.255.252",
+            "up": true
+          },
+          "g0/3": {
+            "ip": "",
+            "mask": "",
+            "up": true
+          }
+        },
+        "routes": [],
+        "rip": {
+          "enabled": true,
+          "networks": [
+            "192.168.1.0",
+            "192.168.2.0",
+            "192.168.3.0",
+            "10.0.0.0"
+          ]
+        }
+      }
+    },
+    {
+      "id": 5,
+      "kind": "router",
+      "name": "R2",
+      "x": 360,
+      "y": 336,
+      "ports": 4,
+      "router": {
+        "interfaces": {
+          "g0/0": {
+            "ip": "192.168.2.1",
+            "mask": "255.255.255.0",
+            "up": true
+          },
+          "g0/1": {
+            "ip": "10.0.12.2",
+            "mask": "255.255.255.252",
+            "up": true
+          },
+          "g0/2": {
+            "ip": "10.0.23.1",
+            "mask": "255.255.255.252",
+            "up": true
+          },
+          "g0/3": {
+            "ip": "",
+            "mask": "",
+            "up": true
+          }
+        },
+        "routes": [],
+        "rip": {
+          "enabled": true,
+          "networks": [
+            "192.168.1.0",
+            "192.168.2.0",
+            "192.168.3.0",
+            "10.0.0.0"
+          ]
+        }
+      }
+    },
+    {
+      "id": 6,
+      "kind": "router",
+      "name": "R3",
+      "x": 480,
+      "y": 168,
+      "ports": 4,
+      "router": {
+        "interfaces": {
+          "g0/0": {
+            "ip": "192.168.3.1",
+            "mask": "255.255.255.0",
+            "up": true
+          },
+          "g0/1": {
+            "ip": "10.0.23.2",
+            "mask": "255.255.255.252",
+            "up": true
+          },
+          "g0/2": {
+            "ip": "10.0.13.2",
+            "mask": "255.255.255.252",
+            "up": true
+          },
+          "g0/3": {
+            "ip": "",
+            "mask": "",
+            "up": true
+          }
+        },
+        "routes": [],
+        "rip": {
+          "enabled": true,
+          "networks": [
+            "192.168.1.0",
+            "192.168.2.0",
+            "192.168.3.0",
+            "10.0.0.0"
+          ]
+        }
+      }
+    }
+  ],
+  "links": [
+    {
+      "id": 7,
+      "a": {
+        "device": 1,
+        "port": "eth0"
+      },
+      "b": {
+        "device": 4,
+        "port": "g0/0"
+      },
+      "cable": "cross"
+    },
+    {
+      "id": 8,
+      "a": {
+        "device": 2,
+        "port": "eth0"
+      },
+      "b": {
+        "device": 6,
+        "port": "g0/0"
+      },
+      "cable": "cross"
+    },
+    {
+      "id": 9,
+      "a": {
+        "device": 3,
+        "port": "eth0"
+      },
+      "b": {
+        "device": 5,
+        "port": "g0/0"
+      },
+      "cable": "cross"
+    },
+    {
+      "id": 10,
+      "a": {
+        "device": 4,
+        "port": "g0/1"
+      },
+      "b": {
+        "device": 5,
+        "port": "g0/1"
+      },
+      "cable": "cross"
+    },
+    {
+      "id": 11,
+      "a": {
+        "device": 5,
+        "port": "g0/2"
+      },
+      "b": {
+        "device": 6,
+        "port": "g0/1"
+      },
+      "cable": "cross"
+    },
+    {
+      "id": 12,
+      "a": {
+        "device": 4,
+        "port": "g0/2"
+      },
+      "b": {
+        "device": 6,
+        "port": "g0/2"
+      },
+      "cable": "cross"
+    }
+  ],
+  "notes": [],
+  "nextId": 13,
+  "guide": {
+    "title": "RIP and a link that goes down",
+    "steps": [
+      {
+        "text": "RIP is already on for all three routers. Read the routing table of R1. It learned 192.168.3.0/24 from R3, one hop away",
+        "checks": [
+          {
+            "kind": "command",
+            "device": "R1",
+            "lines": [
+              "enable",
+              "show ip route"
+            ],
+            "expect": "R    192.168.3.0/24 [120/2] via 10.0.13.2",
+            "label": "R1 reaches 192.168.3.0/24 through R3, at cost 2",
+            "hint": "Wait a few seconds for the first updates. The Tables tab of R1 shows the routing table."
+          }
+        ]
+      },
+      {
+        "text": "Ping PC1 from PC0",
+        "checks": [
+          {
+            "kind": "ping",
+            "from": "PC0",
+            "to": "PC1",
+            "label": "PC0 can reach PC1"
+          }
+        ]
+      },
+      {
+        "text": "Delete the cable between R1 and R3. R1 marks the routes it learned through that port as unreachable at once, and tells its neighbours",
+        "checks": [
+          {
+            "kind": "command",
+            "device": "R1",
+            "lines": [
+              "enable",
+              "show ip route"
+            ],
+            "expect": "10.0.13.0/30",
+            "label": "R1 no longer has the link to R3",
+            "absent": true,
+            "hint": "Right-click the cable between R1 and R3 and delete it."
+          }
+        ]
+      },
+      {
+        "text": "R1 learns the way round through R2. The cost is now 3",
+        "checks": [
+          {
+            "kind": "command",
+            "device": "R1",
+            "lines": [
+              "enable",
+              "show ip route"
+            ],
+            "expect": "R    192.168.3.0/24 [120/3] via 10.0.12.2",
+            "label": "R1 reaches 192.168.3.0/24 through R2, at cost 3",
+            "hint": "The other routers tell R1 about their routes within a moment. If this takes long, look at the Tables tab of R2."
+          }
+        ]
+      },
+      {
+        "text": "Ping PC1 from PC0 again. It works over the longer path",
+        "checks": [
+          {
+            "kind": "command",
+            "device": "PC0",
+            "lines": [
+              "ping -c 1 192.168.3.10"
+            ],
+            "expect": "1 received",
+            "label": "PC0 still reaches PC1"
+          }
+        ]
+      },
+      {
+        "text": "Put the cable back. Another route appears, and the better one wins again",
+        "checks": [
+          {
+            "kind": "command",
+            "device": "R1",
+            "lines": [
+              "enable",
+              "show ip route"
+            ],
+            "expect": "R    192.168.3.0/24 [120/2] via 10.0.13.2",
+            "label": "The short path is back"
+          }
+        ]
+      }
+    ]
+  }
+}

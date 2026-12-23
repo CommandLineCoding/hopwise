@@ -1,0 +1,123 @@
+{
+  "format": "hopwise-lab",
+  "version": 1,
+  "name": "wrong-subnet",
+  "devices": [
+    {
+      "id": 1,
+      "kind": "switch",
+      "name": "Switch0",
+      "x": 336,
+      "y": 216
+    },
+    {
+      "id": 2,
+      "kind": "pc",
+      "name": "PC0",
+      "x": 120,
+      "y": 216,
+      "config": {
+        "ip": "192.168.1.10",
+        "mask": "255.255.255.0",
+        "gateway": "",
+        "dns": ""
+      }
+    },
+    {
+      "id": 3,
+      "kind": "pc",
+      "name": "PC1",
+      "x": 552,
+      "y": 216,
+      "config": {
+        "ip": "192.168.2.11",
+        "mask": "255.255.255.0",
+        "gateway": "",
+        "dns": ""
+      }
+    }
+  ],
+  "links": [
+    {
+      "id": 4,
+      "a": {
+        "device": 2,
+        "port": "eth0"
+      },
+      "b": {
+        "device": 1,
+        "port": "fa0/1"
+      },
+      "cable": "straight"
+    },
+    {
+      "id": 5,
+      "a": {
+        "device": 3,
+        "port": "eth0"
+      },
+      "b": {
+        "device": 1,
+        "port": "fa0/2"
+      },
+      "cable": "straight"
+    }
+  ],
+  "notes": [
+    {
+      "id": 6,
+      "x": 312,
+      "y": 312,
+      "text": "Both PCs are on one cable and one switch"
+    }
+  ],
+  "nextId": 7,
+  "guide": {
+    "title": "Wrong subnet",
+    "steps": [
+      {
+        "text": "Ping 192.168.2.11 from the terminal of PC0. It fails at once with Network is unreachable. Nothing leaves the PC",
+        "checks": []
+      },
+      {
+        "text": "Read why. PC0 is 192.168.1.10/24 and 192.168.2.11 is not in 192.168.1.0/24. A device sends to another subnet only through a gateway, and PC0 has none",
+        "checks": []
+      },
+      {
+        "text": "Look at the address of PC1. It is in the wrong subnet. Change it to 192.168.1.11 with the mask /24",
+        "checks": [
+          {
+            "kind": "address",
+            "device": "PC1",
+            "ip": "192.168.1.11",
+            "prefix": 24,
+            "label": "PC1 has 192.168.1.11/24",
+            "hint": "Open the Config tab of PC1 and fix the address, then press Apply."
+          }
+        ]
+      },
+      {
+        "text": "Ping PC1 from PC0 again",
+        "checks": [
+          {
+            "kind": "ping",
+            "from": "PC0",
+            "to": "PC1",
+            "label": "PC0 can reach PC1"
+          }
+        ]
+      },
+      {
+        "text": "Switch to Simulation mode and ping again. This time an ARP request goes out first, because the destination is in the same subnet",
+        "checks": [
+          {
+            "kind": "mode",
+            "mode": "simulation",
+            "label": "Simulation mode is on",
+            "hint": "Use the Realtime and Simulation switch at the bottom right."
+          }
+        ]
+      }
+    ]
+  }
+}

@@ -1,0 +1,289 @@
+{
+  "format": "hopwise-lab",
+  "version": 1,
+  "name": "static-routes-three-routers",
+  "devices": [
+    {
+      "id": 1,
+      "kind": "pc",
+      "name": "PC0",
+      "x": 96,
+      "y": 240,
+      "config": {
+        "ip": "192.168.1.10",
+        "mask": "255.255.255.0",
+        "gateway": "192.168.1.1",
+        "dns": ""
+      }
+    },
+    {
+      "id": 2,
+      "kind": "pc",
+      "name": "PC1",
+      "x": 912,
+      "y": 240,
+      "config": {
+        "ip": "192.168.3.10",
+        "mask": "255.255.255.0",
+        "gateway": "192.168.3.1",
+        "dns": ""
+      }
+    },
+    {
+      "id": 3,
+      "kind": "router",
+      "name": "R1",
+      "x": 288,
+      "y": 240,
+      "ports": 2,
+      "router": {
+        "interfaces": {
+          "g0/0": {
+            "ip": "192.168.1.1",
+            "mask": "255.255.255.0",
+            "up": true
+          },
+          "g0/1": {
+            "ip": "10.0.12.1",
+            "mask": "255.255.255.252",
+            "up": true
+          }
+        },
+        "routes": [],
+        "rip": {
+          "enabled": false,
+          "networks": []
+        }
+      }
+    },
+    {
+      "id": 4,
+      "kind": "router",
+      "name": "R2",
+      "x": 504,
+      "y": 240,
+      "ports": 2,
+      "router": {
+        "interfaces": {
+          "g0/0": {
+            "ip": "10.0.12.2",
+            "mask": "255.255.255.252",
+            "up": true
+          },
+          "g0/1": {
+            "ip": "10.0.23.1",
+            "mask": "255.255.255.252",
+            "up": true
+          }
+        },
+        "routes": [],
+        "rip": {
+          "enabled": false,
+          "networks": []
+        }
+      }
+    },
+    {
+      "id": 5,
+      "kind": "router",
+      "name": "R3",
+      "x": 720,
+      "y": 240,
+      "ports": 2,
+      "router": {
+        "interfaces": {
+          "g0/0": {
+            "ip": "10.0.23.2",
+            "mask": "255.255.255.252",
+            "up": true
+          },
+          "g0/1": {
+            "ip": "192.168.3.1",
+            "mask": "255.255.255.0",
+            "up": true
+          }
+        },
+        "routes": [],
+        "rip": {
+          "enabled": false,
+          "networks": []
+        }
+      }
+    }
+  ],
+  "links": [
+    {
+      "id": 6,
+      "a": {
+        "device": 1,
+        "port": "eth0"
+      },
+      "b": {
+        "device": 3,
+        "port": "g0/0"
+      },
+      "cable": "cross"
+    },
+    {
+      "id": 7,
+      "a": {
+        "device": 3,
+        "port": "g0/1"
+      },
+      "b": {
+        "device": 4,
+        "port": "g0/0"
+      },
+      "cable": "cross"
+    },
+    {
+      "id": 8,
+      "a": {
+        "device": 4,
+        "port": "g0/1"
+      },
+      "b": {
+        "device": 5,
+        "port": "g0/0"
+      },
+      "cable": "cross"
+    },
+    {
+      "id": 9,
+      "a": {
+        "device": 5,
+        "port": "g0/1"
+      },
+      "b": {
+        "device": 2,
+        "port": "eth0"
+      },
+      "cable": "cross"
+    }
+  ],
+  "notes": [
+    {
+      "id": 10,
+      "x": 384,
+      "y": 168,
+      "text": "10.0.12.0/30"
+    },
+    {
+      "id": 11,
+      "x": 600,
+      "y": 168,
+      "text": "10.0.23.0/30"
+    }
+  ],
+  "nextId": 12,
+  "guide": {
+    "title": "Static routes across three routers",
+    "steps": [
+      {
+        "text": "Ping PC1 from PC0. It fails, because no router knows the far networks yet. Each router knows only the networks it is on",
+        "checks": []
+      },
+      {
+        "text": "On R1 add the routes to 10.0.23.0/30 and 192.168.3.0/24, both through 10.0.12.2",
+        "checks": [
+          {
+            "kind": "command",
+            "device": "R1",
+            "lines": [
+              "enable",
+              "show ip route"
+            ],
+            "expect": "S    192.168.3.0/24 [1/0] via 10.0.12.2",
+            "label": "R1 has a route to 192.168.3.0/24",
+            "hint": "Open the Config tab of R1 and add the route, or type ip route 192.168.3.0 255.255.255.0 10.0.12.2."
+          },
+          {
+            "kind": "command",
+            "device": "R1",
+            "lines": [
+              "enable",
+              "show ip route"
+            ],
+            "expect": "S    10.0.23.0/30 [1/0] via 10.0.12.2",
+            "label": "R1 has a route to 10.0.23.0/30"
+          }
+        ]
+      },
+      {
+        "text": "On R2 add the routes to 192.168.1.0/24 through 10.0.12.1 and to 192.168.3.0/24 through 10.0.23.2",
+        "checks": [
+          {
+            "kind": "command",
+            "device": "R2",
+            "lines": [
+              "enable",
+              "show ip route"
+            ],
+            "expect": "S    192.168.1.0/24 [1/0] via 10.0.12.1",
+            "label": "R2 has a route to 192.168.1.0/24"
+          },
+          {
+            "kind": "command",
+            "device": "R2",
+            "lines": [
+              "enable",
+              "show ip route"
+            ],
+            "expect": "S    192.168.3.0/24 [1/0] via 10.0.23.2",
+            "label": "R2 has a route to 192.168.3.0/24"
+          }
+        ]
+      },
+      {
+        "text": "On R3 add the routes back: 192.168.1.0/24 and 10.0.12.0/30, both through 10.0.23.1",
+        "checks": [
+          {
+            "kind": "command",
+            "device": "R3",
+            "lines": [
+              "enable",
+              "show ip route"
+            ],
+            "expect": "S    192.168.1.0/24 [1/0] via 10.0.23.1",
+            "label": "R3 has a route to 192.168.1.0/24"
+          },
+          {
+            "kind": "command",
+            "device": "R3",
+            "lines": [
+              "enable",
+              "show ip route"
+            ],
+            "expect": "S    10.0.12.0/30 [1/0] via 10.0.23.1",
+            "label": "R3 has a route to 10.0.12.0/30"
+          }
+        ]
+      },
+      {
+        "text": "Ping PC1 from PC0",
+        "checks": [
+          {
+            "kind": "ping",
+            "from": "PC0",
+            "to": "PC1",
+            "label": "PC0 can reach PC1"
+          }
+        ]
+      },
+      {
+        "text": "Run traceroute 192.168.3.10 on PC0. It lists R1, R2 and R3, and then PC1 as the fourth hop",
+        "checks": [
+          {
+            "kind": "command",
+            "device": "PC0",
+            "lines": [
+              "traceroute 192.168.3.10"
+            ],
+            "expect": " 4  192.168.3.10",
+            "label": "The trace reaches PC1 in four hops"
+          }
+        ]
+      }
+    ]
+  }
+}

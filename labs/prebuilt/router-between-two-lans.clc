@@ -1,0 +1,292 @@
+{
+  "format": "hopwise-lab",
+  "version": 1,
+  "name": "router-between-two-lans",
+  "devices": [
+    {
+      "id": 1,
+      "kind": "switch",
+      "name": "Switch0",
+      "x": 264,
+      "y": 240
+    },
+    {
+      "id": 2,
+      "kind": "router",
+      "name": "R1",
+      "x": 456,
+      "y": 240,
+      "ports": 2,
+      "router": {
+        "interfaces": {
+          "g0/0": {
+            "ip": "192.168.1.1",
+            "mask": "255.255.255.0",
+            "up": true
+          },
+          "g0/1": {
+            "ip": "192.168.2.1",
+            "mask": "255.255.255.0",
+            "up": true
+          }
+        },
+        "routes": [],
+        "rip": {
+          "enabled": false,
+          "networks": []
+        }
+      }
+    },
+    {
+      "id": 3,
+      "kind": "switch",
+      "name": "Switch1",
+      "x": 648,
+      "y": 240
+    },
+    {
+      "id": 4,
+      "kind": "pc",
+      "name": "PC0",
+      "x": 96,
+      "y": 120,
+      "config": {
+        "ip": "192.168.1.10",
+        "mask": "255.255.255.0",
+        "gateway": "",
+        "dns": ""
+      }
+    },
+    {
+      "id": 5,
+      "kind": "pc",
+      "name": "PC1",
+      "x": 96,
+      "y": 360,
+      "config": {
+        "ip": "192.168.1.11",
+        "mask": "255.255.255.0",
+        "gateway": "",
+        "dns": ""
+      }
+    },
+    {
+      "id": 6,
+      "kind": "pc",
+      "name": "PC2",
+      "x": 816,
+      "y": 120,
+      "config": {
+        "ip": "192.168.2.10",
+        "mask": "255.255.255.0",
+        "gateway": "",
+        "dns": ""
+      }
+    },
+    {
+      "id": 7,
+      "kind": "server",
+      "name": "Server0",
+      "x": 816,
+      "y": 360,
+      "config": {
+        "ip": "192.168.2.2",
+        "mask": "255.255.255.0",
+        "gateway": "192.168.2.1",
+        "dns": ""
+      },
+      "services": {
+        "dhcp": {
+          "enabled": false,
+          "first": "",
+          "size": 50
+        },
+        "dns": {
+          "enabled": false,
+          "records": []
+        },
+        "http": {
+          "enabled": false,
+          "page": ""
+        },
+        "email": {
+          "enabled": false,
+          "domain": "lab.local",
+          "users": []
+        }
+      }
+    }
+  ],
+  "links": [
+    {
+      "id": 8,
+      "a": {
+        "device": 4,
+        "port": "eth0"
+      },
+      "b": {
+        "device": 1,
+        "port": "fa0/1"
+      },
+      "cable": "straight"
+    },
+    {
+      "id": 9,
+      "a": {
+        "device": 5,
+        "port": "eth0"
+      },
+      "b": {
+        "device": 1,
+        "port": "fa0/2"
+      },
+      "cable": "straight"
+    },
+    {
+      "id": 10,
+      "a": {
+        "device": 1,
+        "port": "fa0/3"
+      },
+      "b": {
+        "device": 2,
+        "port": "g0/0"
+      },
+      "cable": "straight"
+    },
+    {
+      "id": 11,
+      "a": {
+        "device": 2,
+        "port": "g0/1"
+      },
+      "b": {
+        "device": 3,
+        "port": "fa0/3"
+      },
+      "cable": "straight"
+    },
+    {
+      "id": 12,
+      "a": {
+        "device": 6,
+        "port": "eth0"
+      },
+      "b": {
+        "device": 3,
+        "port": "fa0/1"
+      },
+      "cable": "straight"
+    },
+    {
+      "id": 13,
+      "a": {
+        "device": 7,
+        "port": "eth0"
+      },
+      "b": {
+        "device": 3,
+        "port": "fa0/2"
+      },
+      "cable": "straight"
+    }
+  ],
+  "notes": [
+    {
+      "id": 14,
+      "x": 144,
+      "y": 432,
+      "text": "192.168.1.0/24"
+    },
+    {
+      "id": 15,
+      "x": 744,
+      "y": 432,
+      "text": "192.168.2.0/24"
+    }
+  ],
+  "nextId": 16,
+  "guide": {
+    "title": "A router between two LANs",
+    "steps": [
+      {
+        "text": "Ping Server0, 192.168.2.2, from PC0. It fails at once, because PC0 has no default gateway and 192.168.2.2 is in another subnet",
+        "checks": []
+      },
+      {
+        "text": "Set the default gateway of PC0 to 192.168.1.1, the address of R1 on its LAN, and of PC1 too",
+        "checks": [
+          {
+            "kind": "command",
+            "device": "PC0",
+            "lines": [
+              "ip route"
+            ],
+            "expect": "default via 192.168.1.1",
+            "label": "PC0 has the gateway 192.168.1.1",
+            "hint": "Open the Config tab of PC0 and enter the default gateway."
+          },
+          {
+            "kind": "command",
+            "device": "PC1",
+            "lines": [
+              "ip route"
+            ],
+            "expect": "default via 192.168.1.1",
+            "label": "PC1 has the gateway 192.168.1.1"
+          }
+        ]
+      },
+      {
+        "text": "Set the default gateway of PC2 to 192.168.2.1. Server0 already has its gateway",
+        "checks": [
+          {
+            "kind": "command",
+            "device": "PC2",
+            "lines": [
+              "ip route"
+            ],
+            "expect": "default via 192.168.2.1",
+            "label": "PC2 has the gateway 192.168.2.1"
+          }
+        ]
+      },
+      {
+        "text": "Ping Server0 from PC0 again",
+        "checks": [
+          {
+            "kind": "ping",
+            "from": "PC0",
+            "to": "Server0",
+            "label": "PC0 can reach Server0"
+          }
+        ]
+      },
+      {
+        "text": "Run traceroute 192.168.2.2 on PC0. The first hop is R1, the router that is the gateway",
+        "checks": [
+          {
+            "kind": "command",
+            "device": "PC0",
+            "lines": [
+              "traceroute 192.168.2.2"
+            ],
+            "expect": " 1  192.168.1.1",
+            "label": "The first hop is 192.168.1.1"
+          }
+        ]
+      },
+      {
+        "text": "Switch to Simulation mode and ping again. A frame for another subnet goes to the MAC address of the gateway, but its IP destination stays the server. Open both ends of the cable between a PC and R1 to compare the two headers",
+        "checks": [
+          {
+            "kind": "mode",
+            "mode": "simulation",
+            "label": "Simulation mode is on",
+            "hint": "Use the Realtime and Simulation switch at the bottom right."
+          }
+        ]
+      }
+    ]
+  }
+}

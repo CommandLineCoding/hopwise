@@ -1,0 +1,319 @@
+{
+  "format": "hopwise-lab",
+  "version": 1,
+  "name": "troubleshooting-five-faults",
+  "devices": [
+    {
+      "id": 1,
+      "kind": "switch",
+      "name": "Switch0",
+      "x": 264,
+      "y": 240
+    },
+    {
+      "id": 2,
+      "kind": "pc",
+      "name": "PC0",
+      "x": 96,
+      "y": 120,
+      "config": {
+        "ip": "192.168.1.10",
+        "mask": "255.255.255.0",
+        "gateway": "192.168.1.1",
+        "dns": "192.168.3.2"
+      }
+    },
+    {
+      "id": 3,
+      "kind": "pc",
+      "name": "PC1",
+      "x": 96,
+      "y": 360,
+      "config": {
+        "ip": "192.168.1.11",
+        "mask": "255.255.255.0",
+        "gateway": "192.168.1.254",
+        "dns": "192.168.3.2"
+      }
+    },
+    {
+      "id": 4,
+      "kind": "router",
+      "name": "R1",
+      "x": 456,
+      "y": 240,
+      "ports": 2,
+      "router": {
+        "interfaces": {
+          "g0/0": {
+            "ip": "192.168.1.1",
+            "mask": "255.255.255.0",
+            "up": true
+          },
+          "g0/1": {
+            "ip": "10.0.0.1",
+            "mask": "255.255.255.252",
+            "up": false
+          }
+        },
+        "routes": [
+          {
+            "network": "192.168.3.0",
+            "mask": "255.255.255.0",
+            "nextHop": "10.0.0.2"
+          }
+        ],
+        "rip": {
+          "enabled": false,
+          "networks": []
+        }
+      }
+    },
+    {
+      "id": 5,
+      "kind": "router",
+      "name": "R2",
+      "x": 648,
+      "y": 240,
+      "ports": 2,
+      "router": {
+        "interfaces": {
+          "g0/0": {
+            "ip": "10.0.0.2",
+            "mask": "255.255.255.252",
+            "up": true
+          },
+          "g0/1": {
+            "ip": "192.168.3.1",
+            "mask": "255.255.255.0",
+            "up": true
+          }
+        },
+        "routes": [],
+        "rip": {
+          "enabled": false,
+          "networks": []
+        }
+      }
+    },
+    {
+      "id": 6,
+      "kind": "server",
+      "name": "Server0",
+      "x": 840,
+      "y": 240,
+      "config": {
+        "ip": "192.168.3.2",
+        "mask": "255.255.255.0",
+        "gateway": "192.168.3.1",
+        "dns": ""
+      },
+      "services": {
+        "dhcp": {
+          "enabled": false,
+          "first": "",
+          "size": 50
+        },
+        "dns": {
+          "enabled": true,
+          "records": [
+            {
+              "name": "www.lab.local",
+              "ip": "192.168.3.20"
+            }
+          ]
+        },
+        "http": {
+          "enabled": true,
+          "page": "The server is back"
+        },
+        "email": {
+          "enabled": false,
+          "domain": "lab.local",
+          "users": []
+        }
+      }
+    }
+  ],
+  "links": [
+    {
+      "id": 7,
+      "a": {
+        "device": 2,
+        "port": "eth0"
+      },
+      "b": {
+        "device": 1,
+        "port": "fa0/1"
+      },
+      "cable": "cross"
+    },
+    {
+      "id": 8,
+      "a": {
+        "device": 3,
+        "port": "eth0"
+      },
+      "b": {
+        "device": 1,
+        "port": "fa0/2"
+      },
+      "cable": "straight"
+    },
+    {
+      "id": 9,
+      "a": {
+        "device": 1,
+        "port": "fa0/3"
+      },
+      "b": {
+        "device": 4,
+        "port": "g0/0"
+      },
+      "cable": "straight"
+    },
+    {
+      "id": 10,
+      "a": {
+        "device": 4,
+        "port": "g0/1"
+      },
+      "b": {
+        "device": 5,
+        "port": "g0/0"
+      },
+      "cable": "cross"
+    },
+    {
+      "id": 11,
+      "a": {
+        "device": 5,
+        "port": "g0/1"
+      },
+      "b": {
+        "device": 6,
+        "port": "eth0"
+      },
+      "cable": "cross"
+    }
+  ],
+  "notes": [
+    {
+      "id": 12,
+      "x": 96,
+      "y": 432,
+      "text": "192.168.1.0/24"
+    },
+    {
+      "id": 13,
+      "x": 552,
+      "y": 336,
+      "text": "10.0.0.0/30"
+    },
+    {
+      "id": 14,
+      "x": 768,
+      "y": 336,
+      "text": "192.168.3.0/24"
+    }
+  ],
+  "nextId": 15,
+  "guide": {
+    "title": "Five faults",
+    "steps": [
+      {
+        "text": "The network worked until yesterday and now nothing reaches Server0. Five faults are hidden in it: a cable, an address, a router port, a route and a name. The checks show what works, not where the fault is",
+        "checks": []
+      },
+      {
+        "text": "Fault in the cabling. PC0 cannot be reached at all",
+        "checks": [
+          {
+            "kind": "ping",
+            "from": "PC1",
+            "to": "PC0",
+            "label": "PC1 can reach PC0",
+            "hint": "The link between PC0 and Switch0 is down. Read the cable colours and the type of cable on each end. The two ends of the link are unlike devices."
+          }
+        ]
+      },
+      {
+        "text": "Fault in an address. PC1 can talk to its LAN but not past it",
+        "checks": [
+          {
+            "kind": "command",
+            "device": "PC1",
+            "lines": [
+              "ip route"
+            ],
+            "expect": "default via 192.168.1.1",
+            "label": "PC1 sends to the right gateway",
+            "hint": "A gateway has to be the address of the router on the same subnet. Look at the Config tab of PC1."
+          }
+        ]
+      },
+      {
+        "text": "Fault in a router port. R1 and R2 cannot see each other",
+        "checks": [
+          {
+            "kind": "command",
+            "device": "R1",
+            "lines": [
+              "enable",
+              "show ip interface brief"
+            ],
+            "expect": "administratively down",
+            "label": "No port of R1 is switched off",
+            "hint": "Run show ip interface brief on R1, or open its Config tab. A port that is off drops its link.",
+            "absent": true
+          }
+        ]
+      },
+      {
+        "text": "Fault in a route. Packets reach the server and the replies get lost",
+        "checks": [
+          {
+            "kind": "command",
+            "device": "R2",
+            "lines": [
+              "enable",
+              "show ip route"
+            ],
+            "expect": "192.168.1.0/24",
+            "label": "R2 knows the way back to 192.168.1.0/24",
+            "hint": "A router needs a route to the network that the reply goes to. Look at the Tables tab of R2."
+          }
+        ]
+      },
+      {
+        "text": "Fault in a name. Ping the server by its address and then by its name. Only one of them works",
+        "checks": [
+          {
+            "kind": "command",
+            "device": "PC0",
+            "lines": [
+              "nslookup www.lab.local"
+            ],
+            "expect": "192.168.3.2",
+            "label": "The name www.lab.local gives the address of Server0",
+            "hint": "The DNS server answers with the record it has. Look at the Services tab of Server0."
+          }
+        ]
+      },
+      {
+        "text": "Everything is fixed when PC0 gets the page by name",
+        "checks": [
+          {
+            "kind": "command",
+            "device": "PC0",
+            "lines": [
+              "curl http://www.lab.local"
+            ],
+            "expect": "The server is back",
+            "label": "PC0 gets the page of Server0 by name"
+          }
+        ]
+      }
+    ]
+  }
+}
