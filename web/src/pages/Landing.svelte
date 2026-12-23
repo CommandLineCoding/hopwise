@@ -60,7 +60,7 @@
       { name: 'TCP and UDP', ready: true },
       { name: 'DHCP, DNS and NAT', ready: true },
       { name: 'HTTP', ready: true },
-      { name: 'Email', ready: false },
+      { name: 'Email', ready: true },
       { name: 'Hubs, bridges and collision domains', ready: true },
     ],
   ];
