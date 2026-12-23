@@ -29,9 +29,13 @@
   let slow = $state(false);
   const route = $derived(router.route);
 
+  // The engine starts for the workspace only. The information pages and the not found page do not need it.
+  $effect(() => {
+    if (route.name === 'app') void sim.start();
+  });
+
   onMount(() => {
     settings.applyTheme();
-    void sim.start();
 
     const loadingTimer = setTimeout(() => (slow = true), 600);
     if (router.route.name !== 'app') {

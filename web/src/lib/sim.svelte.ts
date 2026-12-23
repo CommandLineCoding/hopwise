@@ -127,6 +127,7 @@ export class SimStore {
   private client: EngineClient | null = null;
 
   async start() {
+    if (this.client) return;
     if (typeof WebAssembly === 'undefined' || typeof Worker === 'undefined') {
       this.status = 'failed';
       this.failure = 'This browser does not support WebAssembly or Web Workers.';
