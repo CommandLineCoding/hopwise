@@ -37,6 +37,43 @@ export interface LibraryLab {
 
 const catalog: LibraryLab[] = [
   {
+    id: 'wifi-coverage-on-a-floor',
+    title: 'Wi-Fi coverage on a floor',
+    unit: 2,
+    file: 'wifi-coverage-on-a-floor.clc',
+    devices: 5,
+    preview: ['server', 'switch', 'laptop'],
+    covers:
+      'A floor plan with an access point in the corridor. One laptop is inside its range and one is outside. You read the range circles in the Physical view, add a second access point near the far classroom, and bring the laptop onto the network.',
+    tasks: [
+      'This lab has a floor plan of one floor. Choose Physical at the top and look at the circles around AP0. A signal is strong up to 18 m, fair up to 32 m and weak up to 43 m. Laptop0 is inside and Laptop1 is outside the circle',
+      'Check that Laptop0 can reach Server0, 192.168.1.2',
+      'Check that Laptop1 cannot. It is out of range, so it has no address and the ping fails',
+      'Add an access point from the Wireless list. In the Physical view place it in the corridor near Classroom 2, and cable it to Switch0',
+      'Open AP1, choose Wireless, and give it the SSID floor-wifi with WPA2 and the passphrase lab-secret-1. Laptop1 joins whichever of the two it hears best',
+      'Check that Laptop1 reaches Server0 now',
+    ],
+    source: 'prebuilt',
+  },
+  {
+    id: 'a-wiring-closet-rack',
+    title: 'A wiring closet rack',
+    unit: 1,
+    file: 'a-wiring-closet-rack.clc',
+    devices: 5,
+    preview: ['pc', 'switch', 'router'],
+    covers:
+      'Two LANs meet at a router, and the router and both switches are mounted in one rack. You open the rack view, read the 1 m patch cables, and see how cable length is measured from the middle of the rack.',
+    tasks: [
+      'Two LANs meet at a router, and the router and both switches are in one rack in the wiring closet. Choose Physical, click the rack and press Open rack. Unit 1 is at the top; each device shows the ports that have a cable',
+      'Check that PC0 reaches PC1, 192.168.2.10, through the rack',
+      'In the rack view the patch cables between Switch0, R1 and Switch1 run along the right side. Click the cable between Switch0 and R1 on the plan and read its length: a patch cable inside one rack is 1 m',
+      'Press Esc to go back to the floor plan. The cables to PC0 and PC1 are measured from the middle of the rack. Drag PC1 to the far end of the corridor, over 100 m from the rack, and see the link go down. Then drag it back or press Undo',
+      'Take Switch1 out of the rack with Take out, and drag it into Classroom 2 next to PC1. The cable to PC1 gets short, and the cable from R1 to Switch1 is now measured along the floor',
+    ],
+    source: 'prebuilt',
+  },
+  {
     id: 'a-cable-that-is-too-long',
     title: 'A cable that is too long',
     unit: 1,
