@@ -522,6 +522,10 @@ impl Router {
                     r.network
                 )),
                 "S" => out.push_str(&format!("S    {} [1/0] via {}\r\n", r.network, r.next_hop)),
+                "O" => out.push_str(&format!(
+                    "O    {} [110/{}] via {}, {port}\r\n",
+                    r.network, r.cost, r.next_hop
+                )),
                 _ => out.push_str(&format!(
                     "R    {} [120/{}] via {}, {port}\r\n",
                     r.network, r.cost, r.next_hop
