@@ -469,7 +469,7 @@ export const chapters: Chapter[] = [
           },
           {
             t: 'p',
-            text: 'NAT covers echo requests and DNS in this version. Entries are worked out again each time the lab runs and are not saved, and an entry never times out. DHCP leases show no time left, because leases do not expire here. Port forwarding, TCP and a firewall are not in this version.',
+            text: 'The Internet cloud, in the Internet type of the device picker, is the provider side. It has four ports that adapt to the cable. It takes the first address of a public range, 203.0.113.0/24 by default, as its own, and hands out addresses from the hundredth with DHCP. It is the gateway and the DNS server for what is plugged in. A list of public sites on its Config tab gives each a name and an address outside the range, and the cloud answers ping and name lookups for them as if they were machines out there. A server can be plugged in next to the router, at an address in the range with the cloud as its gateway, and a home router passes on the DNS questions of its clients to the cloud. Entries are worked out again each time the lab runs and are not saved, and an entry never times out. DHCP leases show no time left, because leases do not expire here. Port forwarding, TCP and a firewall are not in this version.',
           },
         ],
       },

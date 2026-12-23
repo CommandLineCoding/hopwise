@@ -128,11 +128,19 @@ export const prebuilt: LibraryLab[] = [
     id: 'home-wifi-network',
     title: 'Home Wi-Fi network',
     unit: 2,
-    devices: 4,
+    file: 'home-wifi-network.clc',
+    devices: 5,
     preview: ['cloud', 'wireless-router', 'laptop'],
-    covers: 'A home router with a laptop joined over Wi-Fi, and what association and WPA2 add to the link.',
-    tasks: ['Associate the laptop with the router.', 'Ping the router from the laptop.'],
-    ...unavailable('Needs the wireless router and the Internet cloud'),
+    covers:
+      'A home network the way a household has one: a wireless router with a PC on a cable and a laptop on Wi-Fi, joined through the Internet cloud to a server outside. The cloud hands the router its public address and answers for two public websites.',
+    tasks: [
+      'Open the Wireless tab of Laptop0 and connect it to home-wifi with the passphrase home-secret. It gets a private address from the router.',
+      'Open the Config tab of HomeRouter0. The internet port took a public address from Internet0, and the table lists the devices it handed addresses to.',
+      'Ping Server0, 203.0.113.10, from Laptop0. Then open the Tables tab of HomeRouter0 and read the NAT entry for the ping.',
+      'Run nslookup example.org on PC0, then ping example.org. The router passes the question on to the cloud, which answers for the public site.',
+      'Open the Config tab of Internet0 and add a site of your own, with an address outside 203.0.113.0/24. Look it up from the laptop.',
+      'Switch to Simulation mode and ping example.org from PC0. Follow the frames through the router, where the address changes, and into the cloud.',
+    ],
     source: 'prebuilt',
   },
   {
