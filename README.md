@@ -21,7 +21,7 @@ Site: https://hopwise.commandlinecoding.in
 
 ## Not built yet
 
-The Internet cloud, OSPF, other routing protocols, HTTP and mail. Also the floor plan view, the guided lab with its task checks, and the printable lab report. The design has all of them. Their controls show as disabled until they exist.
+OSPF, other routing protocols, HTTP and mail. Also the floor plan view, the guided lab with its task checks, and the printable lab report. The design has all of them. Their controls show as disabled until they exist.
 
 ## Running it
 

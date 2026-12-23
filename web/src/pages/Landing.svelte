@@ -58,7 +58,7 @@
       { name: 'ICMP and ping', ready: true },
       { name: 'Traceroute', ready: false },
       { name: 'TCP and UDP', ready: false },
-      { name: 'DHCP and DNS', ready: true },
+      { name: 'DHCP, DNS and NAT', ready: true },
       { name: 'HTTP and email', ready: false },
       { name: 'Hubs, bridges and collision domains', ready: true },
     ],
