@@ -15,6 +15,7 @@
   const total = $derived(guide?.steps.length ?? 0);
   const step = $derived(guide && current < total ? guide.steps[current] : null);
 
+  let collapsed = $state(false);
   let notes = $state('');
   let seen = '';
   $effect(() => {
@@ -56,10 +57,13 @@
           <button role="tab" aria-selected={tab === 'notes'} onclick={() => (ui.labPanel = 'notes')}>Notes</button>
         </div>
       {/if}
+      <button class="close fold" onclick={() => (collapsed = !collapsed)} aria-expanded={!collapsed} aria-label={collapsed ? 'Show the panel' : 'Fold the panel'}>{collapsed ? '+' : '-'}</button>
       <button class="close" onclick={() => (ui.labPanel = null)} aria-label="Close panel"><Icon name="close" /></button>
     </div>
 
-    {#if tab === 'guide' && guide}
+    {#if collapsed}
+      <p class="count">{guide && tab === 'guide' ? `${guide.title}: step ${Math.min(current + 1, total)} of ${total}` : 'Lab notes'}</p>
+    {:else if tab === 'guide' && guide}
       <p class="eyebrow">Guided lab</p>
       <h2>{guide.title}</h2>
       <div class="bar" role="progressbar" aria-valuemin="0" aria-valuemax={total} aria-valuenow={done} aria-label="Steps done"><span style:width="{total ? (done / total) * 100 : 0}%"></span></div>
@@ -135,8 +139,12 @@
   .tabs button {
     padding: 0 12px;
   }
-  .close {
+  .fold {
     margin-left: auto;
+    font-size: 18px;
+    line-height: 1;
+  }
+  .close {
     display: grid;
     place-items: center;
     width: 28px;
@@ -145,6 +153,9 @@
     border-radius: 6px;
     background: transparent;
     color: var(--text-2);
+  }
+  .close + .close {
+    margin-left: 0;
   }
   .close:hover {
     background: var(--surface-2);

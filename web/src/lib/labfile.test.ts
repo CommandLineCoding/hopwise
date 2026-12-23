@@ -368,3 +368,34 @@ describe('the Internet cloud in lab files', () => {
     expect(result.ok && result.lab.devices[0].cloud?.sites.length).toBe(16);
   });
 });
+
+describe('VLANs in lab files', () => {
+  const open = (sw: unknown, router?: unknown) => {
+    const text = JSON.stringify({
+      format: 'hopwise-lab', version: 1, links: [],
+      devices: [{ id: 1, kind: 'switch', name: 'Switch0', x: 0, y: 0, switch: sw }, { id: 2, kind: 'router', name: 'R1', x: 0, y: 0, ports: 2, router: router ?? { interfaces: {}, routes: [], rip: { enabled: false, networks: [] } } }],
+    });
+    const result = parse(text);
+    return result.ok ? result.lab.devices : [];
+  };
+  it('keeps VLANs and port settings, and drops what is not valid', () => {
+    const [s] = open({
+      shutdown: [],
+      vlans: [{ id: 10, name: 'sales' }, { id: 1, name: 'x' }, { id: 9999, name: 'bad' }, { id: 10, name: 'again' }],
+      ports: { 'fa0/1': { mode: 'access', vlan: 10, allowed: [] }, 'fa0/24': { mode: 'trunk', vlan: 1, allowed: [10, 20, 0] }, 'fa0/99': { mode: 'access', vlan: 5 }, 'fa0/2': { mode: 'hybrid', vlan: 5 } },
+    });
+    expect(s.switch?.vlans).toEqual([{ id: 10, name: 'sales' }]);
+    expect(Object.keys(s.switch?.ports ?? {})).toEqual(['fa0/1', 'fa0/24']);
+    expect(s.switch?.ports?.['fa0/24'].allowed).toEqual([10, 20]);
+  });
+  it('leaves a switch with nothing set without settings', () => {
+    expect(open({ shutdown: [], vlans: [], ports: {} })[0].switch).toBeUndefined();
+  });
+  it('keeps sub-interfaces of a router port and drops those of a port it does not have', () => {
+    const [, r] = open(undefined, {
+      interfaces: {}, routes: [], rip: { enabled: false, networks: [] },
+      subs: [{ port: 'g0/0.10', vlan: 10, ip: '192.168.10.1', mask: '255.255.255.0', up: true }, { port: 'g0/5.10', vlan: 10, ip: '', mask: '' }, { port: 'g0/0.10', vlan: 10, ip: '', mask: '' }],
+    });
+    expect(r.router?.subs).toEqual([{ port: 'g0/0.10', vlan: 10, ip: '192.168.10.1', mask: '255.255.255.0', up: true }]);
+  });
+});

@@ -1,5 +1,5 @@
 import { portNames } from './ports';
-import { emptyCloud, emptyHome, emptyRouter, emptyServices, emptyWireless, hasRadio, isHost, type RouterSettings, type CableKind, type DeviceKind, type IpSettings, type LabData, type LabDevice, type LabLink, type LabNote, type ServerServices, type SwitchSettings, type WirelessSettings, type HomeSettings, type CloudSettings, type MailAccount, type Guide, type GuideCheck, type GuideStep } from './types';
+import { switchIsEmpty, emptyCloud, emptyHome, emptyRouter, emptyServices, emptyWireless, hasRadio, isHost, type RouterSettings, type CableKind, type DeviceKind, type IpSettings, type LabData, type LabDevice, type LabLink, type LabNote, type ServerServices, type SwitchSettings, type WirelessSettings, type HomeSettings, type CloudSettings, type MailAccount, type Guide, type GuideCheck, type GuideStep, type SwitchPortSetting, type SubInterfaceSetting } from './types';
 
 export const FORMAT = 'hopwise-lab';
 export const VERSION = 1;
@@ -57,10 +57,31 @@ function readIp(value: unknown): IpSettings | undefined {
 }
 
 function readSwitch(value: unknown): SwitchSettings | undefined {
+  if (!isObject(value)) return undefined;
   const known = new Set(portNames('switch'));
-  const list = isObject(value) && Array.isArray(value.shutdown) ? value.shutdown : [];
-  const shutdown = list.filter((p): p is string => typeof p === 'string' && known.has(p)).filter((p, i, all) => all.indexOf(p) === i);
-  return shutdown.length > 0 ? { shutdown } : undefined;
+  const list = Array.isArray(value.shutdown) ? value.shutdown : [];
+  const settings: SwitchSettings = {
+    shutdown: list.filter((p): p is string => typeof p === 'string' && known.has(p)).filter((p, i, all) => all.indexOf(p) === i),
+  };
+  const vlanId = (v: unknown): v is number => isInt(v) && v >= 1 && v <= 4094;
+  if (Array.isArray(value.vlans)) {
+    const vlans = value.vlans
+      .filter((v): v is Record<string, unknown> => isObject(v) && vlanId(v.id) && v.id !== 1)
+      .filter((v, i, all) => all.findIndex((o) => o.id === v.id) === i)
+      .slice(0, 64)
+      .map((v) => ({ id: v.id as number, name: typeof v.name === 'string' ? v.name.slice(0, 32) : '' }));
+    if (vlans.length > 0) settings.vlans = vlans;
+  }
+  if (isObject(value.ports)) {
+    const ports: Record<string, SwitchPortSetting> = {};
+    for (const [port, p] of Object.entries(value.ports)) {
+      if (!known.has(port) || !isObject(p) || (p.mode !== 'access' && p.mode !== 'trunk') || !vlanId(p.vlan)) continue;
+      const allowed = Array.isArray(p.allowed) ? p.allowed.filter(vlanId).slice(0, 64) : [];
+      ports[port] = { mode: p.mode, vlan: p.vlan, allowed: p.mode === 'trunk' ? allowed : [] };
+    }
+    if (Object.keys(ports).length > 0) settings.ports = ports;
+  }
+  return switchIsEmpty(settings) ? undefined : settings;
 }
 
 const SECURITIES = ['open', 'wpa2'];
@@ -225,6 +246,15 @@ function readRouter(value: unknown, ports: string[]): RouterSettings {
         .slice(0, 16)
         .map((n) => ({ network: (n.network as string).slice(0, 15), wildcard: (n.wildcard as string).slice(0, 15) })),
     };
+  }
+  if (Array.isArray(value.subs)) {
+    const subs: SubInterfaceSetting[] = [];
+    for (const sInfo of value.subs.slice(0, 32)) {
+      if (!isObject(sInfo) || typeof sInfo.port !== 'string' || !/^g0\/\d+\.\d+$/.test(sInfo.port) || !isInt(sInfo.vlan) || sInfo.vlan < 1 || sInfo.vlan > 4094) continue;
+      if (!ports.includes(sInfo.port.split('.')[0]) || subs.some((x) => x.port === sInfo.port)) continue;
+      subs.push({ port: sInfo.port, vlan: sInfo.vlan, ip: text(sInfo.ip), mask: text(sInfo.mask), up: sInfo.up !== false });
+    }
+    if (subs.length > 0) settings.subs = subs;
   }
   if (Array.isArray(value.routes)) {
     for (const r of value.routes.slice(0, MAX_ROUTES)) {

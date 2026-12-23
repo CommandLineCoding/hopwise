@@ -1,0 +1,259 @@
+{
+  "format": "hopwise-lab",
+  "version": 1,
+  "name": "vlans-on-one-switch",
+  "devices": [
+    {
+      "id": 1,
+      "kind": "pc",
+      "name": "PC0",
+      "x": 144,
+      "y": 120,
+      "config": {
+        "ip": "192.168.1.10",
+        "mask": "255.255.255.0",
+        "gateway": "",
+        "dns": ""
+      }
+    },
+    {
+      "id": 2,
+      "kind": "pc",
+      "name": "PC1",
+      "x": 144,
+      "y": 264,
+      "config": {
+        "ip": "192.168.1.11",
+        "mask": "255.255.255.0",
+        "gateway": "",
+        "dns": ""
+      }
+    },
+    {
+      "id": 5,
+      "kind": "switch",
+      "name": "Switch0",
+      "x": 360,
+      "y": 240
+    },
+    {
+      "id": 3,
+      "kind": "pc",
+      "name": "PC2",
+      "x": 576,
+      "y": 120,
+      "config": {
+        "ip": "192.168.1.12",
+        "mask": "255.255.255.0",
+        "gateway": "",
+        "dns": ""
+      }
+    },
+    {
+      "id": 4,
+      "kind": "pc",
+      "name": "PC3",
+      "x": 576,
+      "y": 264,
+      "config": {
+        "ip": "192.168.1.13",
+        "mask": "255.255.255.0",
+        "gateway": "",
+        "dns": ""
+      }
+    }
+  ],
+  "links": [
+    {
+      "id": 6,
+      "a": {
+        "device": 1,
+        "port": "eth0"
+      },
+      "b": {
+        "device": 5,
+        "port": "fa0/1"
+      },
+      "cable": "straight"
+    },
+    {
+      "id": 7,
+      "a": {
+        "device": 2,
+        "port": "eth0"
+      },
+      "b": {
+        "device": 5,
+        "port": "fa0/2"
+      },
+      "cable": "straight"
+    },
+    {
+      "id": 8,
+      "a": {
+        "device": 3,
+        "port": "eth0"
+      },
+      "b": {
+        "device": 5,
+        "port": "fa0/3"
+      },
+      "cable": "straight"
+    },
+    {
+      "id": 9,
+      "a": {
+        "device": 4,
+        "port": "eth0"
+      },
+      "b": {
+        "device": 5,
+        "port": "fa0/4"
+      },
+      "cable": "straight"
+    }
+  ],
+  "notes": [
+    {
+      "id": 10,
+      "x": 360,
+      "y": 360,
+      "text": "192.168.1.0/24"
+    }
+  ],
+  "nextId": 11,
+  "guide": {
+    "title": "VLANs on one switch",
+    "steps": [
+      {
+        "text": "Ping PC2 from PC0. All four PCs share one broadcast domain, so it works",
+        "checks": []
+      },
+      {
+        "text": "Make VLAN 10 named sales and VLAN 20 named lab on Switch0",
+        "checks": [
+          {
+            "kind": "command",
+            "device": "Switch0",
+            "lines": [
+              "enable",
+              "show vlan brief"
+            ],
+            "expect": "sales",
+            "label": "VLAN 10 is named sales",
+            "hint": "Open the Config tab of Switch0 and add the VLAN, or type vlan 10 and name sales in configuration mode."
+          },
+          {
+            "kind": "command",
+            "device": "Switch0",
+            "lines": [
+              "enable",
+              "show vlan brief"
+            ],
+            "expect": "lab",
+            "label": "VLAN 20 is named lab"
+          }
+        ]
+      },
+      {
+        "text": "Put fa0/1 and fa0/2 in VLAN 10, and fa0/3 and fa0/4 in VLAN 20",
+        "checks": [
+          {
+            "kind": "command",
+            "device": "Switch0",
+            "lines": [
+              "enable",
+              "show running-config"
+            ],
+            "expect": "FastEthernet0/1\r\n switchport access vlan 10",
+            "label": "fa0/1 is in VLAN 10",
+            "hint": "Choose Access mode and the VLAN for each port in the Ports table."
+          },
+          {
+            "kind": "command",
+            "device": "Switch0",
+            "lines": [
+              "enable",
+              "show running-config"
+            ],
+            "expect": "FastEthernet0/2\r\n switchport access vlan 10",
+            "label": "fa0/2 is in VLAN 10",
+            "hint": "Choose Access mode and the VLAN for each port in the Ports table."
+          },
+          {
+            "kind": "command",
+            "device": "Switch0",
+            "lines": [
+              "enable",
+              "show running-config"
+            ],
+            "expect": "FastEthernet0/3\r\n switchport access vlan 20",
+            "label": "fa0/3 is in VLAN 20",
+            "hint": "Choose Access mode and the VLAN for each port in the Ports table."
+          },
+          {
+            "kind": "command",
+            "device": "Switch0",
+            "lines": [
+              "enable",
+              "show running-config"
+            ],
+            "expect": "FastEthernet0/4\r\n switchport access vlan 20",
+            "label": "fa0/4 is in VLAN 20",
+            "hint": "Choose Access mode and the VLAN for each port in the Ports table."
+          }
+        ]
+      },
+      {
+        "text": "Ping inside a VLAN. PC0 and PC1 are together, and so are PC2 and PC3",
+        "checks": [
+          {
+            "kind": "command",
+            "device": "PC0",
+            "lines": [
+              "ping -c 1 192.168.1.11"
+            ],
+            "expect": "1 received",
+            "label": "PC0 can reach PC1"
+          },
+          {
+            "kind": "command",
+            "device": "PC2",
+            "lines": [
+              "ping -c 1 192.168.1.13"
+            ],
+            "expect": "1 received",
+            "label": "PC2 can reach PC3"
+          }
+        ]
+      },
+      {
+        "text": "Ping across VLANs. The frames never leave their VLAN, so it fails",
+        "checks": [
+          {
+            "kind": "command",
+            "device": "PC0",
+            "lines": [
+              "ping -c 1 192.168.1.12"
+            ],
+            "expect": "1 received",
+            "label": "PC0 cannot reach PC2",
+            "hint": "The switch should keep VLAN 10 and VLAN 20 apart. Check the access ports.",
+            "absent": true
+          }
+        ]
+      },
+      {
+        "text": "Switch to Simulation mode, ping PC1 from PC0 and watch where the broadcast goes. PC2 and PC3 never see the ARP request",
+        "checks": [
+          {
+            "kind": "mode",
+            "mode": "simulation",
+            "label": "Simulation mode is on",
+            "hint": "Use the Realtime and Simulation switch at the bottom right."
+          }
+        ]
+      }
+    ]
+  }
+}
