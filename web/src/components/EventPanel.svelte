@@ -21,7 +21,6 @@
     { label: 'OSPF', proto: 'ospf' },
     { label: 'STP', proto: 'stp' },
   ];
-  const planned = ['TCP', 'HTTP'];
 
   let list: HTMLDivElement | undefined = $state();
   $effect(() => {
@@ -60,9 +59,6 @@
   <div class="chips" role="group" aria-label="Protocols to show">
     {#each active as chip (chip.proto)}
       <button class={['chip', { on: sim.filters[chip.proto] }]} aria-pressed={sim.filters[chip.proto]} onclick={() => (sim.filters[chip.proto] = !sim.filters[chip.proto])}>{chip.label}</button>
-    {/each}
-    {#each planned as label (label)}
-      <button class="chip" disabled title="Not in this version yet">{label}</button>
     {/each}
   </div>
   <p class="hint">Click a row, or the envelope on the canvas, to open its layers.</p>
