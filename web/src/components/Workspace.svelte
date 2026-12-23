@@ -169,7 +169,7 @@
     <button class="share" onclick={() => ui.open({ kind: 'share' })} disabled={ws.lab.devices.length === 0}>Share link</button>
   </div>
 
-  <div class="tools island" role="toolbar" aria-label="Tools" aria-orientation="vertical">
+  <div class={["tools island", { beside: ws.panelDevice !== null || sim.mode === 'simulation' }]} role="toolbar" aria-label="Tools" aria-orientation="vertical">
     {#each tools as t (t.id)}
       <button class={["tool", { on: t.id === ws.tool && ws.connection === 'none' && !ws.placing }]}
        
@@ -464,13 +464,17 @@
   .tools {
     position: absolute;
     top: 120px;
-    right: 384px;
+    right: 16px;
     z-index: 4;
     display: flex;
     flex-direction: column;
     gap: 6px;
     width: 48px;
     padding: 5px;
+  }
+  /* With a device panel open, the tools move to its left edge instead of sitting under it. */
+  .tools.beside {
+    right: 384px;
   }
   .tool {
     display: flex;
