@@ -80,6 +80,8 @@ struct Link {
     loss: u8,
     /// Time added to every frame on the cable, in microseconds.
     delay_us: Time,
+    /// The cable is longer than its medium reaches, so the link stays down.
+    too_long: bool,
     /// How many frames have gone onto the cable, to pick the ones that are lost.
     seen: u32,
     /// Frames to let through before the next ones are lost, and how many to lose.
@@ -465,6 +467,7 @@ impl Network {
                 loss: 0,
                 // A serial line is slower than a LAN cable.
                 delay_us: if cable == Cable::Serial { 4_000 } else { 0 },
+                too_long: false,
                 seen: 0,
                 skip: 0,
                 drop: 0,
@@ -508,7 +511,9 @@ impl Network {
                 self.devices[&a.0].port_name(a.1),
                 self.devices[&b.0].port_name(b.1),
             );
-            let now_up = cable_works(cable, kind_a, &name_a, kind_b, &name_b)
+            let too_long = self.links[&id].too_long;
+            let now_up = !too_long
+                && cable_works(cable, kind_a, &name_a, kind_b, &name_b)
                 && self.devices[&a.0].port_enabled(a.1)
                 && self.devices[&b.0].port_enabled(b.1);
             if now_up != was {
@@ -1340,6 +1345,22 @@ impl Network {
         }
         l.loss = loss;
         l.delay_us = Time::from(delay_ms) * 1000;
+        Ok(())
+    }
+
+    /// Says that a cable is longer than its medium reaches. The link goes down until it is shorter.
+    pub fn set_cable_too_long(&mut self, link: LinkId, too_long: bool) -> Result<(), String> {
+        let l = self.links.get_mut(&link).ok_or(format!("no link {link}"))?;
+        if l.wireless {
+            return Err("A Wi-Fi link has no cable".to_string());
+        }
+        if l.too_long == too_long {
+            return Ok(());
+        }
+        l.too_long = too_long;
+        let (a, b) = (l.a.0, l.b.0);
+        self.refresh_links_of(a);
+        self.refresh_links_of(b);
         Ok(())
     }
 

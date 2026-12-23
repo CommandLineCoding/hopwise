@@ -263,3 +263,44 @@ fn the_settings_are_checked() {
     );
     assert_eq!(missing["ok"], json!(false));
 }
+
+#[test]
+fn a_cable_that_is_too_long_has_no_link_until_it_is_shorter() {
+    let mut net = lab();
+    cmd(
+        &mut net,
+        json!({"cmd": "set_cable_length", "link": 1, "too_long": true}),
+    );
+    let out = run(&mut net, 1, "ping -c 1 192.168.1.2");
+    assert!(
+        out.contains("0 received") || out.contains("Network is down"),
+        "{out}"
+    );
+    let snap = cmd(&mut net, json!({"cmd": "snapshot", "device": 1}))["snapshot"].clone();
+    assert_eq!(snap["link_up"], json!(false));
+    cmd(
+        &mut net,
+        json!({"cmd": "set_cable_length", "link": 1, "too_long": false}),
+    );
+    let out = run(&mut net, 1, "ping -c 1 192.168.1.2");
+    assert!(out.contains("1 received"), "{out}");
+}
+
+#[test]
+fn a_cable_that_is_too_long_stays_down_when_a_port_is_switched_on_again() {
+    let mut net = lab();
+    cmd(
+        &mut net,
+        json!({"cmd": "set_cable_length", "link": 2, "too_long": true}),
+    );
+    cmd(
+        &mut net,
+        json!({"cmd": "set_port", "device": 3, "port": "fa0/2", "up": false}),
+    );
+    cmd(
+        &mut net,
+        json!({"cmd": "set_port", "device": 3, "port": "fa0/2", "up": true}),
+    );
+    let snap = cmd(&mut net, json!({"cmd": "snapshot", "device": 4}))["snapshot"].clone();
+    assert_eq!(snap["link_up"], json!(false));
+}

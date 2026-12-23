@@ -270,6 +270,7 @@ impl Network {
                 wireless: true,
                 loss: 0,
                 delay_us: 0,
+                too_long: false,
                 seen: 0,
                 skip: 0,
                 drop: 0,

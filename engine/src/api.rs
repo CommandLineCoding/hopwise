@@ -211,6 +211,11 @@ pub enum Command {
         #[serde(default)]
         delay_ms: u32,
     },
+    /// Says whether a cable is longer than its medium reaches. A cable that is too long has no link.
+    SetCableLength {
+        link: LinkId,
+        too_long: bool,
+    },
     /// Loses `count` frames on a cable, after `skip` frames have gone through.
     DropFrames {
         link: LinkId,
@@ -630,6 +635,10 @@ impl Network {
                 delay_ms,
             } => {
                 self.set_link(link, loss, delay_ms)?;
+                Ok(json!({}))
+            }
+            Command::SetCableLength { link, too_long } => {
+                self.set_cable_too_long(link, too_long)?;
                 Ok(json!({}))
             }
             Command::DropFrames { link, skip, count } => {
