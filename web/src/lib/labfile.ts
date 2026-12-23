@@ -1,5 +1,5 @@
 import { portNames } from './ports';
-import { switchIsEmpty, emptyCloud, emptyHome, emptyRouter, emptyServices, emptyWireless, hasRadio, isHost, type RouterSettings, type CableKind, type DeviceKind, type IpSettings, type LabData, type LabDevice, type LabLink, type LabNote, type ServerServices, type SwitchSettings, type WirelessSettings, type HomeSettings, type CloudSettings, type MailAccount, type Guide, type GuideCheck, type GuideStep, type SwitchPortSetting, type SubInterfaceSetting, type AclSetting, type AclBinding, type Physical, type Spot } from './types';
+import { switchIsEmpty, emptyCloud, emptyHome, emptyRouter, emptyServices, emptyWireless, hasRadio, isHost, type RouterSettings, type CableKind, type DeviceKind, type IpSettings, type LabData, type LabDevice, type LabLink, type LabNote, type ServerServices, type SwitchSettings, type WirelessSettings, type HomeSettings, type CloudSettings, type MailAccount, type Guide, type GuideCheck, type GuideStep, type SwitchPortSetting, type SubInterfaceSetting, type AclSetting, type AclBinding, type Physical, type Spot, RACK_SIZES } from './types';
 
 export const FORMAT = 'hopwise-lab';
 export const VERSION = 1;
@@ -54,7 +54,7 @@ function readPhysical(value: unknown, deviceIds: Set<number>, linkIds: Set<numbe
   if (!isObject(value)) return undefined;
   const coord = (v: unknown): v is number => isNum(v) && Math.abs(v) <= COORD;
   const spot = (v: unknown): Spot | null => (isObject(v) && coord(v.x) && coord(v.y) ? { x: Math.round(v.x), y: Math.round(v.y) } : null);
-  const out: Physical = { rooms: [], places: {}, routes: {} };
+  const out: Physical = { rooms: [], places: {}, routes: {}, racks: [], mounts: {} };
   if (Array.isArray(value.rooms)) {
     for (const r of value.rooms.slice(0, MAX_ROOMS)) {
       if (isObject(r) && isInt(r.id) && typeof r.name === 'string' && coord(r.x) && coord(r.y) && isNum(r.w) && isNum(r.h) && r.w >= 1 && r.w <= COORD && r.h >= 1 && r.h <= COORD) {
@@ -62,11 +62,30 @@ function readPhysical(value: unknown, deviceIds: Set<number>, linkIds: Set<numbe
       }
     }
   }
+  if (Array.isArray(value.racks)) {
+    for (const r of value.racks.slice(0, MAX_ROOMS)) {
+      if (isObject(r) && isInt(r.id) && typeof r.name === 'string' && coord(r.x) && coord(r.y) && isInt(r.units) && RACK_SIZES.includes(r.units)) {
+        out.racks.push({ id: r.id, name: r.name.slice(0, 40), x: Math.round(r.x), y: Math.round(r.y), units: r.units });
+      }
+    }
+  }
+  if (isObject(value.mounts)) {
+    const used = new Set<string>();
+    for (const [key, v] of Object.entries(value.mounts)) {
+      const id = Number(key);
+      if (!deviceIds.has(id) || !isObject(v) || !isInt(v.rack) || !isInt(v.unit)) continue;
+      const rack = out.racks.find((r) => r.id === v.rack);
+      // A unit holds one device, and a rack has as many units as its size says.
+      if (!rack || v.unit < 1 || v.unit > rack.units || used.has(`${v.rack}:${v.unit}`)) continue;
+      used.add(`${v.rack}:${v.unit}`);
+      out.mounts[id] = { rack: v.rack, unit: v.unit };
+    }
+  }
   if (isObject(value.places)) {
     for (const [key, v] of Object.entries(value.places)) {
       const id = Number(key);
       const s = spot(v);
-      if (s && deviceIds.has(id)) out.places[id] = s;
+      if (s && deviceIds.has(id) && !out.mounts[id]) out.places[id] = s;
     }
   }
   if (isObject(value.routes)) {

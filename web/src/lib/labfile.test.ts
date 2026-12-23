@@ -490,7 +490,7 @@ describe('floor plans in lab files', () => {
   };
 
   it('are kept when the lab is saved and opened again', () => {
-    const physical = { rooms: [{ id: 4, name: 'Lab', x: 0, y: 0, w: 20, h: 10 }], places: { '1': { x: 2, y: 3 } }, routes: { '3': [{ x: 5, y: 5 }] } };
+    const physical = { rooms: [{ id: 4, name: 'Lab', x: 0, y: 0, w: 20, h: 10 }], places: { '1': { x: 2, y: 3 } }, routes: { '3': [{ x: 5, y: 5 }] }, racks: [{ id: 5, name: 'Rack 1', x: 8, y: 8, units: 24 }], mounts: { '2': { rack: 5, unit: 4 } } };
     const first = parse(base(physical));
     expect(first.ok && first.lab.physical).toEqual(physical);
     const again = first.ok ? parse(serialize(first.lab)) : first;
@@ -512,6 +512,20 @@ describe('floor plans in lab files', () => {
     expect(plan?.rooms.map((r) => r.name)).toEqual(['Ok']);
     expect(plan?.places).toEqual({});
     expect(plan?.routes['3']).toEqual([{ x: 1, y: 1 }]);
+  });
+
+  it('read racks and mounts, and drop a mount that does not fit', () => {
+    const plan = open({
+      rooms: [],
+      places: { '1': { x: 1, y: 1 } },
+      routes: {},
+      racks: [{ id: 5, name: 'Rack 1', x: 8, y: 8, units: 12 }, { id: 6, name: 'Odd', x: 0, y: 0, units: 10 }],
+      mounts: { '1': { rack: 5, unit: 1 }, '2': { rack: 5, unit: 1 }, '9': { rack: 5, unit: 2 } },
+    });
+    expect(plan?.racks.map((r) => r.name)).toEqual(['Rack 1']);
+    expect(plan?.mounts).toEqual({ '1': { rack: 5, unit: 1 } });
+    // A mounted device has no place of its own.
+    expect(plan?.places).toEqual({});
   });
 
   it('are absent from a lab that never used the Physical view', () => {
