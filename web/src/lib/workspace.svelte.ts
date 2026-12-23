@@ -5,7 +5,8 @@ import { LabStore } from './lab.svelte';
 import { fileNameFor, labNameFromFile, parse, serialize } from './labfile';
 import { sim } from './sim.svelte';
 import { clearAutosave, rememberLab, writeAutosave } from './storage';
-import { isHost, type RouterSettings, type CableKind, type DeviceKind, type IpSettings, type LabData } from './types';
+import { settingsFromEngine } from './addressing';
+import { isHost, type ServerServices, type RouterSettings, type CableKind, type DeviceKind, type IpSettings, type LabData } from './types';
 
 export type Tool = 'select' | 'inspect' | 'delete' | 'note' | 'pdu';
 export type PanelTab = 'config' | 'cli' | 'services' | 'terminal' | 'tables' | 'traffic' | 'info';
@@ -260,6 +261,18 @@ export class Workspace {
     }
   }
 
+  async applyServices(id: number, services: ServerServices): Promise<string | null> {
+    try {
+      this.lab.checkpoint();
+      await sim.setServices(id, services);
+      this.lab.setServices(id, services);
+      return null;
+    } catch (error) {
+      this.lab.undo();
+      return error instanceof EngineError ? error.message : 'The settings could not be applied.';
+    }
+  }
+
   async applyRouter(id: number, settings: RouterSettings): Promise<string | null> {
     try {
       this.lab.checkpoint();
@@ -290,9 +303,9 @@ export class Workspace {
       return;
     }
     if (snapshot?.kind !== 'pc') return;
-    const { ip, mask, gateway, dns } = snapshot.config;
-    this.lab.setConfig(device, { ip, mask, gateway, dns });
-    this.lab.unsaved = true;
+    const before = JSON.stringify(this.lab.device(device)?.config);
+    this.lab.setConfig(device, settingsFromEngine(this.lab.device(device)?.config, snapshot.config));
+    if (JSON.stringify(this.lab.device(device)?.config) !== before) this.lab.unsaved = true;
   }
 
   // Cables
@@ -414,7 +427,7 @@ export class Workspace {
     for (const p of pdus) {
       if (p.status === 'failed' && !this.watchedPdus.has(p.id)) {
         this.watchedPdus.add(p.id);
-        const found = diagnose(this.lab, p, sim.linkUp);
+        const found = diagnose(this.lab, p, sim.linkUp, (id) => sim.pcSnapshot(id));
         if (found) this.diagnosis = found;
       }
       if (p.status === 'successful') this.watchedPdus.add(p.id);

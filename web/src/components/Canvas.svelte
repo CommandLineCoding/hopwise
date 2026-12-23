@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { withLeases } from '../lib/addressing';
   import { onMount, tick } from 'svelte';
   import { Scene, type SceneModel } from '../lib/canvas/scene';
   import { ws } from '../lib/app';
@@ -142,7 +143,7 @@
     const s = scene;
     if (!s) return;
     const model: SceneModel = {
-      devices: $state.snapshot(ws.lab.devices) as LabDevice[],
+      devices: withLeases($state.snapshot(ws.lab.devices) as LabDevice[], (id) => sim.pcSnapshot(id)),
       links: $state.snapshot(ws.lab.links) as LabLink[],
       notes: $state.snapshot(ws.lab.notes) as LabNote[],
       linkUp: $state.snapshot(sim.linkUp),

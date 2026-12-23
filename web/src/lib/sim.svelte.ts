@@ -1,7 +1,7 @@
 import { EngineClient, EngineError } from './engine/client';
 import type { EventRow, FrameEvent, FrameInfo, HubSnapshot, PcSnapshot, RouterSnapshot, PduView, Proto, SimEvent, Snapshot, SwitchSnapshot, Update } from './engine/protocol';
 import { SPEED_FACTOR, settings } from './settings.svelte';
-import type { CableKind, IpSettings, LabData, RouterSettings } from './types';
+import type { CableKind, IpSettings, LabData, RouterSettings, ServerServices } from './types';
 
 /** A frame on a cable. Times are simulated microseconds. */
 export interface Transit {
@@ -69,7 +69,7 @@ export class SimStore {
   peak = $state(0);
   selected = $state<number | null>(null);
   detail = $state<FrameEvent | null>(null);
-  filters = $state<Record<Proto, boolean>>({ arp: true, icmp: true, udp: true });
+  filters = $state<Record<Proto, boolean>>({ arp: true, icmp: true, udp: true, dhcp: true });
   finished = $state<Finished | null>(null);
   /** The clock when simulation mode began. Times in simulation mode count from here. */
   origin = $state(0);
@@ -450,7 +450,14 @@ export class SimStore {
   }
 
   async setIp(device: number, config: IpSettings) {
-    const reply = await this.call<{ snapshot: PcSnapshot }>({ cmd: 'set_ip', device, ...config });
+    const reply = await this.call<{ snapshot: PcSnapshot }>({ cmd: 'set_ip', device, ip: config.ip, mask: config.mask, gateway: config.gateway, dns: config.dns, dhcp: config.dhcp === true });
+    this.snapshots[device] = reply.snapshot;
+    return reply.snapshot;
+  }
+
+  async setServices(device: number, services: ServerServices) {
+    const d = services.dhcp;
+    const reply = await this.call<{ snapshot: PcSnapshot }>({ cmd: 'set_services', device, dhcp_enabled: d.enabled, dhcp_first: d.first, dhcp_size: d.size });
     this.snapshots[device] = reply.snapshot;
     return reply.snapshot;
   }
@@ -561,6 +568,7 @@ export class SimStore {
       await this.addDevice(d.id, d.kind, d.name, d.ports);
       if (d.config) await this.setIp(d.id, d.config).catch(() => undefined);
       if (d.router) await this.setRouter(d.id, d.router).catch(() => undefined);
+      if (d.services) await this.setServices(d.id, d.services).catch(() => undefined);
     }
     for (const l of lab.links) {
       await this.connect(l.id, l.a, l.b, l.cable).catch(() => undefined);
