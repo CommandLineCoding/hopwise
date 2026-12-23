@@ -31,6 +31,12 @@
   let ripNets = $state<string[]>([]);
   let newNet = $state('');
   let ripProblem = $state('');
+  let ospfOn = $state(false);
+  let ospfProcess = $state('1');
+  let ospfNets = $state<{ network: string; wildcard: string }[]>([]);
+  let newOspfNet = $state('');
+  let newOspfWildcard = $state('');
+  let ospfProblem = $state('');
 
   /** The lab's copy, as text, so the form reloads after Undo or a new device is opened. */
   const labKey = $derived(JSON.stringify([id, device?.name, device?.router]));
@@ -43,6 +49,9 @@
     routes = device.router.routes.map((r) => ({ network: formatAddress(r.network, r.mask), nextHop: r.nextHop }));
     ripOn = device.router.rip.enabled;
     ripNets = [...device.router.rip.networks];
+    ospfOn = device.router.ospf?.enabled === true;
+    ospfProcess = String(device.router.ospf?.process ?? 1);
+    ospfNets = (device.router.ospf?.networks ?? []).map((n) => ({ ...n }));
     problem = '';
     routeProblem = '';
   });
@@ -90,9 +99,36 @@
     newNet = '';
   }
 
+  function addOspfNet() {
+    ospfProblem = '';
+    const network = newOspfNet.trim();
+    const wildcard = newOspfWildcard.trim();
+    if (!isIpv4(network) || !isIpv4(wildcard)) {
+      ospfProblem = 'Write the network and the wildcard mask as four numbers each, such as 192.168.1.0 and 0.0.0.255.';
+      return;
+    }
+    const bits = wildcard.split('.').reduce((acc, n) => acc * 256 + Number(n), 0);
+    const inverted = (~bits >>> 0).toString(2).padStart(32, '0');
+    if (!/^1*0*$/.test(inverted)) {
+      ospfProblem = 'A wildcard mask is a run of 0 bits followed by 1 bits, such as 0.0.0.255. It is the subnet mask turned over.';
+      return;
+    }
+    if (!ospfNets.some((n) => n.network === network && n.wildcard === wildcard)) ospfNets.push({ network, wildcard });
+    newOspfNet = '';
+    newOspfWildcard = '';
+  }
+
   async function apply() {
     problem = '';
     const settings: RouterSettings = { interfaces: {}, routes: [], rip: { enabled: ripOn, networks: [...ripNets] } };
+    const process = Number(ospfProcess);
+    if (ospfOn) {
+      if (!Number.isInteger(process) || process < 1 || process > 65535) {
+        problem = 'The OSPF process number is a whole number from 1 to 65535.';
+        return;
+      }
+      settings.ospf = { enabled: true, process, networks: ospfNets.map((n) => ({ ...n })) };
+    }
     for (const row of rows) {
       const parsed = parseAddress(row.address);
       if (typeof parsed === 'string') {
@@ -182,9 +218,26 @@
     {#if ripProblem}<p class="problem" role="alert">{ripProblem}</p>{/if}
   {/if}
   <div class="proto">
-    <div><h3>OSPF</h3><p class="hint">Not in this version yet.</p></div>
-    <button type="button" class="toggle" role="switch" aria-checked="false" aria-label="OSPF" disabled></button>
+    <h3>OSPF</h3>
+    <button type="button" class="toggle" role="switch" aria-checked={ospfOn} aria-label="OSPF" onclick={() => (ospfOn = !ospfOn)} disabled={ws.lab.readOnly}></button>
   </div>
+  {#if ospfOn}
+    <label class="label" for="ospf-process">Process number</label>
+    <input id="ospf-process" class="field slim" bind:value={ospfProcess} inputmode="numeric" autocomplete="off" disabled={ws.lab.readOnly} />
+    <p class="label ripnets">Networks, all in area 0</p>
+    <div class="chips">
+      {#each ospfNets as net, i (net.network + net.wildcard)}
+        <span class="chip mono">{net.network} {net.wildcard}<button type="button" class="x" aria-label="Remove {net.network}" onclick={() => ospfNets.splice(i, 1)} disabled={ws.lab.readOnly}>x</button></span>
+      {/each}
+    </div>
+    <div class="add ospfadd">
+      <input class="field" bind:value={newOspfNet} placeholder="10.0.0.0" aria-label="New OSPF network" spellcheck="false" disabled={ws.lab.readOnly} />
+      <input class="field" bind:value={newOspfWildcard} placeholder="0.255.255.255" aria-label="Wildcard mask of the new OSPF network" spellcheck="false" onkeydown={(e) => { if (e.key === 'Enter') { e.preventDefault(); addOspfNet(); } }} disabled={ws.lab.readOnly} />
+      <button type="button" class="btn" onclick={addOspfNet} disabled={ws.lab.readOnly}>Add</button>
+    </div>
+    <p class="hint">A network statement turns OSPF on for every interface whose address matches it. The wildcard mask says which bits may differ, so 0.0.0.255 covers a /24. Hopwise runs one area, area 0, and every link costs 1. Read the neighbours and the database on the Tables tab.</p>
+    {#if ospfProblem}<p class="problem" role="alert">{ospfProblem}</p>{/if}
+  {/if}
 
   {#if problem}<p class="problem" role="alert">{problem}</p>{/if}
   <div class="actions">
@@ -276,9 +329,6 @@
   }
   .x:hover {
     background: var(--surface-3);
-  }
-  .proto .toggle:disabled {
-    opacity: 0.5;
   }
   .problem {
     margin-top: 8px;

@@ -140,11 +140,21 @@ export interface RipSettings {
   networks: string[];
 }
 
+export interface OspfSettings {
+  enabled: boolean;
+  /** The process number, as in router ospf 1. */
+  process: number;
+  /** Network statements, each in area 0: an address and a wildcard mask. */
+  networks: { network: string; wildcard: string }[];
+}
+
 export interface RouterSettings {
   /** Keyed by port name, such as g0/0. */
   interfaces: Record<string, RouterInterface>;
   routes: StaticRouteSetting[];
   rip: RipSettings;
+  /** Left out until OSPF is turned on. */
+  ospf?: OspfSettings;
 }
 
 export interface SwitchSettings {

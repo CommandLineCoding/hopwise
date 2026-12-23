@@ -85,7 +85,7 @@ export class SimStore {
   peak = $state(0);
   selected = $state<number | null>(null);
   detail = $state<FrameEvent | null>(null);
-  filters = $state<Record<Proto, boolean>>({ arp: true, icmp: true, udp: true, dhcp: true, dns: true, tcp: true, http: true, smtp: true, pop3: true });
+  filters = $state<Record<Proto, boolean>>({ arp: true, icmp: true, udp: true, dhcp: true, dns: true, tcp: true, http: true, smtp: true, pop3: true, ospf: true });
   /** The page each Browser tab shows, or that it is waiting for one. */
   pages = $state<Record<number, BrowserPage>>({});
   /** What each Mail tab last did, and the messages it fetched. */
@@ -539,6 +539,8 @@ export class SimStore {
       await this.call({ cmd: 'add_static_route', device, network: r.network, mask: r.mask, next_hop: r.nextHop });
     }
     await this.call({ cmd: 'set_rip', device, enabled: settings.rip.enabled, networks: settings.rip.networks });
+    const o = settings.ospf;
+    await this.call({ cmd: 'set_ospf', device, enabled: o?.enabled ?? false, process: o?.process ?? 1, networks: o?.networks ?? [] });
     return this.refresh(device);
   }
 

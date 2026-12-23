@@ -174,7 +174,33 @@
         {/each}
       </tbody>
     </table>
-    <p class="help">C is directly connected. S is a static route. R was learned from RIP, and its cost is the number of hops.</p>
+    <p class="help">C is directly connected. S is a static route. R was learned from RIP, and its cost is the number of hops. O was learned from OSPF, and its cost is the sum of the link costs, 1 for each link.</p>
+  {/if}
+
+  {#if router.ospf.enabled}
+    <h3>OSPF neighbours</h3>
+    {#if router.ospf.neighbors.length === 0}
+      <p class="empty">None yet. A neighbour appears when a router on a cable runs OSPF on the same network, and its hello lists this router.</p>
+    {:else}
+      <table class="data">
+        <thead><tr><th>Router ID</th><th>State</th><th>Dead time</th><th>Address</th><th>Port</th></tr></thead>
+        <tbody>
+          {#each router.ospf.neighbors as row (row.router_id)}
+            <tr><td>{row.router_id}</td><td>{row.state}</td><td>{row.dead_s} s</td><td>{row.address}</td><td>{row.port}</td></tr>
+          {/each}
+        </tbody>
+      </table>
+    {/if}
+    <h3>OSPF database</h3>
+    <table class="data">
+      <thead><tr><th>Router ID</th><th>Sequence</th><th>Links</th></tr></thead>
+      <tbody>
+        {#each router.ospf.database as row (row.router_id)}
+          <tr><td>{row.router_id}{row.router_id === router.ospf.router_id ? ' (this router)' : ''}</td><td>{row.seq}</td><td>{row.links}</td></tr>
+        {/each}
+      </tbody>
+    </table>
+    <p class="help">Every router in the area holds the same database. Each runs shortest path first on it to fill the routing table.</p>
   {/if}
 
   <h3>ARP table</h3>

@@ -18,6 +18,7 @@
     { label: 'HTTP', proto: 'http' },
     { label: 'SMTP', proto: 'smtp' },
     { label: 'POP3', proto: 'pop3' },
+    { label: 'OSPF', proto: 'ospf' },
   ];
   const planned = ['TCP', 'HTTP'];
 

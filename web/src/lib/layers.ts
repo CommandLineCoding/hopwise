@@ -131,6 +131,18 @@ export function headers(info: FrameInfo): Header[] {
       ],
     });
   }
+  if (info.ospf) {
+    const o = info.ospf;
+    out.push({
+      title: 'OSPF',
+      fields: [
+        { name: 'Packet type', value: o.packet },
+        { name: 'Router ID', value: o.router_id },
+        { name: 'Area', value: o.area },
+        ...o.lines.map((line, i) => ({ name: String(i + 1), value: line })),
+      ],
+    });
+  }
   if (info.mail) {
     out.push({
       title: info.mail.protocol,
