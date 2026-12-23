@@ -49,6 +49,14 @@ const CAPTURE_LIMIT = 2000;
 const TERMINAL_LIMIT = 100_000;
 
 /** Everything the page knows about the running simulation. */
+export interface BrowserPage {
+  url: string;
+  loading: boolean;
+  status: number | null;
+  body: string;
+  error: string;
+}
+
 export class SimStore {
   status = $state<'loading' | 'ready' | 'failed'>('loading');
   failure = $state('');
@@ -70,7 +78,9 @@ export class SimStore {
   peak = $state(0);
   selected = $state<number | null>(null);
   detail = $state<FrameEvent | null>(null);
-  filters = $state<Record<Proto, boolean>>({ arp: true, icmp: true, udp: true, dhcp: true, dns: true });
+  filters = $state<Record<Proto, boolean>>({ arp: true, icmp: true, udp: true, dhcp: true, dns: true, tcp: true, http: true });
+  /** The page each Browser tab shows, or that it is waiting for one. */
+  pages = $state<Record<number, BrowserPage>>({});
   finished = $state<Finished | null>(null);
   /** The clock when simulation mode began. Times in simulation mode count from here. */
   origin = $state(0);
@@ -167,6 +177,9 @@ export class SimStore {
         break;
       case 'config_changed':
         this.onConfigChanged(event.device);
+        break;
+      case 'http':
+        this.pages[event.device] = { url: event.url, loading: false, status: event.status, body: event.body, error: event.error };
         break;
       case 'info':
         this.notice = { id: ++this.noticeId, text: event.text, kind: 'info' };
@@ -488,7 +501,7 @@ export class SimStore {
 
   async setServices(device: number, services: ServerServices) {
     const d = services.dhcp;
-    const reply = await this.call<{ snapshot: PcSnapshot }>({ cmd: 'set_services', device, dhcp_enabled: d.enabled, dhcp_first: d.first, dhcp_size: d.size, dns_enabled: services.dns.enabled, dns_records: services.dns.records });
+    const reply = await this.call<{ snapshot: PcSnapshot }>({ cmd: 'set_services', device, dhcp_enabled: d.enabled, dhcp_first: d.first, dhcp_size: d.size, dns_enabled: services.dns.enabled, dns_records: services.dns.records, http_enabled: services.http.enabled, http_page: services.http.page });
     this.snapshots[device] = reply.snapshot;
     return reply.snapshot;
   }
@@ -513,6 +526,17 @@ export class SimStore {
 
   async terminalInput(device: number, line: string) {
     await this.call({ cmd: 'terminal', device, line });
+    this.peak = this.eventCount;
+  }
+
+  /** Loads a page for the Browser tab. The answer arrives as an event. */
+  async browse(device: number, url: string) {
+    this.pages[device] = { url, loading: true, status: null, body: '', error: '' };
+    try {
+      await this.call({ cmd: 'http_get', device, url });
+    } catch (error) {
+      this.pages[device] = { url, loading: false, status: null, body: '', error: error instanceof Error ? error.message : String(error) };
+    }
     this.peak = this.eventCount;
   }
 

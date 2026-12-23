@@ -4,6 +4,7 @@
   import { sim } from '../lib/sim.svelte';
   import { tabsFor, type PanelTab } from '../lib/workspace.svelte';
   import { isHost, offersWifi } from '../lib/types';
+  import BrowserView from './BrowserView.svelte';
   import HubInfo from './HubInfo.svelte';
   import RouterConfig from './RouterConfig.svelte';
   import ServicesView from './ServicesView.svelte';
@@ -26,6 +27,7 @@
     cli: 'CLI',
     services: 'Services',
     terminal: 'Terminal',
+    browser: 'Browser',
     tables: 'Tables',
     traffic: 'Traffic',
     info: 'Info',
@@ -72,6 +74,8 @@
           <ServicesView id={device.id} />
         {:else if ws.panelTab === 'terminal' && isHost(device.kind)}
           <TerminalView id={device.id} />
+        {:else if ws.panelTab === 'browser' && isHost(device.kind)}
+          <BrowserView id={device.id} />
         {:else if ws.panelTab === 'tables'}
           <TablesView id={device.id} />
         {:else if ws.panelTab === 'traffic'}

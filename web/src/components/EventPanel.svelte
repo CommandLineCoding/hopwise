@@ -14,6 +14,8 @@
     { label: 'UDP', proto: 'udp' },
     { label: 'DHCP', proto: 'dhcp' },
     { label: 'DNS', proto: 'dns' },
+    { label: 'TCP', proto: 'tcp' },
+    { label: 'HTTP', proto: 'http' },
   ];
   const planned = ['TCP', 'HTTP'];
 
