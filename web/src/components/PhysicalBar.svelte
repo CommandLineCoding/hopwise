@@ -1,11 +1,12 @@
 <script lang="ts">
   import { ws } from '../lib/app';
   import { floor } from '../lib/floor.svelte';
-  import { placeFromLogical } from '../lib/physical';
+  import { mountOf, placeFromLogical } from '../lib/physical';
   import { kindIcon } from '../lib/kinds';
+  import { emptyPhysical } from '../lib/types';
   import DeviceGlyph from './DeviceGlyph.svelte';
 
-  const tray = $derived(ws.lab.devices.filter((d) => !ws.lab.physical?.places[d.id]));
+  const tray = $derived(ws.lab.devices.filter((d) => !ws.lab.physical?.places[d.id] && !mountOf(ws.lab.physical, d.id)));
   const editable = $derived(!ws.lab.readOnly);
 
   function place(id: number) {
@@ -26,9 +27,20 @@
   function placeAll() {
     if (!editable || tray.length === 0) return;
     ws.lab.checkpoint();
-    const places = placeFromLogical(ws.lab, ws.lab.physical ?? { rooms: [], places: {}, routes: {} });
+    const places = placeFromLogical(ws.lab, ws.lab.physical ?? emptyPhysical());
     for (const [id, spot] of Object.entries(places)) ws.lab.placeOnPlan(Number(id), spot);
     floor.fitter?.();
+  }
+
+  function addRack(units: number) {
+    if (!editable) return;
+    const x = Math.round((360 - floor.panX) / floor.scale);
+    const y = Math.round((240 - floor.panY) / floor.scale);
+    ws.lab.checkpoint();
+    const rack = ws.lab.addRack(x, y, units);
+    floor.pick('rack', rack.id);
+    ws.selected = null;
+    ws.selectedLink = null;
   }
 
   function onDragStart(event: DragEvent, id: number) {
@@ -45,6 +57,12 @@
   </div>
   <div class="rule"></div>
   <div class="main">
+    <div class="racks">
+      <strong>Racks</strong>
+      <button class="btn" disabled={!editable} onclick={() => addRack(42)}>Rack, 42 units</button>
+      <button class="btn" disabled={!editable} onclick={() => addRack(24)}>Rack, 24 units</button>
+      <button class="btn" disabled={!editable} onclick={() => addRack(12)}>Wall rack, 12 units</button>
+    </div>
     <div class="head">
       <strong>Devices not on the plan</strong>
       <button class="btn" disabled={!editable || tray.length === 0} onclick={placeAll} title="Put each one where it is in the Logical view, 12 pixels to the metre">Place all from the Logical view</button>
@@ -118,11 +136,19 @@
     justify-content: space-between;
     gap: 8px;
   }
+  .racks {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  .racks strong {
+    margin-right: 4px;
+  }
   .tray {
     display: flex;
     flex-wrap: wrap;
     gap: 8px;
-    max-height: 104px;
+    max-height: 64px;
     overflow: auto;
   }
   .model {

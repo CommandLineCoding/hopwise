@@ -9,10 +9,11 @@
   import type { Tool } from '../lib/workspace.svelte';
   import Canvas from './Canvas.svelte';
   import FloorPlan from './FloorPlan.svelte';
+  import RackView from './RackView.svelte';
   import PhysicalBar from './PhysicalBar.svelte';
   import PhysicalPanel from './PhysicalPanel.svelte';
   import { floor } from '../lib/floor.svelte';
-  import { tooLong } from '../lib/physical';
+  import { positionOf, tooLong } from '../lib/physical';
   import CapturePanel from './CapturePanel.svelte';
   import EventPanel from './EventPanel.svelte';
   import PduDetails from './PduDetails.svelte';
@@ -163,7 +164,7 @@
   });
 
   // A device on the floor plan is where the plan puts it as far as Wi-Fi is concerned.
-  const wifiPlaces = $derived(JSON.stringify(ws.lab.devices.filter((d) => d.wireless).map((d) => [d.id, ws.lab.physical?.places[d.id]?.x, ws.lab.physical?.places[d.id]?.y])));
+  const wifiPlaces = $derived(JSON.stringify(ws.lab.devices.filter((d) => d.wireless).map((d) => [d.id, positionOf(ws.lab.physical, d.id)?.x, positionOf(ws.lab.physical, d.id)?.y])));
   let lastPlaces = '';
   $effect(() => {
     const now = wifiPlaces;
@@ -203,7 +204,9 @@
 <svelte:window onkeydown={onKey} onclick={onWindowClick} />
 
 <main class="workspace">
-  {#if floor.on}
+  {#if floor.on && floor.rack !== null}
+    <RackView left={labLeft} />
+  {:else if floor.on}
     <FloorPlan left={labLeft} />
   {:else}
     <Canvas left={labLeft} />

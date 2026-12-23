@@ -55,7 +55,7 @@ export const chapters: Chapter[] = [
           },
           {
             t: 'p',
-            text: `Some parts of a real network are left out. Other routing protocols such as EIGRP and BGP, encrypted connections and IPv6 are not in this version. Planned: ${joinWords(plannedFeatures().map((f) => f.name))}. Controls for planned parts show as disabled, so you can see where they will go.`,
+            text: `Some parts of a real network are left out. Other routing protocols such as EIGRP and BGP, encrypted connections and IPv6 are not in this version. The drawing tool and the complex PDU tool are shown as disabled.${plannedFeatures().length > 0 ? ` Planned: ${joinWords(plannedFeatures().map((f) => f.name))}.` : ''}`,
           },
         ],
       },
@@ -650,6 +650,10 @@ export const chapters: Chapter[] = [
           {
             t: 'p',
             text: 'An access point or wireless router on the floor plan shows its range as circles: a signal is strong up to 18 m, fair up to 32 m and weak up to 43 m, and a laptop farther away cannot join. A device that is on the floor plan is where the plan puts it as far as Wi-Fi is concerned, so dragging a laptop on the plan changes its signal, and a laptop that is out of range is marked under its name. Walls do not weaken the signal in this version. A device still in the tray keeps the position it has in the Logical view.',
+          },
+          {
+            t: 'p',
+            text: 'A rack holds switches, routers and other devices in a wiring closet. Under Racks at the bottom, choose a 42 unit rack, a 24 unit rack or a 12 unit wall rack, and it appears on the plan as a small square that you can drag. Drag a device onto the rack to mount it in the first free unit, or choose a device under Mount in the rack panel. A mounted device is at its rack, so cables to it are measured from the middle of the rack. Double click the rack, or choose Open rack, to see its front: unit 1 is at the top, each mounted device shows the ports that have a cable, and a patch cable between two devices in the same rack is drawn along the side and counts as 1 m. Press Esc to go back to the floor plan. Take out puts a device on the floor next to the rack, and deleting a rack puts its devices back in the tray. The rack has no effect on the simulation other than through cable length.',
           },
         ],
       },

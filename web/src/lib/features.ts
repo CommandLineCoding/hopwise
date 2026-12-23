@@ -13,7 +13,8 @@ export interface Feature {
 }
 
 const built = (area: Feature['area'], name: string): Feature => ({ area, name, status: 'built' });
-const planned = (area: Feature['area'], name: string): Feature => ({ area, name, status: 'planned' });
+/** For a feature that is listed but not built yet. Nothing is planned just now. */
+export const planned = (area: Feature['area'], name: string): Feature => ({ area, name, status: 'planned' });
 
 export const features: Feature[] = [
   built('Devices', 'PCs, laptops and servers'),
@@ -71,7 +72,7 @@ export const features: Feature[] = [
 
   built('Views', 'a physical view with rooms, devices on a floor plan, and cable lengths with the 100 m copper limit'),
   built('Views', 'Wi-Fi range drawn in metres on the floor plan'),
-  planned('Views', 'a wiring closet rack'),
+  built('Views', 'equipment racks with a front view and 1 m patch cables'),
 ];
 
 /** The names of the features in an area that are built, for a sentence. */
