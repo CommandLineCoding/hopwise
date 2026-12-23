@@ -13,6 +13,7 @@ pub(super) enum Mode {
     Privileged,
     Config,
     Interface(usize),
+    Vlan(u16),
 }
 
 #[derive(Clone)]
@@ -46,11 +47,23 @@ enum Cmd {
     Interface,
     Shutdown,
     NoShutdown,
+    ShowVlan,
+    ShowTrunk,
+    VlanDef,
+    NoVlanDef,
+    VlanName,
+    SwitchportMode,
+    AccessVlan,
+    TrunkAllowed,
+    TrunkNative,
 }
 
 const SHOWS: &[Pattern<Cmd>] = &[
     (Cmd::ShowMac, &["show", "mac", "address-table"]),
     (Cmd::ShowStatus, &["show", "interfaces", "status"]),
+    (Cmd::ShowVlan, &["show", "vlan", "brief"]),
+    (Cmd::ShowVlan, &["show", "vlan"]),
+    (Cmd::ShowTrunk, &["show", "interfaces", "trunk"]),
 ];
 
 fn patterns(mode: Mode) -> Vec<Pattern<Cmd>> {
@@ -72,10 +85,30 @@ fn patterns(mode: Mode) -> Vec<Pattern<Cmd>> {
         Mode::Config => {
             p.push((Cmd::Hostname, &["hostname", "<name>"]));
             p.push((Cmd::Interface, &["interface", "<interface>"]));
+            p.push((Cmd::VlanDef, &["vlan", "<number>"]));
+            p.push((Cmd::NoVlanDef, &["no", "vlan", "<number>"]));
+            p.push((Cmd::Exit, &["exit"]));
+            p.push((Cmd::End, &["end"]));
+        }
+        Mode::Vlan(_) => {
+            p.push((Cmd::VlanName, &["name", "<name>"]));
             p.push((Cmd::Exit, &["exit"]));
             p.push((Cmd::End, &["end"]));
         }
         Mode::Interface(_) => {
+            p.push((Cmd::SwitchportMode, &["switchport", "mode", "<mode>"]));
+            p.push((
+                Cmd::AccessVlan,
+                &["switchport", "access", "vlan", "<number>"],
+            ));
+            p.push((
+                Cmd::TrunkAllowed,
+                &["switchport", "trunk", "allowed", "vlan", "<list>"],
+            ));
+            p.push((
+                Cmd::TrunkNative,
+                &["switchport", "trunk", "native", "vlan", "<number>"],
+            ));
             p.push((Cmd::Shutdown, &["shutdown"]));
             p.push((Cmd::NoShutdown, &["no", "shutdown"]));
             p.push((Cmd::Interface, &["interface", "<interface>"]));
@@ -98,6 +131,7 @@ impl Switch {
             Mode::Privileged => "#",
             Mode::Config => "(config)#",
             Mode::Interface(_) => "(config-if)#",
+            Mode::Vlan(_) => "(config-vlan)#",
         };
         format!("{}{suffix} ", self.name)
     }
@@ -218,7 +252,7 @@ impl Switch {
             Cmd::Disable => self.cli.mode = Mode::User,
             Cmd::Exit => {
                 self.cli.mode = match self.cli.mode {
-                    Mode::Interface(_) => Mode::Config,
+                    Mode::Interface(_) | Mode::Vlan(_) => Mode::Config,
                     Mode::Config => Mode::Privileged,
                     Mode::Privileged | Mode::User => Mode::User,
                 };
@@ -232,6 +266,128 @@ impl Switch {
             }
             Cmd::ShowMac => ctx.terminal(self.show_mac(ctx.now)),
             Cmd::ShowStatus => ctx.terminal(self.show_status()),
+            Cmd::ShowVlan => ctx.terminal(self.show_vlan()),
+            Cmd::ShowTrunk => ctx.terminal(self.show_trunk()),
+            Cmd::VlanDef => match args[0].parse::<u16>() {
+                Ok(id) if (1..=4094).contains(&id) => {
+                    self.vlans
+                        .entry(id)
+                        .or_insert_with(|| format!("VLAN{id:04}"));
+                    self.cli.mode = Mode::Vlan(id);
+                    self.changed(ctx);
+                }
+                _ => ctx.terminal("% A VLAN number is from 1 to 4094.\r\n"),
+            },
+            Cmd::NoVlanDef => match args[0].parse::<u16>() {
+                Ok(1) => ctx.terminal("% VLAN 1 is the default VLAN and cannot be removed.\r\n"),
+                Ok(id) if (1..=4094).contains(&id) => {
+                    self.vlans.remove(&id);
+                    self.table.retain(|(v, _), _| *v != id);
+                    self.changed(ctx);
+                }
+                _ => ctx.terminal("% A VLAN number is from 1 to 4094.\r\n"),
+            },
+            Cmd::VlanName => {
+                if let Mode::Vlan(id) = self.cli.mode {
+                    if args[0].len() > 32 {
+                        ctx.terminal("% A VLAN name can have up to 32 characters.\r\n");
+                    } else {
+                        self.vlans.insert(id, args[0].clone());
+                        self.changed(ctx);
+                    }
+                }
+            }
+            Cmd::SwitchportMode => {
+                if let Mode::Interface(p) = self.cli.mode {
+                    match args[0].as_str() {
+                        "access" => self.set_port_mode(p, PortMode::Access { vlan: 1 }),
+                        "trunk" => self.set_port_mode(
+                            p,
+                            PortMode::Trunk {
+                                native: 1,
+                                allowed: BTreeSet::new(),
+                            },
+                        ),
+                        _ => {
+                            ctx.terminal(
+                                "% Invalid input detected. The mode is access or trunk.\r\n",
+                            );
+                            return;
+                        }
+                    }
+                    self.changed(ctx);
+                }
+            }
+            Cmd::AccessVlan => {
+                if let Mode::Interface(p) = self.cli.mode {
+                    let Some(id) = args[0]
+                        .parse::<u16>()
+                        .ok()
+                        .filter(|v| (1..=4094).contains(v))
+                    else {
+                        ctx.terminal("% A VLAN number is from 1 to 4094.\r\n");
+                        return;
+                    };
+                    if !matches!(self.modes[p], PortMode::Access { .. }) {
+                        ctx.terminal(
+                            "% The port is a trunk. Set switchport mode access first.\r\n",
+                        );
+                        return;
+                    }
+                    if let std::collections::btree_map::Entry::Vacant(slot) = self.vlans.entry(id) {
+                        ctx.terminal(format!(
+                            "% Access VLAN does not exist. Creating vlan {id}\r\n"
+                        ));
+                        slot.insert(format!("VLAN{id:04}"));
+                    }
+                    self.set_port_mode(p, PortMode::Access { vlan: id });
+                    self.changed(ctx);
+                }
+            }
+            Cmd::TrunkAllowed => {
+                if let Mode::Interface(p) = self.cli.mode {
+                    let PortMode::Trunk { native, .. } = self.modes[p] else {
+                        ctx.terminal(
+                            "% The port is not a trunk. Set switchport mode trunk first.\r\n",
+                        );
+                        return;
+                    };
+                    let Some(allowed) = parse_vlan_list(&args[0]) else {
+                        ctx.terminal(
+                            "% Write the VLANs as a list such as 10,20 or 10-12, or all.\r\n",
+                        );
+                        return;
+                    };
+                    self.set_port_mode(p, PortMode::Trunk { native, allowed });
+                    self.changed(ctx);
+                }
+            }
+            Cmd::TrunkNative => {
+                if let Mode::Interface(p) = self.cli.mode {
+                    let PortMode::Trunk { allowed, .. } = self.modes[p].clone() else {
+                        ctx.terminal(
+                            "% The port is not a trunk. Set switchport mode trunk first.\r\n",
+                        );
+                        return;
+                    };
+                    let Some(id) = args[0]
+                        .parse::<u16>()
+                        .ok()
+                        .filter(|v| (1..=4094).contains(v))
+                    else {
+                        ctx.terminal("% A VLAN number is from 1 to 4094.\r\n");
+                        return;
+                    };
+                    self.set_port_mode(
+                        p,
+                        PortMode::Trunk {
+                            native: id,
+                            allowed,
+                        },
+                    );
+                    self.changed(ctx);
+                }
+            }
             Cmd::ShowRun => ctx.terminal(self.show_running()),
             Cmd::ClearMac => self.clear_mac_table(),
             Cmd::Hostname => {
@@ -279,7 +435,7 @@ impl Switch {
                 .unwrap_or_else(|| r.port.clone());
             out.push_str(&format!(
                 "{:>4}    {:<17} {:<11} {port}\r\n",
-                1,
+                r.vlan,
                 r.mac.to_lowercase(),
                 "DYNAMIC"
             ));
@@ -288,6 +444,57 @@ impl Switch {
             "Total Mac Addresses for this criterion: {}\r\n",
             rows.len()
         ));
+        out
+    }
+
+    fn show_vlan(&self) -> String {
+        let mut out = String::from(
+            "VLAN Name                             Status    Ports\r\n---- -------------------------------- --------- -------------------------------\r\n",
+        );
+        for (id, name) in &self.vlans {
+            let ports: Vec<String> = (0..self.ports.len())
+                .filter(|p| matches!(self.modes[*p], PortMode::Access { vlan } if vlan == *id))
+                .map(|p| self.short_name(p))
+                .collect();
+            out.push_str(&format!(
+                "{id:<4} {name:<32} active    {}\r\n",
+                ports.join(", ")
+            ));
+        }
+        out
+    }
+
+    fn show_trunk(&self) -> String {
+        let mut out =
+            String::from("Port        Mode         Encapsulation  Status        Native vlan\r\n");
+        let mut allowed = String::from("\r\nPort        Vlans allowed on trunk\r\n");
+        for p in 0..self.ports.len() {
+            if let PortMode::Trunk {
+                native,
+                allowed: list,
+            } = &self.modes[p]
+            {
+                let status = if self.up[p] {
+                    "trunking"
+                } else {
+                    "not-trunking"
+                };
+                out.push_str(&format!(
+                    "{:<11} on           802.1q         {status:<13} {native}\r\n",
+                    self.short_name(p)
+                ));
+                let vlans = if list.is_empty() {
+                    "1-4094".to_string()
+                } else {
+                    list.iter()
+                        .map(|v| v.to_string())
+                        .collect::<Vec<_>>()
+                        .join(",")
+                };
+                allowed.push_str(&format!("{:<11} {vlans}\r\n", self.short_name(p)));
+            }
+        }
+        out.push_str(&allowed);
         out
     }
 
@@ -321,15 +528,59 @@ impl Switch {
         let mut out =
             String::from("Building configuration...\r\n\r\nCurrent configuration:\r\n!\r\n");
         out.push_str(&format!("hostname {}\r\n!\r\n", self.name));
+        for (id, name) in self.vlans.iter().filter(|(id, _)| **id != 1) {
+            out.push_str(&format!("vlan {id}\r\n name {name}\r\n!\r\n"));
+        }
         for p in 0..self.ports.len() {
+            let mut lines = Vec::new();
+            match &self.modes[p] {
+                PortMode::Access { vlan: 1 } => {}
+                PortMode::Access { vlan } => lines.push(format!(" switchport access vlan {vlan}")),
+                PortMode::Trunk { native, allowed } => {
+                    lines.push(" switchport mode trunk".to_string());
+                    if *native != 1 {
+                        lines.push(format!(" switchport trunk native vlan {native}"));
+                    }
+                    if !allowed.is_empty() {
+                        let list: Vec<String> = allowed.iter().map(|v| v.to_string()).collect();
+                        lines.push(format!(" switchport trunk allowed vlan {}", list.join(",")));
+                    }
+                }
+            }
             if !self.admin_up[p] {
+                lines.push(" shutdown".to_string());
+            }
+            if !lines.is_empty() {
                 out.push_str(&format!(
-                    "interface {}\r\n shutdown\r\n!\r\n",
-                    self.long_name(p)
+                    "interface {}\r\n{}\r\n!\r\n",
+                    self.long_name(p),
+                    lines.join("\r\n")
                 ));
             }
         }
         out.push_str("end\r\n");
         out
     }
+}
+
+/// A list of VLANs such as `10,20` or `10-12`. `all` means every VLAN, which is an empty set.
+fn parse_vlan_list(text: &str) -> Option<BTreeSet<u16>> {
+    if text.eq_ignore_ascii_case("all") {
+        return Some(BTreeSet::new());
+    }
+    let mut out = BTreeSet::new();
+    for part in text.split(',') {
+        let (from, to) = match part.split_once('-') {
+            Some((a, b)) => (a.parse::<u16>().ok()?, b.parse::<u16>().ok()?),
+            None => {
+                let v = part.parse::<u16>().ok()?;
+                (v, v)
+            }
+        };
+        if from == 0 || to > 4094 || from > to {
+            return None;
+        }
+        out.extend(from..=to);
+    }
+    (!out.is_empty()).then_some(out)
 }

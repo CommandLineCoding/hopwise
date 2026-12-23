@@ -19,6 +19,16 @@ pub struct DnsRecordIn {
     pub ip: String,
 }
 
+fn one() -> u16 {
+    1
+}
+
+#[derive(Deserialize)]
+pub struct VlanIn {
+    pub id: u16,
+    pub name: String,
+}
+
 #[derive(Deserialize)]
 pub struct OspfNetworkIn {
     pub network: String,
@@ -144,6 +154,21 @@ pub enum Command {
         port: String,
         up: bool,
     },
+    /// Replaces the VLANs of a switch. VLAN 1 is always there.
+    SetVlans {
+        device: DeviceId,
+        vlans: Vec<VlanIn>,
+    },
+    /// Sets one port of a switch to carry one VLAN (`access`) or several (`trunk`).
+    SetSwitchport {
+        device: DeviceId,
+        port: String,
+        mode: String,
+        #[serde(default = "one")]
+        vlan: u16,
+        #[serde(default)]
+        allowed: Vec<u16>,
+    },
     /// The home side of a wireless router. An empty address clears it.
     SetHomeRouter {
         device: DeviceId,
@@ -180,6 +205,19 @@ pub enum Command {
         ip: String,
         mask: String,
         admin_up: bool,
+    },
+    /// Creates or changes a sub-interface of a router, such as g0/0.10 for VLAN 10.
+    SetSubinterface {
+        device: DeviceId,
+        port: String,
+        vlan: u16,
+        ip: String,
+        mask: String,
+        admin_up: bool,
+    },
+    RemoveSubinterface {
+        device: DeviceId,
+        port: String,
     },
     /// Turns RIP on or off. The networks are classful, such as 192.168.1.0 or 10.0.0.0.
     SetRip {
@@ -476,6 +514,53 @@ impl Network {
                 self.set_port_enabled(device, &port, up)?;
                 self.apply(Command::Snapshot { device })
             }
+            Command::SetVlans { device, vlans } => {
+                let mut list: Vec<(u16, String)> = Vec::new();
+                for v in &vlans {
+                    if list.iter().any(|(id, _)| *id == v.id) {
+                        return Err(format!("There are two VLANs numbered {}", v.id));
+                    }
+                    let name = v.name.trim();
+                    if name.len() > 32 {
+                        return Err("A VLAN name can have up to 32 characters".to_string());
+                    }
+                    list.push((
+                        v.id,
+                        if name.is_empty() {
+                            format!("VLAN{:04}", v.id)
+                        } else {
+                            name.to_string()
+                        },
+                    ));
+                }
+                self.set_vlans(device, list)?;
+                self.apply(Command::Snapshot { device })
+            }
+            Command::SetSwitchport {
+                device,
+                port,
+                mode,
+                vlan,
+                allowed,
+            } => {
+                for v in allowed.iter().chain([&vlan]) {
+                    if !(1..=4094).contains(v) {
+                        return Err(format!(
+                            "VLAN {v} is out of range. Use a number from 1 to 4094"
+                        ));
+                    }
+                }
+                let mode = match mode.as_str() {
+                    "access" => crate::switch::PortMode::Access { vlan },
+                    "trunk" => crate::switch::PortMode::Trunk {
+                        native: vlan,
+                        allowed: allowed.into_iter().collect(),
+                    },
+                    other => return Err(format!("The port mode is access or trunk, not {other}")),
+                };
+                self.set_switchport(device, &port, mode)?;
+                self.apply(Command::Snapshot { device })
+            }
             Command::SetHomeRouter {
                 device,
                 address,
@@ -540,6 +625,30 @@ impl Network {
             } => {
                 let first = parse_optional("The first address", &first)?;
                 self.set_home_pool(device, enabled, first, size)?;
+                self.apply(Command::Snapshot { device })
+            }
+            Command::RemoveSubinterface { device, port } => {
+                self.remove_subinterface(device, &port)?;
+                self.apply(Command::Snapshot { device })
+            }
+            Command::SetSubinterface {
+                device,
+                port,
+                vlan,
+                ip,
+                mask,
+                admin_up,
+            } => {
+                let ip = parse_optional("The address", &ip)?;
+                let mask = parse_optional("The subnet mask", &mask)?;
+                let addr = ip.map(|ip| (ip, mask.unwrap_or_else(|| default_mask(ip))));
+                if let Some((_, m)) = addr {
+                    if crate::addr::prefix_len(m).is_none() {
+                        return Err("The subnet mask must be a run of 1 bits followed by 0 bits"
+                            .to_string());
+                    }
+                }
+                self.set_subinterface(device, &port, vlan, addr, admin_up)?;
                 self.apply(Command::Snapshot { device })
             }
             Command::SetInterface {
