@@ -354,3 +354,19 @@ fn a_request_can_be_stopped_with_ctrl_c() {
     assert!(out.contains("^C"), "{out}");
     assert!(!out.contains("curl: (28)"), "{out}");
 }
+
+#[test]
+fn a_probe_runs_lines_on_a_copy_and_leaves_the_network_alone() {
+    let mut net = lab();
+    let reply = cmd(
+        &mut net,
+        json!({"cmd": "probe", "device": 1, "lines": ["ping -c 1 192.168.1.2", "curl http://192.168.1.2/"]}),
+    );
+    let out = reply["output"].as_str().unwrap();
+    assert!(out.contains("1 received"), "{out}");
+    assert!(out.contains("Hello from the lab server"), "{out}");
+    // The real PC has learned nothing: its ARP cache is still empty.
+    let arp = cmd(&mut net, json!({"cmd": "snapshot", "device": 1}))["snapshot"]["arp"].clone();
+    assert_eq!(arp, json!([]));
+    assert!(net.run_until_idle().terminal.is_empty());
+}

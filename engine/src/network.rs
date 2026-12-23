@@ -957,6 +957,27 @@ impl Network {
         .map(|_| ())
     }
 
+    /// Runs terminal lines on a copy of the network and returns the text they printed.
+    pub fn probe(&mut self, id: DeviceId, lines: &[String]) -> Result<String, String> {
+        if lines.len() > 12 {
+            return Err("A probe can run up to 12 lines".to_string());
+        }
+        // The history of Back is not needed in the copy, and it is the largest part.
+        let history = std::mem::take(&mut self.history);
+        let mut copy = self.clone();
+        self.history = history;
+        copy.recording = false;
+        let mut out = String::new();
+        for line in lines {
+            copy.terminal_input(id, line)?;
+            let update = copy.run_until_idle();
+            for t in update.terminal.iter().filter(|t| t.device == id) {
+                out.push_str(&t.text);
+            }
+        }
+        Ok(out)
+    }
+
     pub fn prompt(&self, id: DeviceId) -> Result<String, String> {
         match self.devices.get(&id) {
             Some(Device::Pc(pc)) => Ok(pc.prompt_text()),
