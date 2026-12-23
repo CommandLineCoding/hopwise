@@ -1,3 +1,4 @@
+import { tooLong } from './physical';
 import { EngineClient, EngineError } from './engine/client';
 import type { MailMessage, AccessPointSnapshot, CloudSnapshot, WirelessRouterSnapshot, EventRow, FrameEvent, FrameInfo, HubSnapshot, PcSnapshot, RouterSnapshot, PduView, Proto, SimEvent, Snapshot, SwitchSnapshot, Update } from './engine/protocol';
 import { SPEED_FACTOR, settings } from './settings.svelte';
@@ -534,6 +535,24 @@ export class SimStore {
     await this.call({ cmd: 'set_link', link, loss, delay_ms: delayMs });
   }
 
+  /** Cables the engine has been told are longer than their medium reaches. */
+  private tooLong = new Set<number>();
+
+  /** Tells the engine which cables are too long, and which are not any more. */
+  async setTooLong(ids: number[]) {
+    const now = new Set(ids);
+    for (const id of now) {
+      if (this.tooLong.has(id)) continue;
+      this.tooLong.add(id);
+      await this.call({ cmd: 'set_cable_length', link: id, too_long: true }).catch(() => this.tooLong.delete(id));
+    }
+    for (const id of [...this.tooLong]) {
+      if (now.has(id)) continue;
+      this.tooLong.delete(id);
+      await this.call({ cmd: 'set_cable_length', link: id, too_long: false }).catch(() => undefined);
+    }
+  }
+
   /** Loses the next frame on a cable. */
   async dropNext(link: number) {
     await this.call({ cmd: 'drop_frames', link, skip: 0, count: 1 });
@@ -755,6 +774,7 @@ export class SimStore {
   async syncLab(lab: LabData) {
     this.portStates = {};
     await this.call({ cmd: 'reset' });
+    this.tooLong.clear();
     this.snapshots = {};
     this.linkUp = {};
     this.transits = [];
@@ -789,6 +809,7 @@ export class SimStore {
       await this.connect(l.id, l.a, l.b, l.cable).catch(() => undefined);
       if (l.loss || l.delay) await this.setLink(l.id, l.loss ?? 0, l.delay ?? 0).catch(() => undefined);
     }
+    await this.setTooLong(tooLong(lab));
   }
 
   /** Drops frames that have finished moving. Called by the canvas each frame. */

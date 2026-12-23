@@ -1,7 +1,7 @@
 import { baseName } from './kinds';
 import { portNames } from './ports';
-import { isHost, type Guide, type DeviceKind, type IpSettings, type LabData, type LabDevice, type LabLink, type LabNote, type RouterSettings, type ServerServices, type SwitchSettings, type WirelessSettings, type HomeSettings, type CloudSettings, type MailAccount } from './types';
-import { switchIsEmpty, emptyCloud, emptyHome, emptyIp, emptyRouter, emptyServices, emptyWireless } from './types';
+import { isHost, type Guide, type DeviceKind, type IpSettings, type LabData, type LabDevice, type LabLink, type LabNote, type RouterSettings, type ServerServices, type SwitchSettings, type WirelessSettings, type HomeSettings, type CloudSettings, type MailAccount, type Physical, type Room, type Spot } from './types';
+import { emptyPhysical, switchIsEmpty, emptyCloud, emptyHome, emptyIp, emptyRouter, emptyServices, emptyWireless } from './types';
 
 const HISTORY_LIMIT = 100;
 
@@ -14,6 +14,7 @@ export class LabStore {
   nextId = 1;
   guide = $state<Guide | undefined>(undefined);
   labNotes = $state('');
+  physical = $state<Physical | undefined>(undefined);
   /** True when there are changes that are not in a saved file. */
   unsaved = $state(false);
   readOnly = $state(false);
@@ -33,6 +34,7 @@ export class LabStore {
       nextId: this.nextId,
       ...(this.guide ? { guide: this.guide } : {}),
       ...(this.labNotes ? { labNotes: this.labNotes } : {}),
+      ...(this.physical ? { physical: this.physical } : {}),
     }) as LabData;
   }
 
@@ -44,6 +46,7 @@ export class LabStore {
     this.nextId = data.nextId;
     this.guide = data.guide;
     this.labNotes = data.labNotes ?? '';
+    this.physical = data.physical;
     this.unsaved = options.unsaved ?? false;
     this.readOnly = options.readOnly ?? false;
     this.undoStack = [];
@@ -119,6 +122,7 @@ export class LabStore {
     this.links = data.links;
     this.notes = data.notes;
     this.nextId = data.nextId;
+    this.physical = data.physical;
     this.unsaved = true;
   }
 
@@ -161,6 +165,10 @@ export class LabStore {
     const gone = this.linksOf(id).map((l) => l.id);
     this.links = this.links.filter((l) => !gone.includes(l.id));
     this.devices = this.devices.filter((d) => d.id !== id);
+    if (this.physical) {
+      delete this.physical.places[id];
+      for (const g of gone) delete this.physical.routes[g];
+    }
     return gone;
   }
 
@@ -238,6 +246,82 @@ export class LabStore {
 
   removeLink(id: number) {
     this.links = this.links.filter((l) => l.id !== id);
+    if (this.physical) delete this.physical.routes[id];
+  }
+
+  // Floor plan
+
+  private plan(): Physical {
+    if (!this.physical) this.physical = emptyPhysical();
+    return this.physical;
+  }
+
+  placeOnPlan(device: number, spot: Spot) {
+    this.plan().places[device] = { x: Math.round(spot.x), y: Math.round(spot.y) };
+  }
+
+  /** Puts a device back in the tray. Its cables keep their bends but have no length until it is placed again. */
+  unplace(device: number) {
+    if (this.physical) delete this.physical.places[device];
+  }
+
+  addRoom(x: number, y: number, w: number, h: number): Room {
+    const plan = this.plan();
+    let n = plan.rooms.length + 1;
+    while (plan.rooms.some((r) => r.name === `Room ${n}`)) n++;
+    const room: Room = { id: this.nextId++, name: `Room ${n}`, x: Math.round(x), y: Math.round(y), w: Math.max(2, Math.round(w)), h: Math.max(2, Math.round(h)) };
+    plan.rooms.push(room);
+    return room;
+  }
+
+  room(id: number): Room | undefined {
+    return this.physical?.rooms.find((r) => r.id === id);
+  }
+
+  /** Moves a room, and the devices and bends that are inside it, by the same distance. */
+  moveRoom(id: number, dx: number, dy: number, inside: { devices: number[]; bends: [number, number][] }) {
+    const room = this.room(id);
+    if (!room || !this.physical) return;
+    room.x += dx;
+    room.y += dy;
+    for (const d of inside.devices) {
+      const spot = this.physical.places[d];
+      if (spot) {
+        spot.x += dx;
+        spot.y += dy;
+      }
+    }
+    for (const [link, i] of inside.bends) {
+      const bend = this.physical.routes[link]?.[i];
+      if (bend) {
+        bend.x += dx;
+        bend.y += dy;
+      }
+    }
+  }
+
+  resizeRoom(id: number, x: number, y: number, w: number, h: number) {
+    const room = this.room(id);
+    if (!room) return;
+    room.x = Math.round(x);
+    room.y = Math.round(y);
+    room.w = Math.max(2, Math.round(w));
+    room.h = Math.max(2, Math.round(h));
+  }
+
+  renameRoom(id: number, name: string) {
+    const room = this.room(id);
+    if (room) room.name = name;
+  }
+
+  removeRoom(id: number) {
+    if (this.physical) this.physical.rooms = this.physical.rooms.filter((r) => r.id !== id);
+  }
+
+  setBends(link: number, bends: Spot[]) {
+    const plan = this.plan();
+    if (bends.length === 0) delete plan.routes[link];
+    else plan.routes[link] = bends.map((b) => ({ x: Math.round(b.x), y: Math.round(b.y) }));
   }
 
   // Notes

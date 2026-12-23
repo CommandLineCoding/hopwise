@@ -292,6 +292,32 @@ export interface Guide {
   steps: GuideStep[];
 }
 
+/** A room on the floor plan. Everything is in metres. */
+export interface Room {
+  id: number;
+  name: string;
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+}
+
+export interface Spot {
+  x: number;
+  y: number;
+}
+
+/** The floor plan of a lab. Devices that are not in `places` are waiting in the tray. */
+export interface Physical {
+  rooms: Room[];
+  /** Where each placed device is, in metres. The keys are device ids. */
+  places: Record<string, Spot>;
+  /** The bend points of a cable, in metres, between its two ends. The keys are cable ids. */
+  routes: Record<string, Spot[]>;
+}
+
+export const emptyPhysical = (): Physical => ({ rooms: [], places: {}, routes: {} });
+
 export interface LabData {
   name: string;
   devices: LabDevice[];
@@ -302,6 +328,8 @@ export interface LabData {
   guide?: Guide;
   /** What the student wrote in the notes panel. */
   labNotes?: string;
+  /** The floor plan, once the student has used the Physical view. */
+  physical?: Physical;
 }
 
 export const emptyIp = (): IpSettings => ({ ip: '', mask: '', gateway: '', dns: '' });

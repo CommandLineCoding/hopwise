@@ -468,3 +468,54 @@ describe('cable settings in lab files', () => {
     expect(link?.delay).toBeUndefined();
   });
 });
+
+describe('floor plans in lab files', () => {
+  const base = (physical: unknown) =>
+    JSON.stringify({
+      format: 'hopwise-lab',
+      version: 1,
+      name: 't',
+      devices: [
+        { id: 1, kind: 'pc', name: 'PC0', x: 0, y: 0 },
+        { id: 2, kind: 'switch', name: 'Switch0', x: 10, y: 0 },
+      ],
+      links: [{ id: 3, a: { device: 1, port: 'eth0' }, b: { device: 2, port: 'fa0/1' }, cable: 'straight' }],
+      notes: [],
+      nextId: 6,
+      physical,
+    });
+  const open = (physical: unknown) => {
+    const result = parse(base(physical));
+    return result.ok ? result.lab.physical : undefined;
+  };
+
+  it('are kept when the lab is saved and opened again', () => {
+    const physical = { rooms: [{ id: 4, name: 'Lab', x: 0, y: 0, w: 20, h: 10 }], places: { '1': { x: 2, y: 3 } }, routes: { '3': [{ x: 5, y: 5 }] } };
+    const first = parse(base(physical));
+    expect(first.ok && first.lab.physical).toEqual(physical);
+    const again = first.ok ? parse(serialize(first.lab)) : first;
+    expect(again.ok && again.lab.physical).toEqual(physical);
+  });
+
+  it('leave out places and routes for devices and cables that are not in the lab', () => {
+    const plan = open({ rooms: [], places: { '1': { x: 1, y: 1 }, '9': { x: 2, y: 2 } }, routes: { '3': [{ x: 1, y: 1 }], '8': [{ x: 1, y: 1 }] } });
+    expect(Object.keys(plan?.places ?? {})).toEqual(['1']);
+    expect(Object.keys(plan?.routes ?? {})).toEqual(['3']);
+  });
+
+  it('drop rooms and points that are not numbers or are far outside the plan', () => {
+    const plan = open({
+      rooms: [{ id: 4, name: 'Ok', x: 0, y: 0, w: 5, h: 5 }, { id: 5, name: 'Bad', x: 0, y: 0, w: 0, h: 5 }, { id: 6, name: 'Far', x: 99999, y: 0, w: 5, h: 5 }, { id: 7, name: 'Text', x: 'a', y: 0, w: 5, h: 5 }],
+      places: { '1': { x: 'a', y: 1 }, '2': { x: 6000, y: 1 } },
+      routes: { '3': [{ x: 1, y: 1 }, { x: 'z', y: 2 }] },
+    });
+    expect(plan?.rooms.map((r) => r.name)).toEqual(['Ok']);
+    expect(plan?.places).toEqual({});
+    expect(plan?.routes['3']).toEqual([{ x: 1, y: 1 }]);
+  });
+
+  it('are absent from a lab that never used the Physical view', () => {
+    const result = parse(base(undefined));
+    expect(result.ok && result.lab.physical).toBeUndefined();
+  });
+});
