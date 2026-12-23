@@ -1,4 +1,6 @@
 <script lang="ts">
+  let { left = 0 }: { left?: number } = $props();
+
   import { withLeases } from '../lib/addressing';
   import { offersWifi } from '../lib/types';
   import { onMount, tick } from 'svelte';
@@ -206,6 +208,28 @@
     else s.setCursor('default');
   });
 
+  // The canvas column changed width, so the drawing is resized and fitted again.
+  let lastLeft: number | null = null;
+  $effect(() => {
+    const now = left;
+    if (lastLeft === null) {
+      lastLeft = now;
+      return;
+    }
+    if (now === lastLeft) return;
+    lastLeft = now;
+    void tick().then(() => {
+      window.dispatchEvent(new Event('resize'));
+      requestAnimationFrame(() => {
+        try {
+          ws.canvas?.fit();
+        } catch {
+          // The drawing is not ready yet. It fits itself when it is.
+        }
+      });
+    });
+  });
+
   function placeAtPointer() {
     if (!ws.placing || !scene) return;
     const p = scene.centre();
@@ -323,6 +347,7 @@
 
 <div
   class="stage"
+  style:left="{left}px"
   bind:this={host}
   role="application"
   aria-label="Network canvas"
@@ -393,7 +418,9 @@
 <style>
   .stage {
     position: absolute;
-    inset: 0;
+    top: 0;
+    right: 0;
+    bottom: 0;
     overflow: hidden;
   }
   .failed {

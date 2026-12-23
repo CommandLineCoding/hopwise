@@ -15,7 +15,6 @@
   const total = $derived(guide?.steps.length ?? 0);
   const step = $derived(guide && current < total ? guide.steps[current] : null);
 
-  let collapsed = $state(false);
   let notes = $state('');
   let seen = '';
   $effect(() => {
@@ -48,7 +47,12 @@
   const passed = $derived(checks.filter((c) => c.result?.ok).length);
 </script>
 
-{#if ui.labPanel}
+{#if ui.labPanel && ui.labFolded}
+  <aside class="strip island" aria-label={tab === 'guide' ? 'Guided lab, folded' : 'Lab notes, folded'}>
+    <button class="close" onclick={() => (ui.labFolded = false)} aria-label="Show the panel">+</button>
+    <span class="vertical">{guide && tab === 'guide' ? `${guide.title}: step ${Math.min(current + 1, total)} of ${total}` : 'Lab notes'}</span>
+  </aside>
+{:else if ui.labPanel}
   <aside class="lab island" aria-label={tab === 'guide' ? 'Guided lab' : 'Lab notes'}>
     <div class="top">
       {#if guide}
@@ -57,13 +61,11 @@
           <button role="tab" aria-selected={tab === 'notes'} onclick={() => (ui.labPanel = 'notes')}>Notes</button>
         </div>
       {/if}
-      <button class="close fold" onclick={() => (collapsed = !collapsed)} aria-expanded={!collapsed} aria-label={collapsed ? 'Show the panel' : 'Fold the panel'}>{collapsed ? '+' : '-'}</button>
+      <button class="close fold" onclick={() => (ui.labFolded = !ui.labFolded)} aria-expanded={!ui.labFolded} aria-label={ui.labFolded ? 'Show the panel' : 'Fold the panel'}>{ui.labFolded ? '+' : '-'}</button>
       <button class="close" onclick={() => (ui.labPanel = null)} aria-label="Close panel"><Icon name="close" /></button>
     </div>
 
-    {#if collapsed}
-      <p class="count">{guide && tab === 'guide' ? `${guide.title}: step ${Math.min(current + 1, total)} of ${total}` : 'Lab notes'}</p>
-    {:else if tab === 'guide' && guide}
+    {#if tab === 'guide' && guide}
       <p class="eyebrow">Guided lab</p>
       <h2>{guide.title}</h2>
       <div class="bar" role="progressbar" aria-valuemin="0" aria-valuemax={total} aria-valuenow={done} aria-label="Steps done"><span style:width="{total ? (done / total) * 100 : 0}%"></span></div>
@@ -117,6 +119,26 @@
 {/if}
 
 <style>
+  .strip {
+    position: absolute;
+    top: 72px;
+    left: 16px;
+    z-index: 4;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 10px;
+    width: 40px;
+    padding: 8px 0 12px;
+    max-height: calc(100% - 72px - 232px - 72px);
+    overflow: hidden;
+  }
+  .vertical {
+    writing-mode: vertical-rl;
+    font-size: 12.5px;
+    color: var(--text-2);
+    white-space: nowrap;
+  }
   .lab {
     position: absolute;
     top: 72px;
@@ -125,7 +147,8 @@
     display: flex;
     flex-direction: column;
     width: 320px;
-    max-height: calc(100% - 72px - 232px - 16px);
+    /* Stops above the undo and zoom bar, which is 40px high and 16px off the bottom panels. */
+    max-height: calc(100% - 72px - 232px - 72px);
     padding: 12px 15px 15px;
     overflow: auto;
   }
