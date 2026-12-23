@@ -218,6 +218,12 @@ pub enum Command {
         src: DeviceId,
         dst: DeviceId,
     },
+    /// Types lines at a terminal on a copy of the network and returns what the terminal printed.
+    /// The network itself is not touched, so a check can try a ping without leaving a trace.
+    Probe {
+        device: DeviceId,
+        lines: Vec<String>,
+    },
     ClearPdus,
     ClearArp {
         device: DeviceId,
@@ -629,6 +635,7 @@ impl Network {
             }
             Command::Prompt { device } => Ok(json!({ "prompt": self.prompt(device)? })),
             Command::SendPdu { src, dst } => Ok(json!({ "pdu": self.send_pdu(src, dst)? })),
+            Command::Probe { device, lines } => Ok(json!({ "output": self.probe(device, &lines)? })),
             Command::ClearPdus => {
                 self.clear_pdus();
                 Ok(json!({}))
