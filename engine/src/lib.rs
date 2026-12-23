@@ -6,6 +6,7 @@
 
 pub mod addr;
 pub mod api;
+pub mod cli;
 pub mod device;
 pub mod event;
 pub mod frame;

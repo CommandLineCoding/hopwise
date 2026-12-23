@@ -247,6 +247,7 @@ impl Device {
     pub fn port_enabled(&self, port: usize) -> bool {
         match self {
             Device::Router(d) => d.enabled(port),
+            Device::Switch(d) => d.enabled(port),
             _ => true,
         }
     }
