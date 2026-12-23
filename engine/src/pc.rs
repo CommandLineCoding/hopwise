@@ -97,6 +97,27 @@ pub struct RouteRow {
     pub port: String,
 }
 
+/// How the radio of a laptop stands.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
+pub enum WifiStatus {
+    /// No network chosen.
+    #[default]
+    Off,
+    /// No access point of that name is in range.
+    NotFound,
+    /// An access point of that name is in range, but the passphrase does not match.
+    WrongKey,
+    Joined,
+}
+
+/// The network a laptop wants to join, and the result.
+#[derive(Clone, Debug, Default)]
+pub struct StationWifi {
+    pub ssid: String,
+    pub passphrase: String,
+    pub status: WifiStatus,
+}
+
 /// Where a client stands in getting an address from a DHCP server.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum DhcpState {
@@ -165,7 +186,11 @@ pub struct Pc {
     kind: Kind,
     mac: Mac,
     cfg: IpConfig,
-    link_up: bool,
+    /// One entry for each interface: eth0, wlan0, or both.
+    ifaces: Vec<String>,
+    link_ups: Vec<bool>,
+    /// The Wi-Fi network this device tries to join, and how that stands.
+    pub wifi: StationWifi,
     arp: HashMap<Ipv4Addr, ArpEntry>,
     /// Next hops that have an ARP request in progress, with the number of requests sent.
     resolving: HashMap<Ipv4Addr, u8>,
@@ -190,7 +215,9 @@ impl Pc {
             kind: Kind::Pc,
             mac: Mac::for_port(0x01, id, 0),
             cfg: IpConfig::default(),
-            link_up: false,
+            ifaces: vec!["eth0".to_string()],
+            link_ups: vec![false],
+            wifi: StationWifi::default(),
             arp: HashMap::new(),
             resolving: HashMap::new(),
             waiting: Vec::new(),
@@ -217,6 +244,43 @@ impl Pc {
         self
     }
 
+    /// A laptop with a Wi-Fi radio, next to its Ethernet port or instead of it.
+    pub fn with_wifi(mut self, wifi: crate::device::Wifi) -> Self {
+        use crate::device::Wifi;
+        match wifi {
+            Wifi::None => {}
+            Wifi::Also => self.ifaces.push("wlan0".to_string()),
+            Wifi::Only => self.ifaces = vec!["wlan0".to_string()],
+        }
+        self.link_ups = vec![false; self.ifaces.len()];
+        self
+    }
+
+    pub fn has_radio(&self) -> bool {
+        self.ifaces.iter().any(|i| i == "wlan0")
+    }
+
+    pub fn radio_port(&self) -> Option<usize> {
+        self.ifaces.iter().position(|i| i == "wlan0")
+    }
+
+    pub fn port_names(&self) -> Vec<String> {
+        self.ifaces.clone()
+    }
+
+    /// The interface that carries traffic: the first one with a link, Ethernet before Wi-Fi.
+    fn active_port(&self) -> usize {
+        self.link_ups.iter().position(|up| *up).unwrap_or(0)
+    }
+
+    fn iface(&self) -> &str {
+        &self.ifaces[self.active_port()]
+    }
+
+    fn is_iface(&self, name: &str) -> bool {
+        self.ifaces.iter().any(|i| i == name)
+    }
+
     pub fn kind(&self) -> Kind {
         self.kind
     }
@@ -239,12 +303,15 @@ impl Pc {
     }
 
     pub fn link_up(&self) -> bool {
-        self.link_up
+        self.link_ups.iter().any(|up| *up)
     }
 
-    pub fn link_changed(&mut self, ctx: &mut Ctx, up: bool) {
-        self.link_up = up;
-        if up && self.dhcp_mode {
+    pub fn link_changed(&mut self, ctx: &mut Ctx, port: usize, up: bool) {
+        let was = self.link_up();
+        self.link_ups[port] = up;
+        // A device asks for an address when it gets a link, and again when it moves to another one.
+        let moved = !up && was && self.link_up();
+        if (up || moved) && self.dhcp_mode {
             self.dhcp_start(ctx);
         }
     }
@@ -266,7 +333,7 @@ impl Pc {
         if dhcp {
             self.set_config(IpConfig::default());
             self.dhcp.state = DhcpState::Idle;
-            if self.link_up {
+            if self.link_up() {
                 self.dhcp_start(ctx);
             }
         } else {
@@ -499,8 +566,9 @@ impl Pc {
 
     // Receiving
 
-    pub fn receive(&mut self, ctx: &mut Ctx, _port: usize, frame: Frame) {
-        ctx.note("Layer 1: the frame came in on eth0.");
+    pub fn receive(&mut self, ctx: &mut Ctx, port: usize, frame: Frame) {
+        let iface = self.ifaces[port].clone();
+        ctx.note(format!("Layer 1: the frame came in on {iface}."));
         if frame.dst != self.mac && !frame.dst.is_broadcast() {
             ctx.note(format!(
                 "Layer 2: the destination {} is not the address of this PC ({}), so the frame is dropped.",
@@ -521,7 +589,7 @@ impl Pc {
         self.traffic.push(TrafficRow {
             time_us: ctx.now,
             dir: "in",
-            port: "eth0".to_string(),
+            port: iface,
             proto: frame.proto(),
             summary: frame.summary(),
         });
@@ -717,7 +785,7 @@ impl Pc {
         if dst == ip {
             return Ok(dst);
         }
-        if !self.link_up {
+        if !self.link_up() {
             return Err("Network is down");
         }
         if same_subnet(ip, dst, mask) {
@@ -808,11 +876,11 @@ impl Pc {
         self.traffic.push(TrafficRow {
             time_us: ctx.now,
             dir: "out",
-            port: "eth0".to_string(),
+            port: self.iface().to_string(),
             proto: frame.proto(),
             summary: frame.summary(),
         });
-        ctx.send(0, frame);
+        ctx.send(self.active_port(), frame);
     }
 
     // Timers
@@ -1266,13 +1334,19 @@ impl Pc {
 
     /// Asks a DHCP server for an address. Returns true when the client now waits for the answer.
     fn cmd_dhclient(&mut self, ctx: &mut Ctx) -> bool {
-        if !self.link_up {
-            ctx.terminal("dhclient: eth0: no link, so there is nobody to ask\r\n");
+        if !self.link_up() {
+            ctx.terminal(format!(
+                "dhclient: {}: no link, so there is nobody to ask\r\n",
+                self.iface()
+            ));
             return false;
         }
         self.dhcp_mode = true;
         self.dhcp.command = true;
-        ctx.terminal("Listening on eth0. Sending DHCPDISCOVER.\r\n");
+        ctx.terminal(format!(
+            "Listening on {}. Sending DHCPDISCOVER.\r\n",
+            self.iface()
+        ));
         self.dhcp_start(ctx);
         true
     }
@@ -1284,7 +1358,12 @@ impl Pc {
                     let mac = mac_from_cisco(&row.mac)
                         .map(|m| m.to_string())
                         .unwrap_or(row.mac);
-                    ctx.terminal(format!("? ({}) at {} [ether] on eth0\r\n", row.ip, mac));
+                    ctx.terminal(format!(
+                        "? ({}) at {} [ether] on {}\r\n",
+                        row.ip,
+                        mac,
+                        self.iface()
+                    ));
                 }
             }
             ["-d", host] => match host.parse::<Ipv4Addr>() {
@@ -1308,7 +1387,12 @@ impl Pc {
                     let mac = mac_from_cisco(&row.mac)
                         .map(|m| m.to_string())
                         .unwrap_or(row.mac);
-                    ctx.terminal(format!("{} dev eth0 lladdr {} REACHABLE\r\n", row.ip, mac));
+                    ctx.terminal(format!(
+                        "{} dev {} lladdr {} REACHABLE\r\n",
+                        row.ip,
+                        self.iface(),
+                        mac
+                    ));
                 }
             }
             "link" | "l" => {
@@ -1321,13 +1405,14 @@ impl Pc {
     }
 
     fn link_lines(&self) -> String {
-        let flags = if self.link_up {
+        let flags = if self.link_up() {
             "<BROADCAST,MULTICAST,UP,LOWER_UP> mtu 1500 state UP"
         } else {
             "<NO-CARRIER,BROADCAST,MULTICAST,UP> mtu 1500 state DOWN"
         };
         format!(
-            "2: eth0: {flags}\r\n    link/ether {} brd ff:ff:ff:ff:ff:ff\r\n",
+            "2: {}: {flags}\r\n    link/ether {} brd ff:ff:ff:ff:ff:ff\r\n",
+            self.iface(),
             self.mac
         )
     }
@@ -1340,12 +1425,13 @@ impl Pc {
                     let len = prefix_len(mask).unwrap_or(32);
                     let broadcast = Ipv4Addr::from(u32::from(ip) | !u32::from(mask));
                     text.push_str(&format!(
-                        "    inet {ip}/{len} brd {broadcast} scope global eth0\r\n"
+                        "    inet {ip}/{len} brd {broadcast} scope global {}\r\n",
+                        self.iface()
                     ));
                 }
                 ctx.terminal(text);
             }
-            ["add", cidr, "dev", "eth0"] => match parse_cidr(cidr) {
+            ["add", cidr, "dev", dev] if self.is_iface(dev) => match parse_cidr(cidr) {
                 Some((ip, mask)) => {
                     let mut cfg = self.cfg;
                     cfg.ip = Some(ip);
@@ -1358,7 +1444,7 @@ impl Pc {
                     "Error: any valid prefix is expected rather than \"{cidr}\".\r\n"
                 )),
             },
-            ["del", _, "dev", "eth0"] | ["flush", "dev", "eth0"] => {
+            ["del", _, "dev", dev] | ["flush", "dev", dev] if self.is_iface(dev) => {
                 let mut cfg = self.cfg;
                 cfg.ip = None;
                 cfg.mask = None;
@@ -1367,9 +1453,12 @@ impl Pc {
                 self.set_config(cfg);
                 ctx.event(SimEvent::ConfigChanged { device: ctx.device });
             }
-            _ => ctx.terminal(
-                "Usage: ip addr [show] | add ADDRESS/LEN dev eth0 | del ADDRESS/LEN dev eth0\r\n",
-            ),
+            _ => {
+                let dev = self.iface().to_string();
+                ctx.terminal(format!(
+                    "Usage: ip addr [show] | add ADDRESS/LEN dev {dev} | del ADDRESS/LEN dev {dev}\r\n"
+                ));
+            }
         }
     }
 
@@ -1378,12 +1467,14 @@ impl Pc {
             [] | ["show"] => {
                 for row in self.route_rows() {
                     let line = if row.destination == "default" {
-                        format!("default via {} dev eth0\r\n", row.via)
+                        format!("default via {} dev {}\r\n", row.via, self.iface())
                     } else {
                         let src = self.cfg.ip.map(|i| i.to_string()).unwrap_or_default();
                         format!(
-                            "{} dev eth0 proto kernel scope link src {}\r\n",
-                            row.destination, src
+                            "{} dev {} proto kernel scope link src {}\r\n",
+                            row.destination,
+                            self.iface(),
+                            src
                         )
                     };
                     ctx.terminal(line);
@@ -1447,13 +1538,13 @@ impl Pc {
             rows.push(RouteRow {
                 destination: format!("{}/{}", network_address(ip, mask), len),
                 via: "none".to_string(),
-                port: "eth0".to_string(),
+                port: self.iface().to_string(),
             });
             if let Some(gw) = self.cfg.gateway {
                 rows.push(RouteRow {
                     destination: "default".to_string(),
                     via: gw.to_string(),
-                    port: "eth0".to_string(),
+                    port: self.iface().to_string(),
                 });
             }
         }
