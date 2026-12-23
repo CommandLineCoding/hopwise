@@ -16,6 +16,8 @@ pub struct Frame {
     /// Switches the frame has passed through. Real Ethernet has no such field.
     /// The simulation uses it to end a frame that circles in a loop forever.
     pub hops: u16,
+    /// The 802.1Q tag. Only a trunk cable carries it.
+    pub vlan: Option<u16>,
 }
 
 #[derive(Clone, Debug)]
@@ -486,6 +488,8 @@ pub struct EthernetInfo {
     pub dst: String,
     pub src: String,
     pub ethertype: String,
+    /// The 802.1Q tag, when the frame is on a trunk and not in the native VLAN.
+    pub vlan: Option<u16>,
 }
 
 #[derive(Clone, Debug, Serialize)]
@@ -525,6 +529,7 @@ impl Frame {
                 dst: self.dst.cisco(),
                 src: self.src.cisco(),
                 ethertype: ethertype.to_string(),
+                vlan: self.vlan,
             },
             arp: None,
             ipv4: None,
@@ -736,6 +741,7 @@ impl Frame {
             src,
             payload,
             hops: 0,
+            vlan: None,
         }
     }
 

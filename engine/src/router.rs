@@ -47,11 +47,15 @@ struct Iface {
     /// False after `shutdown`. The cable is then treated as unplugged.
     admin_up: bool,
     link_up: bool,
+    /// For a sub-interface: the physical port it shares, and the VLAN it is tagged with.
+    parent: Option<usize>,
+    vlan: Option<u16>,
 }
 
 impl Iface {
     fn up(&self) -> bool {
-        self.admin_up && self.link_up
+        // A sub-interface has no tag until `encapsulation dot1q` gives it one.
+        self.admin_up && self.link_up && (self.parent.is_none() || self.vlan.is_some())
     }
 }
 
@@ -158,6 +162,8 @@ enum Fail {
 pub struct Router {
     pub name: String,
     ifaces: Vec<Iface>,
+    /// How many of the interfaces are physical ports. Sub-interfaces come after them.
+    physical: usize,
     statics: Vec<StaticRoute>,
     arp: HashMap<Ipv4Addr, ArpEntry>,
     resolving: HashMap<Ipv4Addr, u8>,
@@ -179,6 +185,8 @@ pub struct InterfaceRow {
     pub admin_up: bool,
     pub link_up: bool,
     pub mac: String,
+    /// The 802.1Q tag of a sub-interface.
+    pub vlan: Option<u16>,
 }
 
 #[derive(Serialize)]
@@ -222,8 +230,11 @@ impl Router {
                     addr: None,
                     admin_up: true,
                     link_up: false,
+                    parent: None,
+                    vlan: None,
                 })
                 .collect(),
+            physical: ports,
             statics: Vec::new(),
             arp: HashMap::new(),
             resolving: HashMap::new(),
@@ -236,12 +247,96 @@ impl Router {
         }
     }
 
+    /// The cable ports. Sub-interfaces share one of them, so they are not listed.
     pub fn port_names(&self) -> Vec<String> {
-        self.ifaces.iter().map(|i| i.name.clone()).collect()
+        self.ifaces[..self.physical]
+            .iter()
+            .map(|i| i.name.clone())
+            .collect()
     }
 
     pub fn port_count(&self) -> usize {
-        self.ifaces.len()
+        self.physical
+    }
+
+    /// Makes the sub-interfaces follow the state of the port they share.
+    fn sub_sync(&mut self) {
+        for i in self.physical..self.ifaces.len() {
+            if let Some(p) = self.ifaces[i].parent {
+                self.ifaces[i].link_up = self.ifaces[p].up();
+            }
+        }
+    }
+
+    /// Creates or changes a sub-interface of a physical port, and returns its index.
+    pub fn set_subinterface(
+        &mut self,
+        parent: usize,
+        number: u16,
+        vlan: Option<u16>,
+        addr: Option<(Ipv4Addr, Ipv4Addr)>,
+        admin_up: bool,
+    ) -> usize {
+        let name = format!("{}.{number}", self.ifaces[parent].name);
+        let index = match self.ifaces.iter().position(|i| i.name == name) {
+            Some(i) => i,
+            None => {
+                let mac = self.ifaces[parent].mac;
+                self.ifaces.push(Iface {
+                    name,
+                    mac,
+                    addr: None,
+                    admin_up: true,
+                    link_up: false,
+                    parent: Some(parent),
+                    vlan: None,
+                });
+                self.ifaces.len() - 1
+            }
+        };
+        let iface = &mut self.ifaces[index];
+        let changed = iface.addr != addr || iface.admin_up != admin_up || iface.vlan != vlan;
+        iface.addr = addr;
+        iface.admin_up = admin_up;
+        iface.vlan = vlan;
+        if changed {
+            self.forget_port(index);
+        }
+        self.sub_sync();
+        index
+    }
+
+    pub fn remove_subinterface_named(&mut self, name: &str) -> bool {
+        match self.ifaces.iter().position(|i| i.name == name) {
+            Some(i) if i >= self.physical => {
+                self.remove_subinterface(i);
+                true
+            }
+            _ => false,
+        }
+    }
+
+    pub fn remove_subinterface(&mut self, index: usize) {
+        if index < self.physical || index >= self.ifaces.len() {
+            return;
+        }
+        self.forget_port(index);
+        self.ifaces.remove(index);
+        self.rip.routes.retain(|_, r| r.port < index);
+        self.ospf_forget_from(index);
+        // Everything that pointed past it moves down by one.
+        self.arp.retain(|_, e| e.port != index);
+        for e in self.arp.values_mut() {
+            if e.port > index {
+                e.port -= 1;
+            }
+        }
+        for w in &mut self.waiting {
+            if w.port > index {
+                w.port -= 1;
+            }
+        }
+        self.sub_sync();
     }
 
     fn port_name(&self, port: usize) -> &str {
@@ -268,6 +363,7 @@ impl Router {
         if changed {
             self.forget_port(port);
         }
+        self.sub_sync();
     }
 
     pub fn first_address(&self) -> Option<Ipv4Addr> {
@@ -311,6 +407,7 @@ impl Router {
 
     pub fn link_changed(&mut self, ctx: &mut Ctx, port: usize, up: bool) {
         self.ifaces[port].link_up = up;
+        self.sub_sync();
         if !up {
             self.forget_port(port);
             self.rip_port_down(ctx, port);
@@ -402,6 +499,29 @@ impl Router {
     // Receiving
 
     pub fn receive(&mut self, ctx: &mut Ctx, port: usize, frame: Frame) {
+        // A tagged frame belongs to the sub-interface of that VLAN.
+        let (port, frame) = {
+            let mut frame = frame;
+            let wanted = frame.vlan.take();
+            let logical = match wanted {
+                None => Some(port),
+                Some(v) => self
+                    .ifaces
+                    .iter()
+                    .position(|i| i.parent == Some(port) && i.vlan == Some(v)),
+            };
+            match logical {
+                Some(l) => (l, frame),
+                None => {
+                    ctx.note(format!(
+                        "Layer 2: the frame has an 802.1Q tag for VLAN {}, and {} has no sub-interface for it, so the frame is dropped.",
+                        wanted.unwrap_or(0),
+                        self.port_name(port)
+                    ));
+                    return;
+                }
+            }
+        };
         let name = self.port_name(port).to_string();
         ctx.note(format!("Layer 1: the frame came in on {name}."));
         let mac = self.ifaces[port].mac;
@@ -761,7 +881,20 @@ impl Router {
             proto: frame.proto(),
             summary: frame.summary(),
         });
-        ctx.send(port, frame);
+        let mut frame = frame;
+        match self.ifaces[port].parent {
+            Some(parent) => {
+                frame.vlan = self.ifaces[port].vlan;
+                ctx.note(format!(
+                    "Layer 2: {} is a sub-interface, so the frame leaves {} with an 802.1Q tag for VLAN {}.",
+                    self.ifaces[port].name,
+                    self.ifaces[parent].name,
+                    frame.vlan.unwrap_or(0)
+                ));
+                ctx.send(parent, frame);
+            }
+            None => ctx.send(port, frame),
+        }
     }
 
     /// Answers a packet that could not be forwarded. A router never answers an ICMP error with another.
@@ -867,6 +1000,7 @@ impl Router {
                 admin_up: i.admin_up,
                 link_up: i.link_up,
                 mac: i.mac.cisco(),
+                vlan: i.vlan,
             })
             .collect()
     }

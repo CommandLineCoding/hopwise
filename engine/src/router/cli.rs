@@ -77,6 +77,8 @@ enum Cmd {
     NoIpAddress,
     Shutdown,
     NoShutdown,
+    Encapsulation,
+    NoInterface,
     IpRoute,
     NoIpRoute,
     RouterRip,
@@ -125,6 +127,7 @@ fn patterns(mode: Mode) -> Vec<Pattern> {
         Mode::Config => {
             p.push((Cmd::Hostname, &["hostname", "<name>"]));
             p.push((Cmd::Interface, &["interface", "<interface>"]));
+            p.push((Cmd::NoInterface, &["no", "interface", "<interface>"]));
             p.push((
                 Cmd::IpRoute,
                 &["ip", "route", "<network>", "<mask>", "<next-hop>"],
@@ -145,6 +148,7 @@ fn patterns(mode: Mode) -> Vec<Pattern> {
             p.push((Cmd::NoIpAddress, &["no", "ip", "address"]));
             p.push((Cmd::Shutdown, &["shutdown"]));
             p.push((Cmd::NoShutdown, &["no", "shutdown"]));
+            p.push((Cmd::Encapsulation, &["encapsulation", "dot1q", "<number>"]));
             p.push((Cmd::Interface, &["interface", "<interface>"]));
             p.push((Cmd::Exit, &["exit"]));
             p.push((Cmd::End, &["end"]));
@@ -215,6 +219,16 @@ impl Router {
     fn long_name(&self, port: usize) -> String {
         let name = &self.ifaces[port].name;
         format!("GigabitEthernet{}", name.trim_start_matches('g'))
+    }
+
+    /// Creates the sub-interface a name such as g0/0.10 asks for, when its port exists.
+    fn make_sub(&mut self, text: &str) -> Option<usize> {
+        let (parent_text, number) = text.rsplit_once('.')?;
+        let number: u16 = number.parse().ok().filter(|n| (1..=4094).contains(n))?;
+        let parent = self
+            .parse_iface(parent_text)
+            .filter(|p| *p < self.physical)?;
+        Some(self.set_subinterface(parent, number, None, None, true))
     }
 
     fn parse_iface(&self, text: &str) -> Option<usize> {
@@ -343,8 +357,51 @@ impl Router {
             }
             Cmd::Interface => match self.parse_iface(&args[0]) {
                 Some(p) => self.cli.mode = Mode::Interface(p),
-                None => ctx.terminal("% Invalid interface. Use a name such as g0/0.\r\n"),
+                None => match self.make_sub(&args[0]) {
+                    Some(p) => {
+                        self.cli.mode = Mode::Interface(p);
+                        self.changed(ctx);
+                    }
+                    None => {
+                        ctx.terminal("% Invalid interface. Use a name such as g0/0 or g0/0.10.\r\n")
+                    }
+                },
             },
+            Cmd::NoInterface => match self.parse_iface(&args[0]) {
+                Some(p) if p >= self.physical => {
+                    self.remove_subinterface(p);
+                    self.changed(ctx);
+                }
+                Some(_) => ctx.terminal("% A physical interface cannot be removed.\r\n"),
+                None => ctx.terminal("% Invalid interface.\r\n"),
+            },
+            Cmd::Encapsulation => {
+                if let Mode::Interface(p) = self.cli.mode {
+                    let Some(parent) = self.ifaces[p].parent else {
+                        ctx.terminal(
+                            "% Encapsulation is set on a sub-interface, such as g0/0.10.\r\n",
+                        );
+                        return false;
+                    };
+                    let Some(vlan) = args[0]
+                        .parse::<u16>()
+                        .ok()
+                        .filter(|v| (1..=4094).contains(v))
+                    else {
+                        ctx.terminal("% A VLAN number is from 1 to 4094.\r\n");
+                        return false;
+                    };
+                    let number = self.ifaces[p]
+                        .name
+                        .rsplit('.')
+                        .next()
+                        .and_then(|n| n.parse::<u16>().ok())
+                        .unwrap_or(vlan);
+                    let (addr, up) = (self.ifaces[p].addr, self.ifaces[p].admin_up);
+                    self.set_subinterface(parent, number, Some(vlan), addr, up);
+                    self.changed(ctx);
+                }
+            }
             Cmd::IpAddress => self.cmd_ip_address(ctx, args),
             Cmd::NoIpAddress => {
                 if let Mode::Interface(p) = self.cli.mode {
@@ -618,6 +675,9 @@ impl Router {
         out.push_str(&format!("hostname {}\r\n!\r\n", self.name));
         for (p, i) in self.ifaces.iter().enumerate() {
             out.push_str(&format!("interface {}\r\n", self.long_name(p)));
+            if let Some(v) = i.vlan {
+                out.push_str(&format!(" encapsulation dot1q {v}\r\n"));
+            }
             match i.addr {
                 Some((ip, mask)) => out.push_str(&format!(" ip address {ip} {mask}\r\n")),
                 None => out.push_str(" no ip address\r\n"),

@@ -141,6 +141,20 @@ pub struct PortRow {
     pub up: bool,
     /// False when the port was shut down.
     pub admin_up: bool,
+    /// `access` or `trunk`.
+    pub mode: &'static str,
+    /// The VLAN of an access port, or the native VLAN of a trunk.
+    pub vlan: u16,
+    /// The VLANs a trunk is limited to. Empty means all of them.
+    pub allowed: Vec<u16>,
+}
+
+#[derive(Serialize)]
+pub struct VlanRow {
+    pub id: u16,
+    pub name: String,
+    /// The access ports in the VLAN.
+    pub ports: Vec<String>,
 }
 
 #[derive(Serialize)]
@@ -261,6 +275,7 @@ pub enum Snapshot {
     Switch {
         name: String,
         mac_table: Vec<MacRow>,
+        vlans: Vec<VlanRow>,
         ports: Vec<PortRow>,
         traffic: Vec<TrafficRow>,
     },
@@ -1191,6 +1206,44 @@ impl Network {
 
     /// Sets the address of one router interface and switches it on or off.
     /// Shuts a switch port down or switches it on again. A port that is shut down has no link.
+    /// Replaces the VLAN list of a switch.
+    pub fn set_vlans(&mut self, id: DeviceId, list: Vec<(u16, String)>) -> Result<(), String> {
+        let Some(Device::Switch(s)) = self.devices.get_mut(&id) else {
+            return Err("only a switch has VLANs".to_string());
+        };
+        if s.kind() != Kind::Switch {
+            return Err("only a switch has VLANs".to_string());
+        }
+        for (v, _) in &list {
+            if !(1..=4094).contains(v) {
+                return Err(format!(
+                    "VLAN {v} is out of range. Use a number from 1 to 4094"
+                ));
+            }
+        }
+        s.set_vlans(list);
+        Ok(())
+    }
+
+    /// Sets how one port of a switch treats VLANs.
+    pub fn set_switchport(
+        &mut self,
+        id: DeviceId,
+        port: &str,
+        mode: crate::switch::PortMode,
+    ) -> Result<(), String> {
+        let index = {
+            let d = self.devices.get(&id).ok_or(format!("no device {id}"))?;
+            d.port_index(port)
+                .ok_or(format!("{} has no port {port}", d.name()))?
+        };
+        match self.devices.get_mut(&id) {
+            Some(Device::Switch(s)) if s.kind() == Kind::Switch => s.set_port_mode(index, mode),
+            _ => return Err("only a switch has VLAN ports".to_string()),
+        }
+        Ok(())
+    }
+
     pub fn set_port_enabled(&mut self, id: DeviceId, port: &str, on: bool) -> Result<(), String> {
         let index = {
             let d = self.devices.get(&id).ok_or(format!("no device {id}"))?;
@@ -1223,6 +1276,67 @@ impl Network {
         }
         self.refresh_links_of(id);
         // RIP has to learn that the ports it speaks on may have changed.
+        self.storming = false;
+        self.push_history();
+        let recorded = self.run(id, |d, ctx| {
+            if let Device::Router(r) = d {
+                r.rip_refresh(ctx);
+            }
+        })?;
+        if !self.log_origination(id, recorded) {
+            self.drop_history_entry();
+        }
+        Ok(())
+    }
+
+    /// Creates or changes a sub-interface, such as g0/0.10 tagged with VLAN 10.
+    pub fn set_subinterface(
+        &mut self,
+        id: DeviceId,
+        name: &str,
+        vlan: u16,
+        addr: Option<(std::net::Ipv4Addr, std::net::Ipv4Addr)>,
+        admin_up: bool,
+    ) -> Result<(), String> {
+        let (parent_name, number) = name
+            .split_once('.')
+            .and_then(|(p, n)| n.parse::<u16>().ok().map(|n| (p, n)))
+            .ok_or(format!(
+                "{name} is not a sub-interface name such as g0/0.10"
+            ))?;
+        if !(1..=4094).contains(&vlan) {
+            return Err(format!(
+                "VLAN {vlan} is out of range. Use a number from 1 to 4094"
+            ));
+        }
+        let parent = {
+            let d = self.devices.get(&id).ok_or(format!("no device {id}"))?;
+            d.port_index(parent_name)
+                .ok_or(format!("{} has no port {parent_name}", d.name()))?
+        };
+        match self.devices.get_mut(&id) {
+            Some(Device::Router(r)) => {
+                r.set_subinterface(parent, number, Some(vlan), addr, admin_up);
+            }
+            _ => return Err("only a router has sub-interfaces".to_string()),
+        }
+        self.after_interface_change(id)
+    }
+
+    pub fn remove_subinterface(&mut self, id: DeviceId, name: &str) -> Result<(), String> {
+        match self.devices.get_mut(&id) {
+            Some(Device::Router(r)) => {
+                if !r.remove_subinterface_named(name) {
+                    return Err(format!("There is no sub-interface {name}"));
+                }
+            }
+            _ => return Err("only a router has sub-interfaces".to_string()),
+        }
+        self.after_interface_change(id)
+    }
+
+    fn after_interface_change(&mut self, id: DeviceId) -> Result<(), String> {
+        self.refresh_links_of(id);
         self.storming = false;
         self.push_history();
         let recorded = self.run(id, |d, ctx| {
@@ -1529,11 +1643,39 @@ impl Network {
                         connected_to: self.peer_label(id, i),
                         up: s.port_up(i),
                         admin_up: s.enabled(i),
+                        mode: match s.port_mode(i) {
+                            crate::switch::PortMode::Access { .. } => "access",
+                            crate::switch::PortMode::Trunk { .. } => "trunk",
+                        },
+                        vlan: match s.port_mode(i) {
+                            crate::switch::PortMode::Access { vlan } => *vlan,
+                            crate::switch::PortMode::Trunk { native, .. } => *native,
+                        },
+                        allowed: match s.port_mode(i) {
+                            crate::switch::PortMode::Trunk { allowed, .. } => {
+                                allowed.iter().copied().collect()
+                            }
+                            _ => Vec::new(),
+                        },
+                    })
+                    .collect::<Vec<PortRow>>();
+                let vlans = s
+                    .vlans()
+                    .into_iter()
+                    .map(|(id, name)| VlanRow {
+                        id,
+                        name,
+                        ports: ports
+                            .iter()
+                            .filter(|p| p.mode == "access" && p.vlan == id)
+                            .map(|p| p.port.clone())
+                            .collect(),
                     })
                     .collect();
                 Snapshot::Switch {
                     name: s.name.clone(),
                     mac_table: s.mac_rows(self.now),
+                    vlans,
                     ports,
                     traffic: s.traffic(),
                 }

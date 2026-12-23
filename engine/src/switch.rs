@@ -6,7 +6,7 @@
 //! other port.
 
 use serde::Serialize;
-use std::collections::HashMap;
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 
 mod cli;
 
@@ -29,12 +29,30 @@ struct MacEntry {
     seen_at: Time,
 }
 
+/// How a port treats VLANs.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum PortMode {
+    /// Carries one VLAN, untagged. A tagged frame is dropped.
+    Access { vlan: u16 },
+    /// Carries several VLANs, each tagged except the native one. An empty set means all of them.
+    Trunk { native: u16, allowed: BTreeSet<u16> },
+}
+
+impl Default for PortMode {
+    fn default() -> Self {
+        PortMode::Access { vlan: 1 }
+    }
+}
+
 #[derive(Clone)]
 pub struct Switch {
     pub name: String,
     kind: Kind,
     ports: Vec<String>,
-    table: HashMap<Mac, MacEntry>,
+    /// The VLANs that exist on this switch, with their names. VLAN 1 always exists.
+    vlans: BTreeMap<u16, String>,
+    modes: Vec<PortMode>,
+    table: HashMap<(u16, Mac), MacEntry>,
     up: Vec<bool>,
     /// False for a port that was shut down from the command line.
     admin_up: Vec<bool>,
@@ -46,6 +64,7 @@ pub struct Switch {
 
 #[derive(Serialize)]
 pub struct MacRow {
+    pub vlan: u16,
     pub mac: String,
     pub port: String,
     pub age_s: u64,
@@ -101,6 +120,8 @@ impl Switch {
             kind,
             up: vec![false; ports.len()],
             admin_up: vec![true; ports.len()],
+            vlans: BTreeMap::from([(1, "default".to_string())]),
+            modes: vec![PortMode::default(); ports.len()],
             cli: cli::Cli::new(),
             ap: crate::wifi::ApSettings::new(""),
             ports,
@@ -135,7 +156,10 @@ impl Switch {
             summary: frame.summary(),
         });
 
-        self.learn(ctx, frame.src, port);
+        let Some(vlan) = self.ingress_vlan(ctx, port, &frame) else {
+            return;
+        };
+        self.learn(ctx, vlan, frame.src, port);
 
         if frame.hops >= MAX_HOPS {
             ctx.note("The frame has been through 16 switches already, so the switch drops it. The cabling probably has a loop.");
@@ -153,7 +177,7 @@ impl Switch {
         let known = if frame.dst.is_multicast() {
             None
         } else {
-            self.lookup(frame.dst, now)
+            self.lookup(vlan, frame.dst, now)
         };
         match known {
             Some(out) if out == port => {
@@ -163,18 +187,20 @@ impl Switch {
                     frame.dst.cisco()
                 ));
             }
-            Some(out) => {
+            Some(out) if self.carries(out, vlan).is_some() => {
                 ctx.note(format!(
                     "Layer 2: {} is in the MAC table on {}, so the frame is sent out of that port only.",
                     frame.dst.cisco(),
                     self.port_name(out)
                 ));
                 self.log_out(now, &[out], &frame);
+                frame.vlan = self.carries(out, vlan).flatten();
+                self.note_tag(ctx, out, &frame);
                 ctx.send(out, frame);
             }
-            None => {
+            _ => {
                 let targets: Vec<usize> = (0..self.up.len())
-                    .filter(|p| *p != port && self.up[*p])
+                    .filter(|p| *p != port && self.up[*p] && self.carries(*p, vlan).is_some())
                     .collect();
                 let list: Vec<String> = targets.iter().map(|p| self.port_name(*p)).collect();
                 let why = if frame.dst.is_broadcast() {
@@ -184,21 +210,102 @@ impl Switch {
                 } else {
                     format!("{} is not in the MAC table", frame.dst.cisco())
                 };
+                let scope = if self.vlans_in_use() {
+                    format!(" in VLAN {vlan}")
+                } else {
+                    String::new()
+                };
                 if list.is_empty() {
                     ctx.note(format!(
-                        "Layer 2: {why}, so the frame would go out of every other port, but none of them has a working cable."
+                        "Layer 2: {why}, so the frame would go out of every other port{scope}, but none of them has a working cable."
                     ));
                 } else {
                     ctx.note(format!(
-                        "Layer 2: {why}, so the frame is flooded out of every other port: {}.",
+                        "Layer 2: {why}, so the frame is flooded out of every other port{scope}: {}.",
                         list.join(" ")
                     ));
                 }
                 self.log_out(now, &targets, &frame);
                 for p in targets {
-                    ctx.send(p, frame.clone());
+                    let mut copy = frame.clone();
+                    copy.vlan = self.carries(p, vlan).flatten();
+                    self.note_tag(ctx, p, &copy);
+                    ctx.send(p, copy);
                 }
             }
+        }
+    }
+
+    /// Whether any VLAN other than the first is set up, so the notes should speak of VLANs.
+    fn vlans_in_use(&self) -> bool {
+        self.vlans.len() > 1 || self.modes.iter().any(|m| *m != PortMode::default())
+    }
+
+    /// The VLAN a frame belongs to on arrival, or none when the port refuses it.
+    fn ingress_vlan(&self, ctx: &mut Ctx, port: usize, frame: &Frame) -> Option<u16> {
+        let vlan = match &self.modes[port] {
+            PortMode::Access { vlan } => {
+                if frame.vlan.is_some() {
+                    ctx.note("Layer 2: the frame has an 802.1Q tag, and an access port takes untagged frames only, so it is dropped.");
+                    return None;
+                }
+                *vlan
+            }
+            PortMode::Trunk { native, allowed } => {
+                let v = frame.vlan.unwrap_or(*native);
+                if !allowed.is_empty() && !allowed.contains(&v) {
+                    ctx.note(format!(
+                        "Layer 2: VLAN {v} is not allowed on this trunk, so the frame is dropped."
+                    ));
+                    return None;
+                }
+                v
+            }
+        };
+        if !self.vlans.contains_key(&vlan) {
+            ctx.note(format!(
+                "Layer 2: VLAN {vlan} does not exist on this switch, so the frame is dropped."
+            ));
+            return None;
+        }
+        if self.vlans_in_use() {
+            let how = match (&self.modes[port], frame.vlan) {
+                (PortMode::Access { .. }, _) => "the access VLAN of the port".to_string(),
+                (_, Some(_)) => "the 802.1Q tag".to_string(),
+                _ => "the native VLAN of the trunk".to_string(),
+            };
+            ctx.note(format!(
+                "Layer 2: the frame belongs to VLAN {vlan}, from {how}."
+            ));
+        }
+        Some(vlan)
+    }
+
+    /// `Some(tag)` when the port carries the VLAN: the tag to send with, or none for an untagged frame.
+    fn carries(&self, port: usize, vlan: u16) -> Option<Option<u16>> {
+        if !self.vlans.contains_key(&vlan) {
+            return None;
+        }
+        match &self.modes[port] {
+            PortMode::Access { vlan: v } => (*v == vlan).then_some(None),
+            PortMode::Trunk { native, allowed } => {
+                if !allowed.is_empty() && !allowed.contains(&vlan) {
+                    None
+                } else if vlan == *native {
+                    Some(None)
+                } else {
+                    Some(Some(vlan))
+                }
+            }
+        }
+    }
+
+    fn note_tag(&self, ctx: &mut Ctx, port: usize, frame: &Frame) {
+        if let Some(v) = frame.vlan {
+            ctx.note(format!(
+                "Layer 2: {} is a trunk and VLAN {v} is not its native VLAN, so the frame leaves with an 802.1Q tag.",
+                self.port_name(port)
+            ));
         }
     }
 
@@ -216,13 +323,13 @@ impl Switch {
         });
     }
 
-    fn learn(&mut self, ctx: &mut Ctx, src: Mac, port: usize) {
+    fn learn(&mut self, ctx: &mut Ctx, vlan: u16, src: Mac, port: usize) {
         if src.is_multicast() {
             ctx.note("Layer 2: the source is a group address, so it is not learned.");
             return;
         }
         let now = ctx.now;
-        let (is_new, moved) = match self.table.get(&src) {
+        let (is_new, moved) = match self.table.get(&(vlan, src)) {
             None => (true, false),
             Some(e) if now.saturating_sub(e.seen_at) > AGING => (true, false),
             Some(e) => (false, e.port != port),
@@ -231,7 +338,7 @@ impl Switch {
         if moved {
             let old = self
                 .table
-                .get(&src)
+                .get(&(vlan, src))
                 .map(|e| self.port_name(e.port))
                 .unwrap_or_default();
             ctx.note(format!(
@@ -249,7 +356,8 @@ impl Switch {
                 src.cisco()
             ));
         }
-        self.table.insert(src, MacEntry { port, seen_at: now });
+        self.table
+            .insert((vlan, src), MacEntry { port, seen_at: now });
         if is_new || moved {
             ctx.event(SimEvent::MacLearned {
                 time_us: now,
@@ -261,9 +369,9 @@ impl Switch {
         }
     }
 
-    fn lookup(&self, mac: Mac, now: Time) -> Option<usize> {
+    fn lookup(&self, vlan: u16, mac: Mac, now: Time) -> Option<usize> {
         self.table
-            .get(&mac)
+            .get(&(vlan, mac))
             .filter(|e| now.saturating_sub(e.seen_at) <= AGING)
             .map(|e| e.port)
     }
@@ -280,10 +388,11 @@ impl Switch {
             .table
             .iter()
             .filter(|(_, e)| now.saturating_sub(e.seen_at) <= AGING)
-            .map(|(mac, e)| {
+            .map(|((vlan, mac), e)| {
                 (
                     e.seen_at,
                     MacRow {
+                        vlan: *vlan,
                         mac: mac.cisco(),
                         port: self.port_name(e.port),
                         age_s: now.saturating_sub(e.seen_at) / SECOND,
@@ -302,6 +411,32 @@ impl Switch {
     /// False when the port was shut down.
     pub fn enabled(&self, port: usize) -> bool {
         self.admin_up[port]
+    }
+
+    // VLANs
+
+    pub fn vlans(&self) -> Vec<(u16, String)> {
+        self.vlans.iter().map(|(id, n)| (*id, n.clone())).collect()
+    }
+
+    pub fn port_mode(&self, port: usize) -> &PortMode {
+        &self.modes[port]
+    }
+
+    /// Replaces the VLAN list. VLAN 1 stays. A port that used a VLAN that is gone keeps its setting,
+    /// and carries nothing until the VLAN is made again, as on a real switch.
+    pub fn set_vlans(&mut self, list: Vec<(u16, String)>) {
+        self.vlans = list.into_iter().collect();
+        self.vlans.entry(1).or_insert_with(|| "default".to_string());
+        self.table.retain(|(v, _), _| self.vlans.contains_key(v));
+    }
+
+    pub fn set_port_mode(&mut self, port: usize, mode: PortMode) {
+        if self.modes[port] != mode {
+            self.modes[port] = mode;
+            // What was learned on the port may belong to another VLAN now.
+            self.table.retain(|_, e| e.port != port);
+        }
     }
 
     pub fn set_enabled(&mut self, port: usize, on: bool) {

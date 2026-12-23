@@ -737,3 +737,11 @@ impl Router {
         self.ospf.enabled
     }
 }
+
+impl Router {
+    /// Drops what OSPF learned on interfaces numbered `index` and above, after an interface was removed.
+    pub(super) fn ospf_forget_from(&mut self, index: usize) {
+        self.ospf.neighbors.retain(|n| n.port < index);
+        self.ospf.routes.retain(|r| r.port < index);
+    }
+}
