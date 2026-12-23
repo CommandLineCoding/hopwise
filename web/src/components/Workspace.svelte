@@ -235,7 +235,7 @@
     </div>
   {/if}
 
-  {#if empty && settings.tips && !ws.lab.readOnly}
+  {#if empty && settings.tips && !ws.lab.readOnly && !ws.lab.guide}
     <section class="tips island" aria-label="Tips">
       <h2>Build your first lab</h2>
       <ol>
