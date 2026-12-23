@@ -370,3 +370,85 @@ fn a_probe_runs_lines_on_a_copy_and_leaves_the_network_alone() {
     assert_eq!(arp, json!([]));
     assert!(net.run_until_idle().terminal.is_empty());
 }
+
+/// A home router (2) with a web server (6) inside at 192.168.0.50, and a server outside (5) on the cloud (4).
+fn home_with_a_server() -> Network {
+    let mut net = Network::new();
+    add(&mut net, 2, "wireless_router", "Home");
+    add(&mut net, 4, "cloud", "Internet0");
+    add(&mut net, 5, "server", "Outside");
+    add(&mut net, 6, "server", "Inside");
+    cmd(
+        &mut net,
+        json!({"cmd": "set_home_router", "device": 2, "address": "192.168.0.1", "mask": "255.255.255.0",
+        "pool_enabled": true, "pool_first": "192.168.0.100", "pool_size": 20}),
+    );
+    cmd(
+        &mut net,
+        json!({"cmd": "set_cloud", "device": 4, "range": "203.0.113.0/24", "dhcp": true, "sites": []}),
+    );
+    wire(&mut net, 1, (2, "internet"), (4, "port1"));
+    wire(&mut net, 2, (5, "eth0"), (4, "port2"));
+    wire(&mut net, 3, (6, "eth0"), (2, "lan1"));
+    set_ip(&mut net, 5, "203.0.113.10", "203.0.113.1", "");
+    set_ip(&mut net, 6, "192.168.0.50", "192.168.0.1", "");
+    web(&mut net, 6, true, "the inside page");
+    net.run_until_idle();
+    net
+}
+
+#[test]
+fn a_port_forward_lets_the_internet_reach_a_server_inside() {
+    let mut net = home_with_a_server();
+    let wan = cmd(&mut net, json!({"cmd": "snapshot", "device": 2}))["snapshot"]["wan_ip"]
+        .as_str()
+        .unwrap()
+        .to_string();
+    let url = format!("curl http://{wan}:8080/");
+    // Nothing is forwarded yet, so the router drops the SYN.
+    assert!(run(&mut net, 5, &url).contains("curl: (28)"));
+    cmd(
+        &mut net,
+        json!({"cmd": "set_port_forwards", "device": 2, "forwards": [{"port": 8080, "ip": "192.168.0.50", "inside_port": 80}]}),
+    );
+    let out = run(&mut net, 5, &url);
+    assert!(out.contains("the inside page"), "{out}");
+    let forwards =
+        cmd(&mut net, json!({"cmd": "snapshot", "device": 2}))["snapshot"]["forwards"].clone();
+    assert_eq!(forwards[0]["port"], json!(8080));
+}
+
+#[test]
+fn a_forward_to_a_port_with_no_service_is_refused() {
+    let mut net = home_with_a_server();
+    let wan = cmd(&mut net, json!({"cmd": "snapshot", "device": 2}))["snapshot"]["wan_ip"]
+        .as_str()
+        .unwrap()
+        .to_string();
+    cmd(
+        &mut net,
+        json!({"cmd": "set_port_forwards", "device": 2, "forwards": [{"port": 2525, "ip": "192.168.0.50", "inside_port": 25}]}),
+    );
+    let out = run(&mut net, 5, &format!("curl http://{wan}:2525/"));
+    assert!(out.contains("Connection refused"), "{out}");
+}
+
+#[test]
+fn port_forwards_are_checked() {
+    let mut net = home_with_a_server();
+    let twice = send_raw(
+        &mut net,
+        json!({"cmd": "set_port_forwards", "device": 2, "forwards": [
+        {"port": 80, "ip": "192.168.0.50", "inside_port": 80}, {"port": 80, "ip": "192.168.0.51", "inside_port": 80}]}),
+    );
+    assert_eq!(twice["ok"], json!(false), "{twice}");
+    let bad = send_raw(
+        &mut net,
+        json!({"cmd": "set_port_forwards", "device": 2, "forwards": [{"port": 80, "ip": "nope", "inside_port": 80}]}),
+    );
+    assert_eq!(bad["ok"], json!(false), "{bad}");
+}
+
+fn send_raw(net: &mut Network, value: Value) -> Value {
+    send(net, value)
+}

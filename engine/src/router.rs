@@ -22,6 +22,7 @@ pub mod acl;
 mod cli;
 mod home;
 pub mod ospf;
+pub use home::Forward;
 pub use home::NatRow;
 pub use ospf::OspfView;
 

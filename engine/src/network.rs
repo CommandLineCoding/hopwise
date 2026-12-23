@@ -260,6 +260,7 @@ pub enum Snapshot {
         security: &'static str,
         clients: Vec<wifi::ClientRow>,
         nat: Vec<crate::router::NatRow>,
+        forwards: Vec<crate::router::Forward>,
         mac_table: Vec<MacRow>,
         traffic: Vec<TrafficRow>,
     },
@@ -1213,6 +1214,18 @@ impl Network {
 
     /// Sets the address of one router interface and switches it on or off.
     /// Shuts a switch port down or switches it on again. A port that is shut down has no link.
+    pub fn set_port_forwards(
+        &mut self,
+        id: DeviceId,
+        list: Vec<crate::router::Forward>,
+    ) -> Result<(), String> {
+        match self.devices.get_mut(&id) {
+            Some(Device::WirelessRouter(w)) => w.set_forwards(list),
+            Some(Device::Router(r)) => r.set_forwards(list),
+            _ => Err("only a home router has port forwarding".to_string()),
+        }
+    }
+
     /// Replaces the access lists of a router. Bindings name a port, an inbound list and an outbound list.
     pub fn set_acls(
         &mut self,
@@ -1676,6 +1689,7 @@ impl Network {
                     security: w.ap.security.label(),
                     clients: self.wifi_clients(id),
                     nat: w.nat_rows(self.now),
+                    forwards: w.forwards(),
                     mac_table: w.mac_rows(self.now),
                     traffic: w.traffic(),
                 }
