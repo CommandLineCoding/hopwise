@@ -1,8 +1,8 @@
 import { EngineClient, EngineError } from './engine/client';
-import type { AccessPointSnapshot, WirelessRouterSnapshot, EventRow, FrameEvent, FrameInfo, HubSnapshot, PcSnapshot, RouterSnapshot, PduView, Proto, SimEvent, Snapshot, SwitchSnapshot, Update } from './engine/protocol';
+import type { AccessPointSnapshot, CloudSnapshot, WirelessRouterSnapshot, EventRow, FrameEvent, FrameInfo, HubSnapshot, PcSnapshot, RouterSnapshot, PduView, Proto, SimEvent, Snapshot, SwitchSnapshot, Update } from './engine/protocol';
 import { SPEED_FACTOR, settings } from './settings.svelte';
 import { offersWifi } from './types';
-import type { CableKind, IpSettings, LabData, RouterSettings, ServerServices, SwitchSettings, WirelessSettings, HomeSettings } from './types';
+import type { CableKind, IpSettings, LabData, RouterSettings, ServerServices, SwitchSettings, WirelessSettings, HomeSettings, CloudSettings } from './types';
 
 /** A frame on a cable. Times are simulated microseconds. */
 export interface Transit {
@@ -582,6 +582,17 @@ export class SimStore {
     return s?.kind === 'wireless_router' ? s : null;
   }
 
+  cloudSnapshot(device: number): CloudSnapshot | null {
+    const s = this.snapshots[device];
+    return s?.kind === 'cloud' ? s : null;
+  }
+
+  async setCloud(device: number, cloud: CloudSettings) {
+    const reply = await this.call<{ snapshot: CloudSnapshot }>({ cmd: 'set_cloud', device, range: cloud.range, dhcp: cloud.dhcp, sites: cloud.sites });
+    this.snapshots[device] = reply.snapshot;
+    return reply.snapshot;
+  }
+
   /** The home address and the DHCP pool of a wireless router. */
   async setHome(device: number, home: HomeSettings) {
     const reply = await this.call<{ snapshot: WirelessRouterSnapshot }>({
@@ -629,6 +640,7 @@ export class SimStore {
       if (d.services) await this.setServices(d.id, d.services).catch(() => undefined);
       if (d.switch) await this.setSwitch(d.id, d.switch).catch(() => undefined);
       if (d.home) await this.setHome(d.id, d.home).catch(() => undefined);
+      if (d.cloud) await this.setCloud(d.id, d.cloud).catch(() => undefined);
     }
     // Access points first, so a laptop finds its network when it is told which one to join.
     for (const d of [...lab.devices.filter((x) => offersWifi(x.kind)), ...lab.devices.filter((x) => x.kind === 'laptop')]) {

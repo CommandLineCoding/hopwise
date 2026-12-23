@@ -56,13 +56,17 @@ export function diagnose(lab: LabStore, pdu: PduView, linkUp: Record<number, boo
   if (!s || !valid(s.ip) || !valid(s.mask)) {
     return { title: head, body: `${source.name} has no address yet. Set an IPv4 address and mask in its Config tab.`, openConfigFor: source.id };
   }
-  const hasRouter = lab.devices.some((d) => d.kind === 'router' || d.kind === 'wireless_router');
+  const hasRouter = lab.devices.some((d) => d.kind === 'router' || d.kind === 'wireless_router' || d.kind === 'cloud');
   let targetIp = '';
   if (target.kind === 'router') {
     targetIp = Object.values(target.router?.interfaces ?? {}).find((i) => valid(i.ip))?.ip ?? '';
     if (!targetIp) {
       return { title: head, body: `${target.name} has no interface address yet. Give one of its interfaces an address in its Config tab.`, openConfigFor: target.id };
     }
+  } else if (target.kind === 'cloud') {
+    const base = target.cloud?.range.split('/')[0].split('.').map(Number);
+    if (!base || base.length !== 4) return { title: head, body: `${target.name} has no public range yet. Set one on its Config tab.`, openConfigFor: target.id };
+    targetIp = [base[0], base[1], base[2], 1].join('.');
   } else if (target.kind === 'wireless_router') {
     targetIp = target.home?.address ?? '';
     if (!valid(targetIp)) {

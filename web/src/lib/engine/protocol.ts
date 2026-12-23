@@ -172,7 +172,18 @@ export interface WirelessRouterSnapshot {
   traffic: TrafficRow[];
 }
 
-export type Snapshot = PcSnapshot | SwitchSnapshot | HubSnapshot | RouterSnapshot | AccessPointSnapshot | WirelessRouterSnapshot;
+export interface CloudSnapshot {
+  kind: 'cloud';
+  name: string;
+  range: string;
+  dhcp_enabled: boolean;
+  sites: { name: string; ip: string }[];
+  leases: { mac: string; ip: string }[];
+  mac_table: { mac: string; port: string; age_s: number }[];
+  traffic: TrafficRow[];
+}
+
+export type Snapshot = PcSnapshot | SwitchSnapshot | HubSnapshot | RouterSnapshot | AccessPointSnapshot | WirelessRouterSnapshot | CloudSnapshot;
 
 export type Reply = { ok: true; [key: string]: unknown } | { ok: false; error: string };
 

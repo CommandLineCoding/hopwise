@@ -141,6 +141,11 @@
     };
   });
 
+  /** A wireless router shows its address on the home network under its name, as a PC shows its own. */
+  function showHomeAddress(d: LabDevice): LabDevice {
+    return d.kind === 'wireless_router' && d.home ? { ...d, config: { ip: d.home.address, mask: d.home.mask, gateway: '', dns: '' } } : d;
+  }
+
   /** The laptops that are joined, read from their snapshots, with the access point each one reached. */
   function wirelessPairs(): SceneModel['wireless'] {
     const pairs: SceneModel['wireless'] = [];
@@ -157,7 +162,7 @@
     const s = scene;
     if (!s) return;
     const model: SceneModel = {
-      devices: withLeases($state.snapshot(ws.lab.devices) as LabDevice[], (id) => sim.pcSnapshot(id)),
+      devices: withLeases($state.snapshot(ws.lab.devices) as LabDevice[], (id) => sim.pcSnapshot(id)).map(showHomeAddress),
       links: $state.snapshot(ws.lab.links) as LabLink[],
       notes: $state.snapshot(ws.lab.notes) as LabNote[],
       linkUp: $state.snapshot(sim.linkUp),

@@ -1,5 +1,5 @@
 import { portNames } from './ports';
-import { emptyHome, emptyRouter, emptyServices, emptyWireless, hasRadio, isHost, type RouterSettings, type CableKind, type DeviceKind, type IpSettings, type LabData, type LabDevice, type LabLink, type LabNote, type ServerServices, type SwitchSettings, type WirelessSettings, type HomeSettings } from './types';
+import { emptyCloud, emptyHome, emptyRouter, emptyServices, emptyWireless, hasRadio, isHost, type RouterSettings, type CableKind, type DeviceKind, type IpSettings, type LabData, type LabDevice, type LabLink, type LabNote, type ServerServices, type SwitchSettings, type WirelessSettings, type HomeSettings, type CloudSettings } from './types';
 
 export const FORMAT = 'hopwise-lab';
 export const VERSION = 1;
@@ -7,7 +7,7 @@ export const EXTENSION = '.clc';
 
 const MAX_DEVICES = 200;
 const MAX_NOTES = 200;
-const KINDS: DeviceKind[] = ['pc', 'laptop', 'server', 'switch', 'bridge', 'hub', 'router', 'access_point', 'wireless_router'];
+const KINDS: DeviceKind[] = ['pc', 'laptop', 'server', 'switch', 'bridge', 'hub', 'router', 'access_point', 'wireless_router', 'cloud'];
 const CABLES: CableKind[] = ['straight', 'cross'];
 
 export type ParseResult =
@@ -86,6 +86,20 @@ function readHome(value: unknown): HomeSettings {
     };
   }
   return home;
+}
+
+function readCloud(value: unknown): CloudSettings {
+  const cloud = emptyCloud();
+  if (!isObject(value)) return cloud;
+  if (typeof value.range === 'string') cloud.range = value.range.slice(0, 18);
+  if (typeof value.dhcp === 'boolean') cloud.dhcp = value.dhcp;
+  if (Array.isArray(value.sites)) {
+    cloud.sites = value.sites
+      .filter((s): s is Record<string, unknown> => isObject(s) && typeof s.name === 'string' && typeof s.ip === 'string')
+      .slice(0, 16)
+      .map((s) => ({ name: (s.name as string).slice(0, 253), ip: (s.ip as string).slice(0, 15) }));
+  }
+  return cloud;
 }
 
 function readServices(value: unknown): ServerServices {
@@ -172,7 +186,7 @@ export function parse(text: string): ParseResult {
     if (!KINDS.includes(d.kind as DeviceKind)) {
       return fail(
         'This lab uses a device Hopwise does not have yet',
-        `The device "${d.name}" is a ${String(d.kind)}. This version of Hopwise has PCs, laptops, servers, switches, bridges, hubs, routers, access points and wireless routers.`,
+        `The device "${d.name}" is a ${String(d.kind)}. This version of Hopwise has PCs, laptops, servers, switches, bridges, hubs, routers, access points, wireless routers and the Internet cloud.`,
       );
     }
     if (seen.has(d.id)) return fail('This lab has a damaged device', `Two devices share the id ${d.id}.`);
@@ -182,6 +196,7 @@ export function parse(text: string): ParseResult {
     if (device.kind === 'laptop' && (d.ports === 1 || d.ports === 2)) device.ports = d.ports;
     if (hasRadio(device)) device.wireless = readWireless(d.wireless, '');
     if (device.kind === 'access_point') device.wireless = readWireless(d.wireless, device.name);
+    if (device.kind === 'cloud') device.cloud = readCloud(d.cloud);
     if (device.kind === 'wireless_router') {
       device.wireless = readWireless(d.wireless, device.name);
       device.home = readHome(d.home);
