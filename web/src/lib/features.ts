@@ -70,7 +70,8 @@ export const features: Feature[] = [
   built('Sharing', 'use without a network'),
 
   built('Views', 'a physical view with rooms, devices on a floor plan, and cable lengths with the 100 m copper limit'),
-  planned('Views', 'a wiring closet rack and Wi-Fi range in metres'),
+  built('Views', 'Wi-Fi range drawn in metres on the floor plan'),
+  planned('Views', 'a wiring closet rack'),
 ];
 
 /** The names of the features in an area that are built, for a sentence. */

@@ -3,8 +3,9 @@
   import { ws } from '../lib/app';
   import { floor } from '../lib/floor.svelte';
   import { kindIcon } from '../lib/kinds';
-  import { limitFor, lengthOf, lengths, routeOf, snap, SQUARE } from '../lib/physical';
-  import type { Room, Spot } from '../lib/types';
+  import { limitFor, lengthOf, lengths, routeOf, snap, SQUARE, WIFI } from '../lib/physical';
+  import { sim } from '../lib/sim.svelte';
+  import { offersWifi, type LabDevice, type Room, type Spot } from '../lib/types';
   import DeviceGlyph from './DeviceGlyph.svelte';
 
   let { left = 0 }: { left?: number } = $props();
@@ -42,6 +43,27 @@
     }),
   );
   const firstOver = $derived(cables.find((c) => c.over));
+  const radios = $derived(placed.filter((d) => offersWifi(d.kind) && d.wireless));
+  const laptops = $derived(placed.filter((d) => d.kind === 'laptop' && d.wireless));
+
+  /** What the plan says under a laptop: how it is joined, or that it is out of range. */
+  function wifiNote(d: LabDevice): { text: string; bad: boolean } | null {
+    const wifi = sim.pcSnapshot(d.id)?.wifi;
+    if (!wifi) return null;
+    if (wifi.status === 'joined') return { text: `Wi-Fi, ${wifi.signal ?? 'weak'}`, bad: false };
+    if (wifi.status === 'not_found') return { text: 'Out of range', bad: true };
+    return null;
+  }
+
+  // The plan shows who is in range, so the engine is asked now and then while the plan is up.
+  $effect(() => {
+    const ids = laptops.map((d) => d.id);
+    if (ids.length === 0) return;
+    const ask = () => ids.forEach((id) => void sim.refresh(id));
+    ask();
+    const timer = setInterval(ask, 1500);
+    return () => clearInterval(timer);
+  });
   const pickedRoom = $derived(floor.picked?.kind === 'room' ? floor.picked.id : null);
   const pickedCable = $derived(floor.picked?.kind === 'cable' ? floor.picked.id : null);
   const pickedDevice = $derived(floor.picked?.kind === 'device' ? floor.picked.id : null);
@@ -414,6 +436,14 @@
       </g>
     {/each}
 
+    {#each radios as r (r.id)}
+      <g class="range" aria-hidden="true">
+        <circle class="reach" cx={px(plan!.places[r.id].x)} cy={py(plan!.places[r.id].y)} r={WIFI.range * S} />
+        <circle class="ring" cx={px(plan!.places[r.id].x)} cy={py(plan!.places[r.id].y)} r={WIFI.fair * S} />
+        <circle class="ring" cx={px(plan!.places[r.id].x)} cy={py(plan!.places[r.id].y)} r={WIFI.strong * S} />
+      </g>
+    {/each}
+
     {#each cableViews as c (c.link.id)}
       <g>
         <polyline class="hit" points={c.points} onpointerdown={(e) => onCableDown(e, c.link.id)} role="button" tabindex="0" aria-label="Cable {cableName(c.link.a.device, c.link.b.device)}, {c.length} metres{c.over ? ', too long' : ''}" onkeydown={(e) => (e.key === 'Enter' || e.key === ' ') && pickCable(c.link.id)} />
@@ -438,6 +468,9 @@
         <rect class="halo" x="-26" y="-24" width="52" height="62" rx="8" />
         <foreignObject x="-22" y="-20" width="44" height="40"><DeviceGlyph name={kindIcon[d.kind]} width={44} /></foreignObject>
         <text class="dev-name" text-anchor="middle" y="34">{d.name}</text>
+        {#if d.kind === 'laptop' && wifiNote(d)}
+          <text class={['dev-note', { bad: wifiNote(d)?.bad }]} text-anchor="middle" y="50">{wifiNote(d)?.text}</text>
+        {/if}
       </g>
     {/each}
 
@@ -591,6 +624,29 @@
     font-weight: 600;
     fill: var(--text);
     pointer-events: none;
+  }
+  .reach {
+    fill: var(--accent);
+    fill-opacity: 0.09;
+    stroke: var(--accent);
+    stroke-width: 1.5;
+    pointer-events: none;
+  }
+  .ring {
+    fill: none;
+    stroke: var(--accent);
+    stroke-width: 1;
+    stroke-dasharray: 4 4;
+    opacity: 0.6;
+    pointer-events: none;
+  }
+  .dev-note {
+    font-size: 12px;
+    fill: var(--text-2);
+    pointer-events: none;
+  }
+  .dev-note.bad {
+    fill: var(--bad);
   }
   foreignObject {
     pointer-events: none;

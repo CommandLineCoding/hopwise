@@ -1,4 +1,4 @@
-import { tooLong } from './physical';
+import { enginePosition, tooLong } from './physical';
 import { EngineClient, EngineError } from './engine/client';
 import type { MailMessage, AccessPointSnapshot, CloudSnapshot, WirelessRouterSnapshot, EventRow, FrameEvent, FrameInfo, HubSnapshot, PcSnapshot, RouterSnapshot, PduView, Proto, SimEvent, Snapshot, SwitchSnapshot, Update } from './engine/protocol';
 import { SPEED_FACTOR, settings } from './settings.svelte';
@@ -793,7 +793,10 @@ export class SimStore {
     if (this.mode === 'simulation') await this.call({ cmd: 'record', on: true });
     for (const d of lab.devices) {
       await this.addDevice(d.id, d.kind, d.name, d.ports, d.serial);
-      if (d.wireless) await this.setPosition(d.id, d.x, d.y).catch(() => undefined);
+      if (d.wireless) {
+        const at = enginePosition(d, lab.physical);
+        await this.setPosition(d.id, at.x, at.y).catch(() => undefined);
+      }
       if (d.config) await this.setIp(d.id, d.config).catch(() => undefined);
       if (d.router) await this.setRouter(d.id, d.router).catch(() => undefined);
       if (d.services) await this.setServices(d.id, d.services).catch(() => undefined);

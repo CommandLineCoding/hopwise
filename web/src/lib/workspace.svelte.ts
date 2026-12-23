@@ -1,3 +1,4 @@
+import { enginePosition } from './physical';
 import { EngineError } from './engine/client';
 import type { PduView, SwitchSnapshot } from './engine/protocol';
 import { diagnose, type Diagnosis } from './diagnose';
@@ -213,7 +214,10 @@ export class Workspace {
     const d = this.lab.addDevice(kind, x, y, ports, serial);
     await this.guard(async () => {
       await sim.addDevice(d.id, d.kind, d.name, d.ports, d.serial);
-      if (d.wireless) await sim.setPosition(d.id, d.x, d.y);
+      if (d.wireless) {
+        const at = enginePosition(d, this.lab.physical);
+        await sim.setPosition(d.id, at.x, at.y);
+      }
       if (d.home) await sim.setHome(d.id, d.home);
       if (d.cloud) await sim.setCloud(d.id, d.cloud);
     });
@@ -287,7 +291,10 @@ export class Workspace {
       const moves = [...this.pendingMoves];
       this.pendingMoves.clear();
       void this.guard(async () => {
-        for (const [device, at] of moves) await sim.setPosition(device, at.x, at.y);
+        for (const [device, pending] of moves) {
+          const at = enginePosition({ id: device, ...pending }, this.lab.physical);
+          await sim.setPosition(device, at.x, at.y);
+        }
       });
     }, 80);
   }

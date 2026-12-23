@@ -2,7 +2,8 @@
   import { ws } from '../lib/app';
   import { floor } from '../lib/floor.svelte';
   import { summaryFor } from '../lib/kinds';
-  import { COPPER_LIMIT, limitFor, lengthOf, roomAt, roomsAlong, routeOf } from '../lib/physical';
+  import { offersWifi } from '../lib/types';
+  import { COPPER_LIMIT, WIFI, limitFor, lengthOf, roomAt, roomsAlong, routeOf } from '../lib/physical';
 
   const plan = $derived(ws.lab.physical);
   const picked = $derived(floor.picked);
@@ -70,6 +71,11 @@
       <h2>{device.name} <span class="sub">{summaryFor(device.kind, device.ports, device.serial)}</span></h2>
       <div class="line"><span>Location</span><span>{inRoom ?? 'Outside any room'}</span></div>
       {#if spot}<div class="line"><span>Position</span><span class="mono">{spot.x} m, {spot.y} m</span></div>{/if}
+      {#if offersWifi(device.kind) && device.wireless && spot}
+        <div class="line"><span>Strong signal</span><span class="mono">to {WIFI.strong} m</span></div>
+        <div class="line"><span>Fair signal</span><span class="mono">to {WIFI.fair} m</span></div>
+        <div class="line"><span>Weak signal</span><span class="mono">to {WIFI.range} m</span></div>
+      {/if}
       {#each deviceLinks as l (l.id)}
         <div class="line"><span class="mono">{l.port}</span><span class={{ bad: l.over }}>to {l.to}, {l.length === null ? 'not measured' : `${l.length} m`}</span></div>
       {/each}
