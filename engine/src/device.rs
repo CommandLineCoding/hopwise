@@ -50,6 +50,8 @@ pub enum Cable {
     Auto,
     Straight,
     Cross,
+    /// A serial cable between two serial ports of routers.
+    Serial,
 }
 
 /// Which pair order a port uses on a copper cable. A straight-through cable
@@ -85,9 +87,31 @@ pub fn right_cable(a: Kind, b: Kind) -> Cable {
     }
 }
 
-/// Whether a cable of this kind brings the link up between two device types. A home router
-/// senses the cable and adapts, so either kind works to it.
-pub fn cable_works(cable: Cable, a: Kind, b: Kind) -> bool {
+/// Whether a port name is a serial port, such as s0/0.
+pub fn is_serial(port: &str) -> bool {
+    port.starts_with('s')
+}
+
+/// The cable that Auto picks between two ports.
+pub fn right_cable_for(a: Kind, port_a: &str, b: Kind, port_b: &str) -> Cable {
+    if is_serial(port_a) && is_serial(port_b) {
+        Cable::Serial
+    } else {
+        right_cable(a, b)
+    }
+}
+
+/// Whether a cable of this kind brings the link up between two ports. A home router
+/// senses the cable and adapts, so either kind works to it. A serial port takes a serial cable
+/// from another serial port, and nothing else.
+pub fn cable_works(cable: Cable, a: Kind, port_a: &str, b: Kind, port_b: &str) -> bool {
+    let serial = (is_serial(port_a), is_serial(port_b));
+    if serial.0 || serial.1 {
+        return serial.0 && serial.1 && cable == Cable::Serial;
+    }
+    if cable == Cable::Serial {
+        return false;
+    }
     a.wiring() == Wiring::Any || b.wiring() == Wiring::Any || cable == right_cable(a, b)
 }
 

@@ -87,6 +87,7 @@ enum Cmd {
     Shutdown,
     NoShutdown,
     Encapsulation,
+    SerialSetting,
     NoInterface,
     IpRoute,
     NoIpRoute,
@@ -161,6 +162,9 @@ fn patterns(mode: Mode) -> Vec<Pattern> {
             p.push((Cmd::Shutdown, &["shutdown"]));
             p.push((Cmd::NoShutdown, &["no", "shutdown"]));
             p.push((Cmd::Encapsulation, &["encapsulation", "dot1q", "<number>"]));
+            p.push((Cmd::SerialSetting, &["encapsulation", "<kind>"]));
+            p.push((Cmd::SerialSetting, &["clock", "rate", "<number>"]));
+            p.push((Cmd::SerialSetting, &["bandwidth", "<number>"]));
             p.push((
                 Cmd::AccessGroup,
                 &["ip", "access-group", "<name>", "<direction>"],
@@ -244,6 +248,9 @@ impl Router {
 
     fn long_name(&self, port: usize) -> String {
         let name = &self.ifaces[port].name;
+        if name.starts_with('s') {
+            return format!("Serial{}", name.trim_start_matches('s'));
+        }
         format!("GigabitEthernet{}", name.trim_start_matches('g'))
     }
 
@@ -259,6 +266,12 @@ impl Router {
 
     fn parse_iface(&self, text: &str) -> Option<usize> {
         let t = text.to_lowercase();
+        if let Some(rest) = ["serial", "se", "s"].iter().find_map(|p| t.strip_prefix(p)) {
+            return self
+                .ifaces
+                .iter()
+                .position(|i| i.name == format!("s{rest}"));
+        }
         let rest = ["gigabitethernet", "gigabit", "gi", "g"]
             .iter()
             .find_map(|p| t.strip_prefix(p))?;
@@ -479,6 +492,16 @@ impl Router {
                     }
                 },
             },
+            Cmd::SerialSetting => {
+                // Serial lines here come up by themselves, so these are accepted and have no effect.
+                if let Mode::Interface(p) = self.cli.mode {
+                    if !self.ifaces[p].name.starts_with('s') {
+                        ctx.terminal("% This setting belongs to a serial interface.\r\n");
+                    } else {
+                        ctx.terminal("% Accepted. A serial line comes up without a clock rate in this simulator.\r\n");
+                    }
+                }
+            }
             Cmd::NoInterface => match self.parse_iface(&args[0]) {
                 Some(p) if p >= self.physical => {
                     self.remove_subinterface(p);

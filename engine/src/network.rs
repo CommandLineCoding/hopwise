@@ -4,7 +4,7 @@ use serde::Serialize;
 use std::cmp::Ordering;
 use std::collections::{BTreeMap, BinaryHeap, HashMap};
 
-use crate::device::{Action, Cable, Ctx, Device, Kind, Timer, Wifi, cable_works, right_cable};
+use crate::device::{Action, Cable, Ctx, Device, Kind, Timer, Wifi, cable_works, right_cable_for};
 use crate::event::{
     DeviceId, EventRow, FrameEvent, LinkId, OutFrame, PduStatus, PduView, SimEvent, TerminalOut,
     Time, TrafficRow, Update,
@@ -343,7 +343,7 @@ impl Network {
         name: String,
         ports: Option<usize>,
     ) -> Result<(), String> {
-        self.add_device_with(id, kind, name, ports, Wifi::None)
+        self.add_device_with(id, kind, name, ports, Wifi::None, None)
     }
 
     /// Like `add_device_sized`, with the Wi-Fi radio a laptop has.
@@ -354,7 +354,11 @@ impl Network {
         name: String,
         ports: Option<usize>,
         radio: Wifi,
+        serial: Option<usize>,
     ) -> Result<(), String> {
+        if serial.is_some() && kind != Kind::Router {
+            return Err("only a router has serial ports".to_string());
+        }
         if radio != Wifi::None && kind != Kind::Laptop {
             return Err("only a laptop has a Wi-Fi radio".to_string());
         }
@@ -375,7 +379,12 @@ impl Network {
             }
             Kind::Bridge => Device::Switch(Box::new(Switch::bridge(name))),
             Kind::Hub => Device::Hub(Hub::new(name, ports.unwrap_or(6))),
-            Kind::Router => Device::Router(Box::new(Router::new(id, name, ports.unwrap_or(2)))),
+            Kind::Router => Device::Router(Box::new(Router::new(
+                id,
+                name,
+                ports.unwrap_or(2),
+                serial.unwrap_or(0),
+            ))),
         };
         self.devices.insert(id, device);
         self.wifi_update();
@@ -438,11 +447,11 @@ impl Network {
             }
         }
         let cable = if cable == Cable::Auto {
-            right_cable(kind_a, kind_b)
+            right_cable_for(kind_a, a.1, kind_b, b.1)
         } else {
             cable
         };
-        let up = cable_works(cable, kind_a, kind_b)
+        let up = cable_works(cable, kind_a, a.1, kind_b, b.1)
             && self.devices[&a.0].port_enabled(port_a)
             && self.devices[&b.0].port_enabled(port_b);
         self.links.insert(
@@ -454,7 +463,8 @@ impl Network {
                 up,
                 wireless: false,
                 loss: 0,
-                delay_us: 0,
+                // A serial line is slower than a LAN cable.
+                delay_us: if cable == Cable::Serial { 4_000 } else { 0 },
                 seen: 0,
                 skip: 0,
                 drop: 0,
@@ -494,7 +504,11 @@ impl Network {
             let (a, b, cable, was) = (l.a, l.b, l.cable, l.up);
             let kind_a = self.devices[&a.0].kind();
             let kind_b = self.devices[&b.0].kind();
-            let now_up = cable_works(cable, kind_a, kind_b)
+            let (name_a, name_b) = (
+                self.devices[&a.0].port_name(a.1),
+                self.devices[&b.0].port_name(b.1),
+            );
+            let now_up = cable_works(cable, kind_a, &name_a, kind_b, &name_b)
                 && self.devices[&a.0].port_enabled(a.1)
                 && self.devices[&b.0].port_enabled(b.1);
             if now_up != was {
