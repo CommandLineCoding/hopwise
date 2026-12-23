@@ -1,0 +1,63 @@
+{
+  "format": "hopwise-lab",
+  "version": 1,
+  "name": "wifi-with-an-access-point",
+  "devices": [
+    {
+      "id": 1,
+      "kind": "pc",
+      "name": "PC0",
+      "x": 144,
+      "y": 264,
+      "config": { "ip": "192.168.1.10", "mask": "255.255.255.0", "gateway": "", "dns": "" }
+    },
+    { "id": 2, "kind": "switch", "name": "Switch0", "x": 336, "y": 264 },
+    {
+      "id": 3,
+      "kind": "server",
+      "name": "Server0",
+      "x": 336,
+      "y": 96,
+      "config": { "ip": "192.168.1.2", "mask": "255.255.255.0", "gateway": "", "dns": "" },
+      "services": {
+        "dhcp": { "enabled": true, "first": "192.168.1.100", "size": 20 },
+        "dns": { "enabled": false, "records": [] }
+      }
+    },
+    {
+      "id": 4,
+      "kind": "access_point",
+      "name": "AP0",
+      "x": 528,
+      "y": 264,
+      "wireless": { "ssid": "lab-wifi", "channel": 6, "security": "wpa2", "passphrase": "lab-secret-1" }
+    },
+    {
+      "id": 5,
+      "kind": "laptop",
+      "name": "Laptop0",
+      "x": 700,
+      "y": 140,
+      "ports": 1,
+      "config": { "ip": "", "mask": "", "gateway": "", "dns": "", "dhcp": true },
+      "wireless": { "ssid": "lab-wifi", "channel": 6, "security": "open", "passphrase": "lab-secret-1" }
+    },
+    {
+      "id": 6,
+      "kind": "laptop",
+      "name": "Laptop1",
+      "x": 760,
+      "y": 420,
+      "ports": 1,
+      "config": { "ip": "", "mask": "", "gateway": "", "dns": "", "dhcp": true },
+      "wireless": { "ssid": "lab-wifi", "channel": 6, "security": "open", "passphrase": "lab-secrt-1" }
+    }
+  ],
+  "links": [
+    { "id": 7, "a": { "device": 1, "port": "eth0" }, "b": { "device": 2, "port": "fa0/1" }, "cable": "straight" },
+    { "id": 8, "a": { "device": 3, "port": "eth0" }, "b": { "device": 2, "port": "fa0/2" }, "cable": "straight" },
+    { "id": 9, "a": { "device": 4, "port": "eth0" }, "b": { "device": 2, "port": "fa0/3" }, "cable": "straight" }
+  ],
+  "notes": [{ "id": 10, "x": 144, "y": 360, "text": "192.168.1.0/24" }],
+  "nextId": 11
+}

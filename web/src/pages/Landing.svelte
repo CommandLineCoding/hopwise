@@ -49,7 +49,7 @@
       { name: 'OSI and TCP/IP layers', ready: false },
       { name: 'Ethernet, MAC addresses and switching', ready: true },
       { name: 'ARP', ready: true },
-      { name: 'Wi-Fi and access points', ready: false },
+      { name: 'Wi-Fi and access points', ready: true },
       { name: 'IPv4 addressing and subnetting', ready: true },
     ],
     [

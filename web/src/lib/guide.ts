@@ -423,6 +423,33 @@ export const chapters: Chapter[] = [
           },
         ],
       },
+      {
+        id: '3.10',
+        num: '3.10',
+        title: 'Wi-Fi',
+        blocks: [
+          {
+            t: 'p',
+            text: 'Choose Wireless in the device picker and place an access point. Join it to a switch or router with a cable from its one Ethernet port. In its Wireless tab, set the network name (the SSID), the channel, and the security: Open, or WPA2 personal with a passphrase of 8 to 63 characters. The tab also lists the devices that have joined, with their signal and address.',
+          },
+          {
+            t: 'p',
+            text: 'Laptops come in two models. One has a Wi-Fi radio and an Ethernet port, and the other has Wi-Fi only. Both have a Wireless tab, which lists the networks in range with their security and signal. Choose a network, enter the passphrase if it needs one, and select Connect. Disconnect leaves the network. A laptop with a cable and a radio uses the cable while it is plugged in, and the radio otherwise.',
+          },
+          {
+            t: 'p',
+            text: 'A laptop joins when the name and the passphrase match and the access point is in range. Range is the distance between the two devices on the canvas. Up to 220 units is a strong signal, up to 380 is fair, up to 520 is weak, and beyond that the network is out of range. Drag a laptop away and the signal drops, then the laptop leaves. A laptop that has joined stays a little past the edge, so it does not drop and rejoin at the boundary. If two access points share a name, a laptop joins the nearer one.',
+          },
+          {
+            t: 'p',
+            text: 'Once joined, a laptop behaves like a device on the cable. The access point passes its frames to the Ethernet port and back, learns which side each address is on, and a laptop set to DHCP asks for an address as it joins. A dashed line joins the laptop to its access point, and the frames you see in Simulation mode travel along it. An access point serves up to eight laptops at once.',
+          },
+          {
+            t: 'p',
+            text: 'The channel is stored and shown, but it has no effect: access points on the same channel do not interfere in this version, and signal does not change speed or lose frames. What is joined is not saved in the lab file. The file keeps the settings and the positions, and the engine works out who has joined each time the lab opens. Wireless routers and the Internet cloud are not in this version yet.',
+          },
+        ],
+      },
     ],
     summary: [
       'A PC has Config, Terminal, Tables and Traffic tabs. A switch has Config, CLI, Tables and Traffic.',
