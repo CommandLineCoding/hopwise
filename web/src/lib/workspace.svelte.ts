@@ -358,6 +358,18 @@ export class Workspace {
     }
   }
 
+  async applyCable(id: number, loss: number, delay: number): Promise<string | null> {
+    try {
+      this.lab.checkpoint();
+      await sim.setLink(id, loss, delay);
+      this.lab.setCable(id, loss, delay);
+      return null;
+    } catch (error) {
+      this.lab.undo();
+      return error instanceof EngineError ? error.message : 'The settings could not be applied.';
+    }
+  }
+
   async applyRouter(id: number, settings: RouterSettings): Promise<string | null> {
     try {
       this.lab.checkpoint();

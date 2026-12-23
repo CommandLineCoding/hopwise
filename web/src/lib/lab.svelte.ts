@@ -178,6 +178,15 @@ export class LabStore {
     if (d) d.router = $state.snapshot(settings) as RouterSettings;
   }
 
+  setCable(id: number, loss: number, delay: number) {
+    const l = this.links.find((x) => x.id === id);
+    if (!l) return;
+    if (loss > 0) l.loss = loss;
+    else delete l.loss;
+    if (delay > 0) l.delay = delay;
+    else delete l.delay;
+  }
+
   setMail(id: number, account: MailAccount) {
     const d = this.device(id);
     if (!d) return;

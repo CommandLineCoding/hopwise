@@ -254,6 +254,10 @@ export interface LabLink {
   a: Endpoint;
   b: Endpoint;
   cable: CableKind;
+  /** The share of frames the cable loses, from 1 to 100. Left out when the cable loses none. */
+  loss?: number;
+  /** Milliseconds the cable adds to every frame. Left out when it adds none. */
+  delay?: number;
 }
 
 export interface LabNote {

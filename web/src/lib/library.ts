@@ -37,6 +37,25 @@ export interface LibraryLab {
 
 const catalog: LibraryLab[] = [
   {
+    id: 'packet-loss-and-retransmission',
+    title: 'Packet loss and TCP retransmission',
+    unit: 4,
+    file: 'packet-loss-and-retransmission.clc',
+    devices: 3,
+    preview: ['pc', 'switch', 'server'],
+    covers:
+      'A cable that loses 30 percent of its frames and adds 40 ms. Ping shows the loss and nothing sends the data again. A web request still succeeds, because TCP sends a segment again when no answer comes. You set the loss, lose single frames on purpose, and find the same sequence number going out twice.',
+    tasks: [
+      'The cable between PC0 and Switch0 loses 30 percent of the frames and adds 40 ms to each. Look at the label on the cable. Right-click the cable and open Loss and delay to see the settings',
+      'Run ping -c 20 192.168.1.2 on PC0. Some replies never come, and the times are longer. IP and ICMP do not send anything again',
+      'Fetch the page with curl http://192.168.1.2. The request or the answer may be lost, but TCP sends the data again and the page still arrives',
+      'Switch to Simulation mode and fetch the page again. A lost frame is a red dot that stops half way. Look for the same segment, with the same sequence number, going out twice',
+      'Set the loss of the cable to 100 percent. Nothing gets through, the client sends the data three times and then gives up with a timeout',
+      'Set the loss back to 0 and use Lose the next frame to lose exactly one frame while you step through a request. The segment that follows is the retransmission',
+    ],
+    source: 'prebuilt',
+  },
+  {
     id: 'mac-table-fills',
     title: 'One switch, four PCs: watch the MAC table fill',
     unit: 2,

@@ -6,6 +6,8 @@ import type { CableKind, IpSettings, LabData, RouterSettings, ServerServices, Sw
 
 /** A frame on a cable. Times are simulated microseconds. */
 export interface Transit {
+  /** The cable lost the frame, so the dot stops half way. */
+  lost: boolean;
   link: number;
   fromDevice: number;
   toDevice: number;
@@ -176,6 +178,7 @@ export class SimStore {
         this.logEcho(event);
         this.capture(event);
         this.transits.push({
+          lost: event.lost,
           link: event.link,
           fromDevice: event.from_device,
           toDevice: event.to_device,
@@ -527,6 +530,15 @@ export class SimStore {
     return reply;
   }
 
+  async setLink(link: number, loss: number, delayMs: number) {
+    await this.call({ cmd: 'set_link', link, loss, delay_ms: delayMs });
+  }
+
+  /** Loses the next frame on a cable. */
+  async dropNext(link: number) {
+    await this.call({ cmd: 'drop_frames', link, skip: 0, count: 1 });
+  }
+
   async disconnect(link: number) {
     await this.call({ cmd: 'disconnect', link });
     delete this.linkUp[link];
@@ -775,6 +787,7 @@ export class SimStore {
     }
     for (const l of lab.links) {
       await this.connect(l.id, l.a, l.b, l.cable).catch(() => undefined);
+      if (l.loss || l.delay) await this.setLink(l.id, l.loss ?? 0, l.delay ?? 0).catch(() => undefined);
     }
   }
 

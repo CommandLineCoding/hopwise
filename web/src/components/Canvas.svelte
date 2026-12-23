@@ -6,6 +6,7 @@
   import { onMount, tick } from 'svelte';
   import { Scene, type SceneModel } from '../lib/canvas/scene';
   import { ws } from '../lib/app';
+  import { ui } from '../lib/ui.svelte';
   import { sim } from '../lib/sim.svelte';
   import { settings } from '../lib/settings.svelte';
   import { isHost, type DeviceKind, type LabDevice, type LabLink, type LabNote } from '../lib/types';
@@ -394,6 +395,7 @@
     <li role="none">
       <button role="menuitem" onclick={toggleCapture}>{capturing ? 'Stop capture' : 'Capture on this cable'}</button>
     </li>
+    <li role="none"><button role="menuitem" onclick={() => { if (linkMenu) ui.open({ kind: 'cable', link: linkMenu.id }); closeMenu(); }}>Loss and delay…</button></li>
     <li class="rule" role="separator"></li>
     <li role="none"><button role="menuitem" class="danger" onclick={deleteMenuLink}><span>Delete cable</span></button></li>
   </ul>

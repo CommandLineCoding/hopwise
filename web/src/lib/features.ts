@@ -45,7 +45,7 @@ export const features: Feature[] = [
   built('Protocols', 'NAT for echo, DNS and TCP, with port forwarding'),
   built('Protocols', 'access lists on routers'),
   built('Protocols', 'Wi-Fi association with a name, WPA2 passphrases and signal by distance'),
-  planned('Protocols', 'delay and loss on a cable, with TCP retransmission'),
+  built('Protocols', 'loss and delay on a cable, with TCP sending data again'),
 
   built('Command line', 'a Linux-style shell on PCs, laptops and servers with ip, arp, ping, traceroute, nslookup, curl, dhclient, hostname, clear and help'),
   built('Command line', 'a command line in the style of Cisco IOS on routers and switches'),

@@ -388,12 +388,15 @@ export function parse(text: string): ParseResult {
       if (usedPorts.has(key)) return fail('This lab has a damaged cable', 'Two cables use the same port.');
       usedPorts.add(key);
     }
-    links.push({
+    const link: LabLink = {
       id: l.id,
       a: { device: a.device as number, port: a.port as string },
       b: { device: b.device as number, port: b.port as string },
       cable: CABLES.includes(l.cable as CableKind) ? (l.cable as CableKind) : 'straight',
-    });
+    };
+    if (isInt(l.loss) && l.loss >= 1 && l.loss <= 100) link.loss = l.loss;
+    if (isInt(l.delay) && l.delay >= 1 && l.delay <= 2000) link.delay = l.delay;
+    links.push(link);
   }
 
   const notes: LabNote[] = [];

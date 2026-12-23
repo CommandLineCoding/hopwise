@@ -492,6 +492,17 @@ export class Scene {
         }
       }
     }
+    for (const link of model.links) {
+      if (!link.loss && !link.delay) continue;
+      const path = this.pathFor(link, model);
+      if (!path) continue;
+      const at = pointAlong(path, 0.5);
+      const text = [link.loss ? `${link.loss}% lost` : '', link.delay ? `${link.delay} ms` : ''].filter(Boolean).join(', ');
+      const label = makeText(text, 11, 600, this.colors.text2);
+      label.anchor.set(0.5);
+      label.position.set(at.x, at.y + 12);
+      this.labelLayer.addChild(label);
+    }
     this.drawWireless(model);
     this.drawCaptureBadges(model);
   }
@@ -615,8 +626,10 @@ export class Scene {
       if (!path) continue;
       const along = (now - t.startUs) / Math.max(1, t.endUs - t.startUs);
       const forward = link ? t.fromDevice === link.a.device : t.fromDevice === pair?.ap;
-      const p = pointAlong(path, forward ? along : 1 - along);
-      g.circle(p.x, p.y, 4.5).fill(this.colors[t.proto]).stroke({ width: 0.9, color: this.colors.text });
+      // A frame that the cable loses stops half way, in red.
+      const reach = t.lost ? along * 0.5 : along;
+      const p = pointAlong(path, forward ? reach : 1 - reach);
+      g.circle(p.x, p.y, 4.5).fill(t.lost ? this.colors.bad : this.colors[t.proto]).stroke({ width: 0.9, color: this.colors.text });
     }
     this.drawCaptions(model);
   }
