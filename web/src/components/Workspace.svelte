@@ -162,6 +162,23 @@
     untrack(() => void sim.setTooLong(ids));
   });
 
+  // A device on the floor plan is where the plan puts it as far as Wi-Fi is concerned.
+  const wifiPlaces = $derived(JSON.stringify(ws.lab.devices.filter((d) => d.wireless).map((d) => [d.id, ws.lab.physical?.places[d.id]?.x, ws.lab.physical?.places[d.id]?.y])));
+  let lastPlaces = '';
+  $effect(() => {
+    const now = wifiPlaces;
+    untrack(() => {
+      if (now === lastPlaces) return;
+      const before = new Map((JSON.parse(lastPlaces || '[]') as [number, number | null, number | null][]).map(([id, x, y]) => [id, `${x},${y}`]));
+      lastPlaces = now;
+      for (const [id, x, y] of JSON.parse(now) as [number, number | null, number | null][]) {
+        if (before.get(id) === `${x},${y}`) continue;
+        const d = ws.lab.device(id);
+        if (d) ws.deviceMoved(id, d.x, d.y);
+      }
+    });
+  });
+
   function zoomBy(factor: number) {
     if (floor.on) floor.setZoom(floor.zoom * factor, 360, 240);
     else ws.canvas?.setZoom(ws.zoom * factor);

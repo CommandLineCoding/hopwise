@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { lengthOf, lengths, placeFromLogical, roomsAlong, routeOf, tooLong } from './physical';
+import { enginePosition, lengthOf, lengths, placeFromLogical, roomsAlong, routeOf, tooLong } from './physical';
 import type { LabLink, Physical } from './types';
 
 const link = (id: number, a: number, b: number, cable: LabLink['cable'] = 'straight'): LabLink => ({ id, a: { device: a, port: 'eth0' }, b: { device: b, port: 'fa0/1' }, cable });
@@ -69,5 +69,15 @@ describe('rooms and placing', () => {
     const p = plan();
     const places = placeFromLogical({ devices: [{ id: 1, kind: 'pc', name: 'PC0', x: 5, y: 5 }, { id: 3, kind: 'pc', name: 'PC1', x: 240, y: 120 }] }, p);
     expect(places).toEqual({ '3': { x: 20, y: 10 } });
+  });
+});
+
+describe('Wi-Fi position', () => {
+  it('uses the floor plan when the device is on it and the Logical view when it is not', () => {
+    const p = plan();
+    expect(enginePosition({ id: 1, x: 5, y: 6 }, p)).toEqual({ x: 0, y: 0 });
+    expect(enginePosition({ id: 2, x: 5, y: 6 }, p)).toEqual({ x: 360, y: 480 });
+    expect(enginePosition({ id: 7, x: 5, y: 6 }, p)).toEqual({ x: 5, y: 6 });
+    expect(enginePosition({ id: 7, x: 5, y: 6 }, undefined)).toEqual({ x: 5, y: 6 });
   });
 });

@@ -647,6 +647,10 @@ export const chapters: Chapter[] = [
             t: 'p',
             text: 'Copper Ethernet reaches 100 m, so a straight-through or cross-over cable longer than that is shown in red and its link is down: the link lights go off, no frames cross it, and a ping through it fails. Move a device closer or lay a shorter route and the link comes back. A serial cable has no limit here. The same cable stays selected when you switch back to the Logical view. The floor plan is saved in the .clc file and travels in share links. A lab with no floor plan is never affected by the limit.',
           },
+          {
+            t: 'p',
+            text: 'An access point or wireless router on the floor plan shows its range as circles: a signal is strong up to 18 m, fair up to 32 m and weak up to 43 m, and a laptop farther away cannot join. A device that is on the floor plan is where the plan puts it as far as Wi-Fi is concerned, so dragging a laptop on the plan changes its signal, and a laptop that is out of range is marked under its name. Walls do not weaken the signal in this version. A device still in the tray keeps the position it has in the Logical view.',
+          },
         ],
       },
     ],

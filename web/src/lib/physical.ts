@@ -86,3 +86,14 @@ export function roomsAlong(physical: Physical | undefined, route: Spot[]): strin
   }
   return names;
 }
+
+/** The engine measures Wi-Fi distance in canvas units, which are 12 to the metre. */
+export const UNITS_PER_M = 12;
+/** How far a signal reaches, in metres: strong, fair and weak. These are the engine's 220, 380 and 520 units. */
+export const WIFI = { strong: 18, fair: 32, range: 43 };
+
+/** Where the engine should think a device is. A device on the floor plan is where the plan puts it. */
+export function enginePosition(device: { x: number; y: number; id: number }, physical: Physical | undefined): Spot {
+  const spot = physical?.places[device.id];
+  return spot ? { x: spot.x * UNITS_PER_M, y: spot.y * UNITS_PER_M } : { x: device.x, y: device.y };
+}
