@@ -1,0 +1,249 @@
+{
+  "format": "hopwise-lab",
+  "version": 1,
+  "name": "wifi-coverage-on-a-floor",
+  "devices": [
+    {
+      "id": 1,
+      "kind": "switch",
+      "name": "Switch0",
+      "x": 312,
+      "y": 240
+    },
+    {
+      "id": 2,
+      "kind": "server",
+      "name": "Server0",
+      "x": 312,
+      "y": 96,
+      "config": {
+        "ip": "192.168.1.2",
+        "mask": "255.255.255.0",
+        "gateway": "",
+        "dns": ""
+      },
+      "services": {
+        "dhcp": {
+          "enabled": true,
+          "first": "192.168.1.100",
+          "size": 20
+        },
+        "dns": {
+          "enabled": false,
+          "records": []
+        }
+      }
+    },
+    {
+      "id": 3,
+      "kind": "access_point",
+      "name": "AP0",
+      "x": 528,
+      "y": 240,
+      "wireless": {
+        "ssid": "floor-wifi",
+        "channel": 6,
+        "security": "wpa2",
+        "passphrase": "lab-secret-1"
+      }
+    },
+    {
+      "id": 4,
+      "kind": "laptop",
+      "name": "Laptop0",
+      "x": 672,
+      "y": 144,
+      "ports": 1,
+      "wireless": {
+        "ssid": "floor-wifi",
+        "channel": 6,
+        "security": "open",
+        "passphrase": "lab-secret-1"
+      },
+      "config": {
+        "ip": "",
+        "mask": "",
+        "gateway": "",
+        "dns": "",
+        "dhcp": true
+      }
+    },
+    {
+      "id": 5,
+      "kind": "laptop",
+      "name": "Laptop1",
+      "x": 672,
+      "y": 336,
+      "ports": 1,
+      "wireless": {
+        "ssid": "floor-wifi",
+        "channel": 6,
+        "security": "open",
+        "passphrase": "lab-secret-1"
+      },
+      "config": {
+        "ip": "",
+        "mask": "",
+        "gateway": "",
+        "dns": "",
+        "dhcp": true
+      }
+    }
+  ],
+  "links": [
+    {
+      "id": 6,
+      "a": {
+        "device": 2,
+        "port": "eth0"
+      },
+      "b": {
+        "device": 1,
+        "port": "fa0/1"
+      },
+      "cable": "straight"
+    },
+    {
+      "id": 7,
+      "a": {
+        "device": 3,
+        "port": "eth0"
+      },
+      "b": {
+        "device": 1,
+        "port": "fa0/2"
+      },
+      "cable": "straight"
+    }
+  ],
+  "notes": [],
+  "nextId": 12,
+  "guide": {
+    "title": "Wi-Fi coverage on a floor",
+    "steps": [
+      {
+        "text": "This lab has a floor plan of one floor. Choose Physical at the top and look at the circles around AP0. A signal is strong up to 18 m, fair up to 32 m and weak up to 43 m. Laptop0 is inside and Laptop1 is outside the circle",
+        "checks": []
+      },
+      {
+        "text": "Check that Laptop0 can reach Server0, 192.168.1.2",
+        "checks": [
+          {
+            "kind": "ping",
+            "from": "Laptop0",
+            "to": "Server0",
+            "label": "Laptop0 can reach Server0"
+          }
+        ]
+      },
+      {
+        "text": "Check that Laptop1 cannot. It is out of range, so it has no address and the ping fails",
+        "checks": [
+          {
+            "kind": "ping",
+            "from": "Laptop1",
+            "to": "Server0",
+            "label": "Laptop1 cannot reach Server0 yet",
+            "hint": "Open Laptop1, choose Terminal and run ping 192.168.1.2",
+            "fail": true
+          }
+        ]
+      },
+      {
+        "text": "Add an access point from the Wireless list. In the Physical view place it in the corridor near Classroom 2, and cable it to Switch0",
+        "checks": [
+          {
+            "kind": "devices",
+            "deviceKind": "access_point",
+            "min": 2,
+            "label": "There are two access points",
+            "hint": "Add an access point from the Wireless list at the bottom."
+          },
+          {
+            "kind": "cabled",
+            "a": "AP1",
+            "b": "Switch0",
+            "label": "AP1 is cabled to Switch0",
+            "hint": "Choose Connections, then click each device in turn."
+          }
+        ]
+      },
+      {
+        "text": "Open AP1, choose Wireless, and give it the SSID floor-wifi with WPA2 and the passphrase lab-secret-1. Laptop1 joins whichever of the two it hears best",
+        "checks": []
+      },
+      {
+        "text": "Check that Laptop1 reaches Server0 now",
+        "checks": [
+          {
+            "kind": "ping",
+            "from": "Laptop1",
+            "to": "Server0",
+            "label": "Laptop1 can reach Server0"
+          }
+        ]
+      }
+    ]
+  },
+  "physical": {
+    "rooms": [
+      {
+        "id": 8,
+        "name": "Wiring closet",
+        "x": 0,
+        "y": 0,
+        "w": 12,
+        "h": 12
+      },
+      {
+        "id": 9,
+        "name": "Corridor",
+        "x": 12,
+        "y": 4,
+        "w": 76,
+        "h": 6
+      },
+      {
+        "id": 10,
+        "name": "Classroom 1",
+        "x": 12,
+        "y": 10,
+        "w": 30,
+        "h": 22
+      },
+      {
+        "id": 11,
+        "name": "Classroom 2",
+        "x": 42,
+        "y": 10,
+        "w": 46,
+        "h": 22
+      }
+    ],
+    "places": {
+      "1": {
+        "x": 3,
+        "y": 8
+      },
+      "2": {
+        "x": 9,
+        "y": 10
+      },
+      "3": {
+        "x": 30,
+        "y": 7
+      },
+      "4": {
+        "x": 25,
+        "y": 18
+      },
+      "5": {
+        "x": 80,
+        "y": 22
+      }
+    },
+    "routes": {},
+    "racks": [],
+    "mounts": {}
+  }
+}

@@ -1,0 +1,228 @@
+{
+  "format": "hopwise-lab",
+  "version": 1,
+  "name": "a-wiring-closet-rack",
+  "devices": [
+    {
+      "id": 1,
+      "kind": "switch",
+      "name": "Switch0",
+      "x": 312,
+      "y": 144
+    },
+    {
+      "id": 2,
+      "kind": "router",
+      "name": "R1",
+      "x": 312,
+      "y": 288,
+      "ports": 2,
+      "router": {
+        "interfaces": {
+          "g0/0": {
+            "ip": "192.168.1.1",
+            "mask": "255.255.255.0",
+            "up": true
+          },
+          "g0/1": {
+            "ip": "192.168.2.1",
+            "mask": "255.255.255.0",
+            "up": true
+          }
+        },
+        "routes": [],
+        "rip": {
+          "enabled": false,
+          "networks": []
+        }
+      }
+    },
+    {
+      "id": 3,
+      "kind": "switch",
+      "name": "Switch1",
+      "x": 312,
+      "y": 432
+    },
+    {
+      "id": 4,
+      "kind": "pc",
+      "name": "PC0",
+      "x": 96,
+      "y": 144,
+      "config": {
+        "ip": "192.168.1.10",
+        "mask": "255.255.255.0",
+        "gateway": "192.168.1.1",
+        "dns": ""
+      }
+    },
+    {
+      "id": 5,
+      "kind": "pc",
+      "name": "PC1",
+      "x": 528,
+      "y": 432,
+      "config": {
+        "ip": "192.168.2.10",
+        "mask": "255.255.255.0",
+        "gateway": "192.168.2.1",
+        "dns": ""
+      }
+    }
+  ],
+  "links": [
+    {
+      "id": 6,
+      "a": {
+        "device": 4,
+        "port": "eth0"
+      },
+      "b": {
+        "device": 1,
+        "port": "fa0/1"
+      },
+      "cable": "straight"
+    },
+    {
+      "id": 7,
+      "a": {
+        "device": 1,
+        "port": "fa0/2"
+      },
+      "b": {
+        "device": 2,
+        "port": "g0/0"
+      },
+      "cable": "straight"
+    },
+    {
+      "id": 8,
+      "a": {
+        "device": 2,
+        "port": "g0/1"
+      },
+      "b": {
+        "device": 3,
+        "port": "fa0/1"
+      },
+      "cable": "straight"
+    },
+    {
+      "id": 9,
+      "a": {
+        "device": 3,
+        "port": "fa0/2"
+      },
+      "b": {
+        "device": 5,
+        "port": "eth0"
+      },
+      "cable": "straight"
+    }
+  ],
+  "notes": [],
+  "nextId": 15,
+  "guide": {
+    "title": "A wiring closet rack",
+    "steps": [
+      {
+        "text": "Two LANs meet at a router, and the router and both switches are in one rack in the wiring closet. Choose Physical, click the rack and press Open rack. Unit 1 is at the top; each device shows the ports that have a cable",
+        "checks": []
+      },
+      {
+        "text": "Check that PC0 reaches PC1, 192.168.2.10, through the rack",
+        "checks": [
+          {
+            "kind": "ping",
+            "from": "PC0",
+            "to": "PC1",
+            "label": "PC0 can reach PC1"
+          }
+        ]
+      },
+      {
+        "text": "In the rack view the patch cables between Switch0, R1 and Switch1 run along the right side. Click the cable between Switch0 and R1 on the plan and read its length: a patch cable inside one rack is 1 m",
+        "checks": []
+      },
+      {
+        "text": "Press Esc to go back to the floor plan. The cables to PC0 and PC1 are measured from the middle of the rack. Drag PC1 to the far end of the corridor, over 100 m from the rack, and see the link go down. Then drag it back or press Undo",
+        "checks": []
+      },
+      {
+        "text": "Take Switch1 out of the rack with Take out, and drag it into Classroom 2 next to PC1. The cable to PC1 gets short, and the cable from R1 to Switch1 is now measured along the floor",
+        "checks": []
+      }
+    ]
+  },
+  "physical": {
+    "rooms": [
+      {
+        "id": 10,
+        "name": "Wiring closet",
+        "x": 0,
+        "y": 0,
+        "w": 16,
+        "h": 16
+      },
+      {
+        "id": 11,
+        "name": "Corridor",
+        "x": 14,
+        "y": 4,
+        "w": 96,
+        "h": 6
+      },
+      {
+        "id": 12,
+        "name": "Classroom 1",
+        "x": 14,
+        "y": 10,
+        "w": 36,
+        "h": 24
+      },
+      {
+        "id": 13,
+        "name": "Classroom 2",
+        "x": 60,
+        "y": 10,
+        "w": 40,
+        "h": 24
+      }
+    ],
+    "places": {
+      "4": {
+        "x": 30,
+        "y": 22
+      },
+      "5": {
+        "x": 80,
+        "y": 22
+      }
+    },
+    "routes": {},
+    "racks": [
+      {
+        "id": 14,
+        "name": "Rack 1",
+        "x": 6,
+        "y": 8,
+        "units": 24
+      }
+    ],
+    "mounts": {
+      "1": {
+        "rack": 14,
+        "unit": 1
+      },
+      "2": {
+        "rack": 14,
+        "unit": 2
+      },
+      "3": {
+        "rack": 14,
+        "unit": 3
+      }
+    }
+  }
+}
