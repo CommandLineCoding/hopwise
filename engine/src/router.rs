@@ -19,6 +19,8 @@ use crate::frame::{
 };
 
 mod cli;
+mod home;
+pub use home::NatRow;
 
 const SECOND: Time = 1_000_000;
 const ARP_LIFETIME: Time = 240 * SECOND;
@@ -158,6 +160,8 @@ pub struct Router {
     waiting: Vec<Waiting>,
     rip: RipState,
     cli: cli::Cli,
+    /// Set on a home router: DHCP on both sides and NAT.
+    home: Option<home::Home>,
     traffic: TrafficLog,
 }
 
@@ -221,6 +225,7 @@ impl Router {
             waiting: Vec::new(),
             rip: RipState::default(),
             cli: cli::Cli::new(id),
+            home: None,
             traffic: TrafficLog::default(),
         }
     }
@@ -307,6 +312,7 @@ impl Router {
             self.send_rip_request(ctx, port);
             self.send_rip_update(ctx, port, None);
         }
+        self.home_link(ctx, port, up);
     }
 
     pub fn clear_arp(&mut self) {
@@ -360,6 +366,7 @@ impl Router {
                 }
             }
         }
+        out.extend(self.home_default_route());
         // Two sources for one network: the lower distance is the one that goes in the table.
         out.sort_by_key(|r| (u32::from(r.network), u32::from(r.mask), r.kind.distance()));
         out.dedup_by_key(|r| (r.network, r.mask));
@@ -513,6 +520,11 @@ impl Router {
 
     fn on_ipv4(&mut self, ctx: &mut Ctx, in_port: usize, src_mac: Mac, packet: Ipv4Packet) {
         let ingress = self.ifaces[in_port].addr.map(|a| a.0);
+        if let IpBody::Dhcp(d) = &packet.body {
+            let d = d.clone();
+            self.home_on_dhcp(ctx, in_port, d);
+            return;
+        }
         if packet.dst.is_multicast() {
             // A router never forwards a group address. RIP is the only group it listens to.
             match packet.body {
@@ -524,6 +536,13 @@ impl Router {
                 ),
             }
             return;
+        }
+        let mut packet = packet;
+        if self.home.as_ref().is_some_and(|h| h.wan == in_port) {
+            match self.home_from_wan(ctx, packet) {
+                Some(p) => packet = p,
+                None => return,
+            }
         }
         if self.owns(packet.dst) {
             ctx.note(format!(
@@ -588,13 +607,13 @@ impl Router {
             return;
         };
         self.say_route(ctx, &route);
-        let mut packet = packet;
         ctx.note(format!(
             "Layer 3: the TTL goes from {} to {}.",
             packet.ttl,
             packet.ttl - 1
         ));
         packet.ttl -= 1;
+        let packet = self.home_to_wan(ctx, in_port, route.port, packet);
         self.send_via(ctx, route, packet, ingress);
     }
 
@@ -761,6 +780,10 @@ impl Router {
     // Timers
 
     pub fn timer(&mut self, ctx: &mut Ctx, timer: Timer) {
+        if let Timer::DhcpRetry(xid) = timer {
+            self.home_dhcp_timeout(ctx, xid);
+            return;
+        }
         if matches!(timer, Timer::RipTick) {
             self.rip_tick(ctx);
             return;
