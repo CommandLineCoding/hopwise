@@ -332,11 +332,20 @@ export const prebuilt: LibraryLab[] = [
     id: 'email-between-two-users',
     title: 'Email between two users',
     unit: 5,
+    file: 'email-between-two-users.clc',
     devices: 4,
     preview: ['laptop', 'switch', 'server'],
-    covers: 'A mail server, two users, and the SMTP and POP3 exchanges between them.',
-    tasks: ['Send a message from one laptop.', 'Fetch it from the other.'],
-    ...unavailable('Needs SMTP and POP3'),
+    covers:
+      'A mail server for lab.local with two users, alice and bob, and a laptop for each. Mail goes in by SMTP on port 25 and comes out by POP3 on port 110. The server also answers for the name mail.lab.local.',
+    tasks: [
+      'Open the Mail tab of Laptop0. It is set up as alice@lab.local and uses the server mail.lab.local.',
+      'Write a message to bob@lab.local and press Send. The tab says the server accepted it.',
+      'Open the Mail tab of Laptop1, which is bob, and press Fetch. The message is in the inbox.',
+      'Open Server0 and its Services tab. The user table counts one message in the mailbox of bob.',
+      'Send a message to carol@lab.local. The server answers 550, because carol has no mailbox. Add the user carol on Server0 and send it again.',
+      'Turn Email off on Server0 and send again. The server refuses the connection, because nothing listens on port 25.',
+      'Switch to Simulation mode and send another message. Step through the frames: the three TCP handshake segments, then one segment for each line of the SMTP dialog, HELO, MAIL FROM, RCPT TO, DATA, the message and QUIT, each followed by the reply of the server.',
+    ],
     source: 'prebuilt',
   },
 ];

@@ -207,7 +207,7 @@ export const chapters: Chapter[] = [
         blocks: [
           {
             t: 'p',
-            text: 'Clicking a device opens its panel on the right. A PC has five tabs: Config, Terminal, Browser, Tables and Traffic. A switch has Config, CLI, Tables and Traffic. A hub has Info and Traffic. A router has Config, CLI, Tables and Traffic. The Config tab of a switch holds its name. A switch has no address to set. It learns where devices are from the frames it sees. Close the panel with the cross at its top right.',
+            text: 'Clicking a device opens its panel on the right. A PC has six tabs: Config, Terminal, Browser, Mail, Tables and Traffic. A switch has Config, CLI, Tables and Traffic. A hub has Info and Traffic. A router has Config, CLI, Tables and Traffic. The Config tab of a switch holds its name. A switch has no address to set. It learns where devices are from the frames it sees. Close the panel with the cross at its top right.',
           },
         ],
       },
@@ -494,9 +494,28 @@ export const chapters: Chapter[] = [
           },
         ],
       },
+      {
+        id: '3.13',
+        num: '3.13',
+        title: 'Email with SMTP and POP3',
+        blocks: [
+          {
+            t: 'p',
+            text: 'A server can be a mail server. On its Services tab turn Email on, enter a domain such as lab.local and add users. Each user gets a mailbox, and an address is the user name, an @ and the domain, such as alice@lab.local. The server needs an address on its Config tab. A DNS record such as mail.lab.local lets clients use a name for it.',
+          },
+          {
+            t: 'p',
+            text: 'A PC, laptop or server has a Mail tab. Enter your address and the mail server, a name or an address. To send, fill in To, Subject and the message and press Send. The device opens a TCP connection to port 25 and speaks SMTP: the server greets, and the client sends HELO, MAIL FROM, RCPT TO, DATA, the message and QUIT, each in its own segment and each answered by one line with a three-digit code. To read mail, press Fetch. The device connects to port 110 and speaks POP3: USER, PASS, STAT, then RETR for each message and QUIT. In Simulation mode every line is one frame, and the layer view shows its text.',
+          },
+          {
+            t: 'p',
+            text: 'The server refuses a recipient that has no mailbox with 550, and refuses mail for any other domain, because it does not pass mail on to other servers. POP3 accepts any password and leaves the messages on the server, so Fetch lists everything in the mailbox each time. Mailboxes live in the engine and are not saved in the lab file. The account of a Mail tab, the address and the server, is saved. Encryption, attachments, a separate message list for each folder and mail between servers are not in this version.',
+          },
+        ],
+      },
     ],
     summary: [
-      'A PC has Config, Terminal, Browser, Tables and Traffic tabs. A switch has Config, CLI, Tables and Traffic.',
+      'A PC has Config, Terminal, Browser, Mail, Tables and Traffic tabs. A switch has Config, CLI, Tables and Traffic.',
       'The PC terminal accepts ip, arp, ping, nslookup, curl, dhclient, hostname, clear and help.',
       'The ARP cache and the MAC address table fill as traffic moves, and old entries expire.',
       'A router has an address on each port, a routing table, static routes you add yourself, RIP, and a command line in the style of Cisco IOS.',
