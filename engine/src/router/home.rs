@@ -36,6 +36,14 @@ struct NatEntry {
     at: Time,
 }
 
+/// A port on the internet side that leads to a port of a host inside.
+#[derive(Clone, Debug, Serialize)]
+pub struct Forward {
+    pub port: u16,
+    pub inside: Ipv4Addr,
+    pub inside_port: u16,
+}
+
 #[derive(Serialize)]
 pub struct NatRow {
     pub protocol: &'static str,
@@ -54,6 +62,7 @@ pub(super) struct Home {
     gateway: Option<Ipv4Addr>,
     dns: Option<Ipv4Addr>,
     nat: Vec<NatEntry>,
+    forwards: Vec<Forward>,
     next_key: u16,
     /// Set for the moment between rewriting a DNS query for the router and sending it out.
     proxy_now: Option<Ipv4Addr>,
@@ -70,9 +79,37 @@ impl Router {
             gateway: None,
             dns: None,
             nat: Vec::new(),
+            forwards: Vec::new(),
             next_key: 49152,
             proxy_now: None,
         });
+    }
+
+    pub fn forwards(&self) -> Vec<Forward> {
+        self.home
+            .as_ref()
+            .map(|h| h.forwards.clone())
+            .unwrap_or_default()
+    }
+
+    /// Replaces the port forwards. Each opens one TCP port on the internet side for a host inside.
+    pub fn set_forwards(&mut self, list: Vec<Forward>) -> Result<(), String> {
+        let Some(h) = self.home.as_mut() else {
+            return Err("only a home router has port forwarding".to_string());
+        };
+        if list.len() > 16 {
+            return Err("A router can have up to 16 port forwards".to_string());
+        }
+        for (i, f) in list.iter().enumerate() {
+            if f.port == 0 || f.inside_port == 0 {
+                return Err("A port is a number from 1 to 65535".to_string());
+            }
+            if list[..i].iter().any(|o| o.port == f.port) {
+                return Err(format!("Port {} is forwarded twice", f.port));
+            }
+        }
+        h.forwards = list;
+        Ok(())
     }
 
     pub fn set_home_pool(&mut self, enabled: bool, first: Option<Ipv4Addr>, size: u16) {
@@ -322,6 +359,24 @@ impl Router {
             ctx.note("NAT: this packet came in from the internet side for an address behind the router, and nothing inside asked for it, so it is dropped.");
             return None;
         }
+        if let IpBody::Tcp(t) = &packet.body {
+            let hit = self
+                .home
+                .as_ref()
+                .and_then(|h| h.forwards.iter().find(|f| f.port == t.dst_port).cloned());
+            if let Some(f) = hit {
+                ctx.note(format!(
+                    "NAT: port {} on the internet side is forwarded to {} port {}, so the destination changes from {}:{} to {}:{}.",
+                    f.port, f.inside, f.inside_port, packet.dst, f.port, f.inside, f.inside_port
+                ));
+                let mut packet = packet;
+                packet.dst = f.inside;
+                if let IpBody::Tcp(t) = &mut packet.body {
+                    t.dst_port = f.inside_port;
+                }
+                return Some(packet);
+            }
+        }
         let h = self.home.as_mut()?;
         let found = match &packet.body {
             IpBody::Icmp(Icmp::EchoReply { id, .. }) => Some((NatKind::Icmp, *id)),
@@ -384,6 +439,25 @@ impl Router {
         let Some(outside) = self.ifaces[h.wan].addr.map(|a| a.0) else {
             return packet;
         };
+        // An answer from a host that has a port forward leaves with the forwarded port, with no table entry.
+        if let IpBody::Tcp(t) = &packet.body {
+            let hit = h
+                .forwards
+                .iter()
+                .find(|f| f.inside == packet.src && f.inside_port == t.src_port)
+                .cloned();
+            if let (Some(f), Some(outside)) = (hit, self.ifaces[h.wan].addr.map(|a| a.0)) {
+                ctx.note(format!(
+                    "NAT: this answers a forwarded connection, so the source changes from {}:{} back to {}:{}.",
+                    f.inside, f.inside_port, outside, f.port
+                ));
+                packet.src = outside;
+                if let IpBody::Tcp(t) = &mut packet.body {
+                    t.src_port = f.port;
+                }
+                return packet;
+            }
+        }
         let (kind, key) = match &packet.body {
             IpBody::Icmp(Icmp::EchoRequest { id, .. }) => (NatKind::Icmp, *id),
             IpBody::Dns(d) if d.kind == DnsKind::Query => (NatKind::Udp, d.client_port),

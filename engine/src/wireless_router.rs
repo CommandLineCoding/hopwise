@@ -202,6 +202,14 @@ impl WirelessRouter {
         self.lan.clear_mac_table();
     }
 
+    pub fn forwards(&self) -> Vec<crate::router::Forward> {
+        self.router.forwards()
+    }
+
+    pub fn set_forwards(&mut self, list: Vec<crate::router::Forward>) -> Result<(), String> {
+        self.router.set_forwards(list)
+    }
+
     pub fn nat_rows(&self, now: u64) -> Vec<NatRow> {
         self.router.nat_rows(now)
     }

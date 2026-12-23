@@ -28,6 +28,13 @@ fn one() -> u16 {
 }
 
 #[derive(Deserialize)]
+pub struct ForwardIn {
+    pub port: u16,
+    pub ip: String,
+    pub inside_port: u16,
+}
+
+#[derive(Deserialize)]
 pub struct AclIn {
     pub name: String,
     pub kind: String,
@@ -180,6 +187,11 @@ pub enum Command {
         enabled: bool,
         #[serde(default = "default_priority")]
         priority: u16,
+    },
+    /// Replaces the port forwards of a home router or a wireless router.
+    SetPortForwards {
+        device: DeviceId,
+        forwards: Vec<ForwardIn>,
     },
     /// Replaces the access lists of a router and where each is applied. A rule is a line such as
     /// `deny tcp host 192.168.1.10 any eq www`. A list is `standard` or `extended`.
@@ -554,6 +566,20 @@ impl Network {
                 priority,
             } => {
                 self.set_stp(device, enabled, priority)?;
+                self.apply(Command::Snapshot { device })
+            }
+            Command::SetPortForwards { device, forwards } => {
+                let mut list = Vec::new();
+                for f in forwards {
+                    let inside = parse_optional("The address of a port forward", &f.ip)?
+                        .ok_or("A port forward needs the address of a host inside".to_string())?;
+                    list.push(crate::router::Forward {
+                        port: f.port,
+                        inside,
+                        inside_port: f.inside_port,
+                    });
+                }
+                self.set_port_forwards(device, list)?;
                 self.apply(Command::Snapshot { device })
             }
             Command::SetAcls {
