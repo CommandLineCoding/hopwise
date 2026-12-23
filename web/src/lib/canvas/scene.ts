@@ -39,6 +39,8 @@ export interface SceneModel {
   draggable: boolean;
   /** The event that simulation mode is showing: an envelope near the device it happened at. */
   marker: { device: number; from: number | null; link: number | null; proto: 'arp' | 'icmp' | 'udp' | 'dhcp' | 'dns' } | null;
+  /** Laptops that are joined to an access point, drawn as a dashed line. */
+  wireless: { ap: number; station: number; signal: 'strong' | 'fair' | 'weak' }[];
   /** Cables that have a capture running. */
   captureLinks: number[];
 }
@@ -468,7 +470,26 @@ export class Scene {
         }
       }
     }
+    this.drawWireless(model);
     this.drawCaptureBadges(model);
+  }
+
+  /** The two ends of a wireless link, centre to centre. */
+  private wirelessPath(ap: number, station: number, model: SceneModel): Pt[] | null {
+    const a = model.devices.find((d) => d.id === ap);
+    const b = model.devices.find((d) => d.id === station);
+    return a && b ? [{ x: a.x, y: a.y }, { x: b.x, y: b.y }] : null;
+  }
+
+  /** A joined laptop is shown by a dashed accent line to its access point. A weaker signal is fainter. */
+  private drawWireless(model: SceneModel) {
+    const g = this.cables;
+    for (const w of model.wireless) {
+      const path = this.wirelessPath(w.ap, w.station, model);
+      if (!path) continue;
+      dashed(g, path, 3, 6);
+      g.stroke({ width: 1.75, color: this.colors.accent, alpha: w.signal === 'strong' ? 1 : w.signal === 'fair' ? 0.7 : 0.45 });
+    }
   }
 
   /** A pill on the middle of a cable that has a capture running. */
@@ -566,11 +587,12 @@ export class Scene {
     for (const t of this.getTransits()) {
       if (now < t.startUs || now > t.endUs) continue;
       const link = model.links.find((l) => l.id === t.link);
-      if (!link) continue;
-      const path = this.pathFor(link, model);
+      // A wireless link is not in the lab, so its path is read from the pair of devices.
+      const pair = link ? undefined : model.wireless.find((w) => [w.ap, w.station].includes(t.fromDevice) && [w.ap, w.station].includes(t.toDevice));
+      const path = link ? this.pathFor(link, model) : pair ? this.wirelessPath(pair.ap, pair.station, model) : null;
       if (!path) continue;
       const along = (now - t.startUs) / Math.max(1, t.endUs - t.startUs);
-      const forward = t.fromDevice === link.a.device;
+      const forward = link ? t.fromDevice === link.a.device : t.fromDevice === pair?.ap;
       const p = pointAlong(path, forward ? along : 1 - along);
       g.circle(p.x, p.y, 4.5).fill(this.colors[t.proto]).stroke({ width: 0.9, color: this.colors.text });
     }

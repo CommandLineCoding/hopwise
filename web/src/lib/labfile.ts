@@ -1,5 +1,5 @@
 import { portNames } from './ports';
-import { emptyRouter, emptyServices, isHost, type RouterSettings, type CableKind, type DeviceKind, type IpSettings, type LabData, type LabDevice, type LabLink, type LabNote, type ServerServices, type SwitchSettings } from './types';
+import { emptyRouter, emptyServices, emptyWireless, hasRadio, isHost, type RouterSettings, type CableKind, type DeviceKind, type IpSettings, type LabData, type LabDevice, type LabLink, type LabNote, type ServerServices, type SwitchSettings, type WirelessSettings } from './types';
 
 export const FORMAT = 'hopwise-lab';
 export const VERSION = 1;
@@ -7,7 +7,7 @@ export const EXTENSION = '.clc';
 
 const MAX_DEVICES = 200;
 const MAX_NOTES = 200;
-const KINDS: DeviceKind[] = ['pc', 'laptop', 'server', 'switch', 'bridge', 'hub', 'router'];
+const KINDS: DeviceKind[] = ['pc', 'laptop', 'server', 'switch', 'bridge', 'hub', 'router', 'access_point'];
 const CABLES: CableKind[] = ['straight', 'cross'];
 
 export type ParseResult =
@@ -59,6 +59,18 @@ function readSwitch(value: unknown): SwitchSettings | undefined {
   const list = isObject(value) && Array.isArray(value.shutdown) ? value.shutdown : [];
   const shutdown = list.filter((p): p is string => typeof p === 'string' && known.has(p)).filter((p, i, all) => all.indexOf(p) === i);
   return shutdown.length > 0 ? { shutdown } : undefined;
+}
+
+const SECURITIES = ['open', 'wpa2'];
+
+function readWireless(value: unknown, fallbackSsid: string): WirelessSettings {
+  const settings = emptyWireless(fallbackSsid);
+  if (!isObject(value)) return settings;
+  if (typeof value.ssid === 'string') settings.ssid = value.ssid.slice(0, 32);
+  if (isInt(value.channel) && value.channel >= 1 && value.channel <= 11) settings.channel = value.channel;
+  if (typeof value.security === 'string' && SECURITIES.includes(value.security)) settings.security = value.security as WirelessSettings['security'];
+  if (typeof value.passphrase === 'string') settings.passphrase = value.passphrase.slice(0, 63);
+  return settings;
 }
 
 function readServices(value: unknown): ServerServices {
@@ -145,13 +157,16 @@ export function parse(text: string): ParseResult {
     if (!KINDS.includes(d.kind as DeviceKind)) {
       return fail(
         'This lab uses a device Hopwise does not have yet',
-        `The device "${d.name}" is a ${String(d.kind)}. This version of Hopwise has PCs, laptops, servers, switches, bridges, hubs and routers.`,
+        `The device "${d.name}" is a ${String(d.kind)}. This version of Hopwise has PCs, laptops, servers, switches, bridges, hubs, routers and access points.`,
       );
     }
     if (seen.has(d.id)) return fail('This lab has a damaged device', `Two devices share the id ${d.id}.`);
     seen.add(d.id);
     const device: LabDevice = { id: d.id, kind: d.kind as DeviceKind, name: d.name.slice(0, 40), x: d.x, y: d.y };
     if (isHost(device.kind)) device.config = readIp(d.config) ?? { ip: '', mask: '', gateway: '', dns: '' };
+    if (device.kind === 'laptop' && (d.ports === 1 || d.ports === 2)) device.ports = d.ports;
+    if (hasRadio(device)) device.wireless = readWireless(d.wireless, '');
+    if (device.kind === 'access_point') device.wireless = readWireless(d.wireless, device.name);
     if (device.kind === 'server') device.services = readServices(d.services);
     if (device.kind === 'switch') {
       const settings = readSwitch(d.switch);

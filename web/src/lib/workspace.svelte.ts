@@ -5,18 +5,22 @@ import { LabStore } from './lab.svelte';
 import { fileNameFor, labNameFromFile, parse, serialize } from './labfile';
 import { sim } from './sim.svelte';
 import { clearAutosave, rememberLab, writeAutosave } from './storage';
+import { portNames } from './ports';
 import { settingsFromEngine } from './addressing';
-import { isHost, type ServerServices, type RouterSettings, type CableKind, type DeviceKind, type IpSettings, type LabData } from './types';
+import { hasRadio, isHost, type WirelessSettings, type ServerServices, type RouterSettings, type CableKind, type DeviceKind, type IpSettings, type LabData } from './types';
 
 export type Tool = 'select' | 'inspect' | 'delete' | 'note' | 'pdu';
-export type PanelTab = 'config' | 'cli' | 'services' | 'terminal' | 'tables' | 'traffic' | 'info';
+export type PanelTab = 'config' | 'wireless' | 'cli' | 'services' | 'terminal' | 'tables' | 'traffic' | 'info';
 
 /** The tabs a device's panel has, in order. */
-export function tabsFor(kind: DeviceKind): PanelTab[] {
+export function tabsFor(kind: DeviceKind, ports?: number): PanelTab[] {
   switch (kind) {
-    case 'pc':
     case 'laptop':
+      return hasRadio({ kind, ports }) ? ['config', 'wireless', 'terminal', 'tables', 'traffic'] : ['config', 'terminal', 'tables', 'traffic'];
+    case 'pc':
       return ['config', 'terminal', 'tables', 'traffic'];
+    case 'access_point':
+      return ['config', 'wireless', 'tables', 'traffic'];
     case 'server':
       return ['config', 'services', 'terminal', 'traffic'];
     case 'hub':
@@ -187,10 +191,10 @@ export class Workspace {
   openPanel(device: number, tab?: PanelTab) {
     const kind = this.lab.device(device)?.kind;
     if (!kind) return;
-    const allowed = tabsFor(kind);
+    const allowed = tabsFor(kind, this.lab.device(device)?.ports);
     this.panelDevice = device;
     if (tab && allowed.includes(tab)) this.panelTab = tab;
-    else if (!allowed.includes(this.panelTab)) this.panelTab = isHost(kind) ? 'config' : kind === 'hub' ? 'info' : 'tables';
+    else if (!allowed.includes(this.panelTab)) this.panelTab = isHost(kind) || kind === 'access_point' ? 'config' : kind === 'hub' ? 'info' : 'tables';
     this.selected = device;
   }
 
@@ -204,7 +208,10 @@ export class Workspace {
     if (this.lab.readOnly) return;
     this.lab.checkpoint();
     const d = this.lab.addDevice(kind, x, y, ports);
-    await this.guard(() => sim.addDevice(d.id, d.kind, d.name, d.ports));
+    await this.guard(async () => {
+      await sim.addDevice(d.id, d.kind, d.name, d.ports);
+      if (d.wireless) await sim.setPosition(d.id, d.x, d.y);
+    });
     this.selected = d.id;
     this.selectedLink = null;
     this.selectedNote = null;
@@ -262,6 +269,39 @@ export class Workspace {
     }
   }
 
+  /** A device moved. Wi-Fi range depends on where an access point and a laptop are, so the engine is told. */
+  private pendingMoves = new Map<number, { x: number; y: number }>();
+  private moveTimer: ReturnType<typeof setTimeout> | null = null;
+
+  deviceMoved(id: number, x: number, y: number) {
+    if (!this.lab.device(id)?.wireless) return;
+    this.pendingMoves.set(id, { x, y });
+    // While a device is dragged, the engine hears about it a few times a second.
+    this.moveTimer ??= setTimeout(() => {
+      this.moveTimer = null;
+      const moves = [...this.pendingMoves];
+      this.pendingMoves.clear();
+      void this.guard(async () => {
+        for (const [device, at] of moves) await sim.setPosition(device, at.x, at.y);
+      });
+    }, 80);
+  }
+
+  async applyWireless(id: number, settings: WirelessSettings): Promise<string | null> {
+    const kind = this.lab.device(id)?.kind;
+    if (!kind) return 'The device is gone.';
+    try {
+      this.lab.checkpoint();
+      await sim.setWireless(id, kind, settings);
+      this.lab.setWireless(id, settings);
+      return null;
+    } catch (error) {
+      this.lab.undo();
+      await this.guard(() => sim.syncLab(this.lab.data()));
+      return error instanceof EngineError ? error.message : 'The settings could not be applied.';
+    }
+  }
+
   async applyServices(id: number, services: ServerServices): Promise<string | null> {
     try {
       this.lab.checkpoint();
@@ -308,6 +348,10 @@ export class Workspace {
       if (current.name !== snapshot.name) this.lab.rename(device, snapshot.name);
       return;
     }
+    if (snapshot?.kind === 'access_point') {
+      // The name may have changed from a rename. Joined laptops come and go with the radio, and none of that is saved.
+      return;
+    }
     if (snapshot?.kind === 'switch') {
       // A command typed at the switch's prompt: the lab follows, so Save and Share agree.
       const shutdown = snapshot.ports.filter((p) => !p.admin_up).map((p) => p.port);
@@ -331,7 +375,7 @@ export class Workspace {
     const d = this.lab.device(device);
     if (!d) return null;
     const all = this.lab.freePorts(d);
-    const ports = (isHost(d.kind) ? ['eth0'] : [...all, ...this.lab.linksOf(device).flatMap((l) => [l.a, l.b]).filter((e) => e.device === device).map((e) => e.port)])
+    const ports = (isHost(d.kind) ? portNames(d.kind, d.ports) : [...all, ...this.lab.linksOf(device).flatMap((l) => [l.a, l.b]).filter((e) => e.device === device).map((e) => e.port)])
       .filter((name, i, list) => list.indexOf(name) === i)
       .map((name) => {
         const link = this.lab.linkAt(device, name);
@@ -356,10 +400,10 @@ export class Workspace {
     }
     const free = this.lab.freePorts(d);
     if (free.length === 0) {
-      this.toast(`${d.name} has no free ports.`, 'error');
+      this.toast(d.kind === 'laptop' && d.ports === 1 ? `${d.name} is Wi-Fi only, so it has no port for a cable. Open its Wireless tab to connect it.` : `${d.name} has no free ports.`, 'error');
       return;
     }
-    if (free.length === 1 && isHost(d.kind)) {
+    if (free.length === 1 && (isHost(d.kind) || d.kind === 'access_point')) {
       await this.pickPort(device, free[0]);
       return;
     }

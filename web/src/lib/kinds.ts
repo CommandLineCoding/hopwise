@@ -44,6 +44,7 @@ export const baseName: Record<DeviceKind, string> = {
   bridge: 'Bridge',
   hub: 'Hub',
   router: 'Router',
+  access_point: 'AP',
 };
 
 export const kindIcon: Record<DeviceKind, IconName> = {
@@ -54,6 +55,7 @@ export const kindIcon: Record<DeviceKind, IconName> = {
   bridge: 'bridge',
   hub: 'hub',
   router: 'router',
+  access_point: 'access-point',
 };
 
 export const kindSummary: Record<DeviceKind, string> = {
@@ -64,12 +66,15 @@ export const kindSummary: Record<DeviceKind, string> = {
   bridge: 'Bridge, 2 ports',
   hub: 'Hub',
   router: 'Router',
+  access_point: 'Access point, Wi-Fi',
 };
 
 /** The line under a device name in its panel. Hubs come in more than one size. */
 export function summaryFor(kind: DeviceKind, ports?: number): string {
   if (kind === 'hub') return `Hub, ${ports ?? 6} ports`;
   if (kind === 'router') return `Router, ${ports ?? 2} Gigabit ports`;
+  if (kind === 'laptop' && ports === 1) return 'Laptop, Wi-Fi';
+  if (kind === 'laptop' && ports === 2) return 'Laptop, Wi-Fi and 1 Ethernet port';
   return kindSummary[kind];
 }
 
@@ -79,7 +84,7 @@ export interface Model {
   icon: IconName;
   /** Set when the engine can simulate it. Others are listed but cannot be placed yet. */
   kind?: DeviceKind;
-  /** Port count, for hubs. */
+  /** Port count, for hubs and routers. For laptops, 1 is Wi-Fi only and 2 is Wi-Fi and Ethernet. */
   ports?: number;
 }
 
@@ -131,7 +136,7 @@ export const categories: Category[] = [
         label: 'Wireless',
         icon: 'access-point',
         models: [
-          { label: 'Access point', detail: 'Wi-Fi', icon: 'access-point' },
+          { label: 'Access point', detail: '1 Ethernet port', icon: 'access-point', kind: 'access_point' },
           { label: 'Wireless router', detail: 'Wi-Fi and 4 ports', icon: 'wireless-router' },
         ],
       },
@@ -149,8 +154,8 @@ export const categories: Category[] = [
         label: 'Laptops',
         icon: 'laptop',
         models: [
-          { label: 'Laptop', detail: 'Wi-Fi and 1 Ethernet port', icon: 'laptop', kind: 'laptop' },
-          { label: 'Laptop', detail: 'Wi-Fi only', icon: 'laptop' },
+          { label: 'Laptop', detail: 'Wi-Fi and 1 Ethernet port', icon: 'laptop', kind: 'laptop', ports: 2 },
+          { label: 'Laptop', detail: 'Wi-Fi only', icon: 'laptop', kind: 'laptop', ports: 1 },
         ],
       },
       { id: 'servers', label: 'Servers', icon: 'server', models: [{ label: 'Server', detail: 'DNS, web and email', icon: 'server', kind: 'server' }] },

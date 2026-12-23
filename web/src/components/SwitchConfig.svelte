@@ -26,7 +26,10 @@
   <input id="switch-name" class="field" style:font-family="var(--font-ui)" bind:value={name} maxlength="24" />
   {#if problem}<p class="problem" role="alert">{problem}</p>{/if}
 
-  {#if device?.kind === 'bridge'}
+  {#if device?.kind === 'access_point'}
+    <p class="facts">One Ethernet port, eth0, for the cable to a switch or router. The Wireless tab holds the Wi-Fi name, the channel and the passphrase.</p>
+    <p class="facts">An access point has no address to set. It joins the Wi-Fi network to the cabled one, so laptops and cabled devices share one network.</p>
+  {:else if device?.kind === 'bridge'}
     <p class="facts">Two ports, port 1 and port 2, one for each LAN segment.</p>
     <p class="facts">A bridge has no address to set. It reads the source MAC of every frame to learn which side each device is on, and passes a frame across only when it has to.</p>
   {:else}

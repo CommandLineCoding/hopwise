@@ -10,6 +10,8 @@
   const pc = $derived(sim.pcSnapshot(id));
   const sw = $derived(sim.switchSnapshot(id));
   const router = $derived(sim.routerSnapshot(id));
+  const ap = $derived(sim.accessPointSnapshot(id));
+  const where = (port: string) => (port.startsWith('wlan') ? 'Wi-Fi' : port);
   let copied = $state(false);
 
   async function copyTables() {
@@ -108,6 +110,24 @@
     {#if sw.ports.length > ports.length || showAll}
       <button class="btn plain" onclick={() => (showAll = !showAll)}>{showAll ? 'Show fewer ports' : 'Show all ports'}</button>
     {/if}
+  </div>
+{:else if device?.kind === 'access_point' && ap}
+  <h3>MAC address table</h3>
+  {#if ap.mac_table.length === 0}
+    <p class="empty">Empty. The access point fills it as frames arrive from the cable and from the air.</p>
+  {:else}
+    <table class="data">
+      <thead><tr><th>MAC</th><th>Side</th><th>Learned</th></tr></thead>
+      <tbody>
+        {#each ap.mac_table as row (row.mac)}
+          <tr><td>{row.mac}</td><td>{where(row.port)}</td><td>{formatAge(row.age_s)} ago</td></tr>
+        {/each}
+      </tbody>
+    </table>
+  {/if}
+  <p class="help">An access point passes frames between its Ethernet port and the laptops that joined, and learns which side each address is on, like a bridge.</p>
+  <div class="row">
+    <button class="btn plain" onclick={() => void sim.clearMacTable(id)} disabled={ap.mac_table.length === 0}>Clear MAC table</button>
   </div>
 {:else if device?.kind === 'router' && router}
   <h3>Routing table</h3>

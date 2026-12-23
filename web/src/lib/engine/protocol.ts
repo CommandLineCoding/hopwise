@@ -57,6 +57,7 @@ export type SimEvent =
   | { type: 'link_state'; link: number; up: boolean }
   | { type: 'config_changed'; device: number }
   | { type: 'notice'; time_us: number; text: string }
+  | { type: 'info'; time_us: number; text: string }
   | { type: 'frame_event'; index: number }
   | { type: 'rewound'; events: number };
 
@@ -87,6 +88,28 @@ export interface TrafficRow {
   summary: string;
 }
 
+export type Signal = 'strong' | 'fair' | 'weak';
+
+export interface WifiView {
+  ssid: string;
+  status: 'off' | 'joined' | 'not_found' | 'wrong_key';
+  /** The access point this laptop is joined to. */
+  ap: string | null;
+  signal: Signal | null;
+  networks: { ssid: string; security: 'Open' | 'WPA2'; signal: Signal }[];
+}
+
+export interface AccessPointSnapshot {
+  kind: 'access_point';
+  name: string;
+  ssid: string;
+  channel: number;
+  security: 'Open' | 'WPA2';
+  clients: { name: string; mac: string; signal: Signal; address: string }[];
+  mac_table: { mac: string; port: string; age_s: number }[];
+  traffic: TrafficRow[];
+}
+
 export type DhcpState = 'idle' | 'waiting' | 'bound' | 'failed';
 
 export interface PcSnapshot {
@@ -94,6 +117,7 @@ export interface PcSnapshot {
   name: string;
   link_up: boolean;
   config: { ip: string; mask: string; prefix: number | null; gateway: string; dns: string; mac: string; dhcp: boolean; dhcp_state: DhcpState };
+  wifi: WifiView | null;
   services: { dhcp_enabled: boolean; dhcp_first: string; dhcp_size: number; leases: { mac: string; ip: string }[]; dns_enabled: boolean; dns_records: { name: string; ip: string }[] };
   arp: { ip: string; mac: string; age_s: number }[];
   routes: { destination: string; via: string; port: string }[];
@@ -128,7 +152,7 @@ export interface RouterSnapshot {
   traffic: TrafficRow[];
 }
 
-export type Snapshot = PcSnapshot | SwitchSnapshot | HubSnapshot | RouterSnapshot;
+export type Snapshot = PcSnapshot | SwitchSnapshot | HubSnapshot | RouterSnapshot | AccessPointSnapshot;
 
 export type Reply = { ok: true; [key: string]: unknown } | { ok: false; error: string };
 

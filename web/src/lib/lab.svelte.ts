@@ -1,7 +1,7 @@
 import { baseName } from './kinds';
 import { portNames } from './ports';
-import { isHost, type DeviceKind, type IpSettings, type LabData, type LabDevice, type LabLink, type LabNote, type RouterSettings, type ServerServices, type SwitchSettings } from './types';
-import { emptyIp, emptyRouter, emptyServices } from './types';
+import { isHost, type DeviceKind, type IpSettings, type LabData, type LabDevice, type LabLink, type LabNote, type RouterSettings, type ServerServices, type SwitchSettings, type WirelessSettings } from './types';
+import { emptyIp, emptyRouter, emptyServices, emptyWireless } from './types';
 
 const HISTORY_LIMIT = 100;
 
@@ -76,7 +76,7 @@ export class LabStore {
   /** Changes whenever something the engine knows about changes. Positions and notes do not count. */
   structureKey(): string {
     return JSON.stringify([
-      this.devices.map((d) => [d.id, d.kind, d.name, d.ports ?? null, d.config ?? null, d.router ?? null, d.services ?? null, d.switch ?? null]),
+      this.devices.map((d) => [d.id, d.kind, d.name, d.ports ?? null, d.config ?? null, d.router ?? null, d.services ?? null, d.switch ?? null, d.wireless ?? null]),
       this.links.map((l) => [l.id, l.a, l.b, l.cable]),
     ]);
   }
@@ -123,6 +123,11 @@ export class LabStore {
     if (isHost(kind)) device.config = emptyIp();
     if (kind === 'server') device.services = emptyServices();
     if (kind === 'hub') device.ports = ports ?? 6;
+    if (kind === 'laptop' && (ports === 1 || ports === 2)) {
+      device.ports = ports;
+      device.wireless = emptyWireless();
+    }
+    if (kind === 'access_point') device.wireless = emptyWireless(device.name);
     if (kind === 'router') {
       device.ports = ports ?? 2;
       device.router = emptyRouter(portNames('router', device.ports));
@@ -160,6 +165,11 @@ export class LabStore {
   setRouter(id: number, settings: RouterSettings) {
     const d = this.device(id);
     if (d) d.router = $state.snapshot(settings) as RouterSettings;
+  }
+
+  setWireless(id: number, settings: WirelessSettings) {
+    const d = this.device(id);
+    if (d) d.wireless = { ...settings };
   }
 
   setSwitch(id: number, settings: SwitchSettings) {

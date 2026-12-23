@@ -204,3 +204,37 @@ describe('switch settings in lab files', () => {
     expect(result.ok && result.lab.devices[0].switch).toBeUndefined();
   });
 });
+
+describe('Wi-Fi in lab files', () => {
+  it('round trips an access point and laptops of both models', () => {
+    const lab: LabData = {
+      name: 'wifi',
+      devices: [
+        { id: 1, kind: 'access_point', name: 'AP0', x: 0, y: 0, wireless: { ssid: 'lab-wifi', channel: 11, security: 'wpa2', passphrase: 'lab-secret-1' } },
+        { id: 2, kind: 'laptop', name: 'Laptop0', x: 100, y: 0, ports: 1, config: { ip: '', mask: '', gateway: '', dns: '', dhcp: true }, wireless: { ssid: 'lab-wifi', channel: 6, security: 'open', passphrase: 'lab-secret-1' } },
+        { id: 3, kind: 'laptop', name: 'Laptop1', x: 200, y: 0, ports: 2, config: { ip: '', mask: '', gateway: '', dns: '' }, wireless: { ssid: '', channel: 6, security: 'open', passphrase: '' } },
+      ],
+      links: [],
+      notes: [],
+      nextId: 4,
+    };
+    const result = parse(serialize(lab));
+    expect(result.ok && result.lab).toEqual(lab);
+  });
+
+  it('opens an older laptop as Ethernet only', () => {
+    const text = JSON.stringify({ format: 'hopwise-lab', version: 1, devices: [{ id: 1, kind: 'laptop', name: 'Laptop0', x: 0, y: 0 }], links: [] });
+    const result = parse(text);
+    const d = result.ok ? result.lab.devices[0] : undefined;
+    expect(d?.ports).toBeUndefined();
+    expect(d?.wireless).toBeUndefined();
+  });
+
+  it('repairs settings that make no sense', () => {
+    const text = JSON.stringify({ format: 'hopwise-lab', version: 1, devices: [{ id: 1, kind: 'access_point', name: 'AP0', x: 0, y: 0, wireless: { ssid: 7, channel: 99, security: 'wep', passphrase: 5 } }, { id: 2, kind: 'laptop', name: 'L', x: 0, y: 0, ports: 9 }], links: [] });
+    const result = parse(text);
+    const ap = result.ok ? result.lab.devices[0].wireless : undefined;
+    expect(ap).toEqual({ ssid: 'AP0', channel: 6, security: 'open', passphrase: '' });
+    expect(result.ok && result.lab.devices[1].ports).toBeUndefined();
+  });
+});

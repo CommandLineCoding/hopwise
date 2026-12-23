@@ -1,4 +1,4 @@
-export type DeviceKind = 'pc' | 'laptop' | 'server' | 'switch' | 'bridge' | 'hub' | 'router';
+export type DeviceKind = 'pc' | 'laptop' | 'server' | 'switch' | 'bridge' | 'hub' | 'router' | 'access_point';
 
 /** Devices with an IP address of their own: they run the PC stack and have a terminal. */
 export const isHost = (kind: DeviceKind): boolean => kind === 'pc' || kind === 'laptop' || kind === 'server';
@@ -6,6 +6,24 @@ export const isHost = (kind: DeviceKind): boolean => kind === 'pc' || kind === '
 /** Devices that learn MAC addresses. */
 export const isSwitching = (kind: DeviceKind): boolean => kind === 'switch' || kind === 'bridge';
 export type CableKind = 'straight' | 'cross';
+
+/**
+ * For laptops, `ports` counts the interfaces: 1 is Wi-Fi only, 2 is Wi-Fi and an Ethernet port.
+ * A laptop with no `ports`, as in files saved before Wi-Fi, has Ethernet only.
+ */
+export const hasRadio = (d: { kind: DeviceKind; ports?: number }): boolean => d.kind === 'laptop' && (d.ports === 1 || d.ports === 2);
+
+export type WifiSecurity = 'open' | 'wpa2';
+
+/** An access point offers a network with all four fields. A laptop uses the name and the passphrase. */
+export interface WirelessSettings {
+  ssid: string;
+  channel: number;
+  security: WifiSecurity;
+  passphrase: string;
+}
+
+export const emptyWireless = (ssid = ''): WirelessSettings => ({ ssid, channel: 6, security: 'open', passphrase: '' });
 
 export interface IpSettings {
   ip: string;
@@ -100,6 +118,8 @@ export interface LabDevice {
   services?: ServerServices;
   /** Ports shut down at the command line. Only switches have it. */
   switch?: SwitchSettings;
+  /** The network an access point offers, or the one a laptop tries to join. */
+  wireless?: WirelessSettings;
 }
 
 export interface LabLink {
