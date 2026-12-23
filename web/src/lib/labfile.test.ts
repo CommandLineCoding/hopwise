@@ -84,7 +84,7 @@ describe('lab files with more devices', () => {
         { id: 1, kind: 'laptop', name: 'Laptop0', x: 0, y: 0, config: { ip: '10.0.0.1', mask: '255.255.255.0', gateway: '', dns: '' } },
         { id: 2, kind: 'hub', name: 'Hub0', x: 100, y: 0, ports: 12 },
         { id: 3, kind: 'bridge', name: 'Bridge0', x: 200, y: 0 },
-        { id: 4, kind: 'server', name: 'Server0', x: 300, y: 0, config: { ip: '', mask: '', gateway: '', dns: '' }, services: { dhcp: { enabled: false, first: '', size: 50 }, dns: { enabled: false, records: [] } } },
+        { id: 4, kind: 'server', name: 'Server0', x: 300, y: 0, config: { ip: '', mask: '', gateway: '', dns: '' }, services: { dhcp: { enabled: false, first: '', size: 50 }, dns: { enabled: false, records: [] }, http: { enabled: false, page: '' } } },
       ],
       links: [],
       notes: [],
@@ -144,7 +144,7 @@ describe('DHCP in lab files', () => {
       name: 'dhcp',
       devices: [
         { id: 1, kind: 'pc', name: 'PC0', x: 0, y: 0, config: { ip: '', mask: '', gateway: '', dns: '', dhcp: true } },
-        { id: 2, kind: 'server', name: 'Server0', x: 100, y: 0, config: { ip: '192.168.1.2', mask: '255.255.255.0', gateway: '', dns: '' }, services: { dhcp: { enabled: true, first: '192.168.1.100', size: 20 }, dns: { enabled: true, records: [{ name: 'www.lab.local', ip: '192.168.1.2' }] } } },
+        { id: 2, kind: 'server', name: 'Server0', x: 100, y: 0, config: { ip: '192.168.1.2', mask: '255.255.255.0', gateway: '', dns: '' }, services: { dhcp: { enabled: true, first: '192.168.1.100', size: 20 }, dns: { enabled: true, records: [{ name: 'www.lab.local', ip: '192.168.1.2' }] }, http: { enabled: false, page: '' } } },
       ],
       links: [],
       notes: [],
@@ -157,7 +157,7 @@ describe('DHCP in lab files', () => {
   it('opens a server saved before services existed with DHCP off', () => {
     const text = JSON.stringify({ format: 'hopwise-lab', version: 1, devices: [{ id: 1, kind: 'server', name: 'Server0', x: 0, y: 0, config: { ip: '10.0.0.2', mask: '255.0.0.0' } }], links: [] });
     const result = parse(text);
-    expect(result.ok && result.lab.devices[0].services).toEqual({ dhcp: { enabled: false, first: '', size: 50 }, dns: { enabled: false, records: [] } });
+    expect(result.ok && result.lab.devices[0].services).toEqual({ dhcp: { enabled: false, first: '', size: 50 }, dns: { enabled: false, records: [] }, http: { enabled: false, page: '' } });
   });
 
   it('ignores a pool size that makes no sense', () => {
@@ -176,6 +176,21 @@ describe('DNS records in lab files', () => {
     expect(dns?.enabled).toBe(true);
     expect(dns?.records.length).toBe(64);
     expect(dns?.records[0]).toEqual({ name: 'a.lab', ip: '10.0.0.1' });
+  });
+});
+
+describe('web page in lab files', () => {
+  const open = (http: unknown) => {
+    const text = JSON.stringify({ format: 'hopwise-lab', version: 1, devices: [{ id: 1, kind: 'server', name: 'Server0', x: 0, y: 0, services: { http } }], links: [] });
+    const result = parse(text);
+    return result.ok ? result.lab.devices[0].services?.http : undefined;
+  };
+  it('keeps the switch and the page text', () => {
+    expect(open({ enabled: true, page: 'Hello' })).toEqual({ enabled: true, page: 'Hello' });
+  });
+  it('cuts a page that is too long and ignores wrong types', () => {
+    expect(open({ enabled: true, page: 'x'.repeat(5000) })?.page.length).toBe(2000);
+    expect(open({ enabled: 'yes', page: 7 })).toEqual({ enabled: false, page: '' });
   });
 });
 

@@ -10,22 +10,22 @@ import { settingsFromEngine } from './addressing';
 import { hasRadio, isHost, offersWifi, type HomeSettings, type CloudSettings, type WirelessSettings, type ServerServices, type RouterSettings, type CableKind, type DeviceKind, type IpSettings, type LabData } from './types';
 
 export type Tool = 'select' | 'inspect' | 'delete' | 'note' | 'pdu';
-export type PanelTab = 'config' | 'wireless' | 'cli' | 'services' | 'terminal' | 'tables' | 'traffic' | 'info';
+export type PanelTab = 'config' | 'wireless' | 'cli' | 'services' | 'terminal' | 'browser' | 'tables' | 'traffic' | 'info';
 
 /** The tabs a device's panel has, in order. */
 export function tabsFor(kind: DeviceKind, ports?: number): PanelTab[] {
   switch (kind) {
     case 'laptop':
-      return hasRadio({ kind, ports }) ? ['config', 'wireless', 'terminal', 'tables', 'traffic'] : ['config', 'terminal', 'tables', 'traffic'];
+      return hasRadio({ kind, ports }) ? ['config', 'wireless', 'terminal', 'browser', 'tables', 'traffic'] : ['config', 'terminal', 'browser', 'tables', 'traffic'];
     case 'pc':
-      return ['config', 'terminal', 'tables', 'traffic'];
+      return ['config', 'terminal', 'browser', 'tables', 'traffic'];
     case 'access_point':
     case 'wireless_router':
       return ['config', 'wireless', 'tables', 'traffic'];
     case 'cloud':
       return ['config', 'traffic'];
     case 'server':
-      return ['config', 'services', 'terminal', 'traffic'];
+      return ['config', 'services', 'terminal', 'browser', 'traffic'];
     case 'hub':
       return ['info', 'traffic'];
     case 'router':

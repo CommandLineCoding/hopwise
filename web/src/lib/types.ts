@@ -92,12 +92,19 @@ export interface DnsSettings {
   records: DnsRecordSetting[];
 }
 
+export interface HttpSettings {
+  enabled: boolean;
+  /** The text of the page. Empty means a short page that names the site. */
+  page: string;
+}
+
 export interface ServerServices {
   dhcp: DhcpSettings;
   dns: DnsSettings;
+  http: HttpSettings;
 }
 
-export const emptyServices = (): ServerServices => ({ dhcp: { enabled: false, first: '', size: 50 }, dns: { enabled: false, records: [] } });
+export const emptyServices = (): ServerServices => ({ dhcp: { enabled: false, first: '', size: 50 }, dns: { enabled: false, records: [] }, http: { enabled: false, page: '' } });
 
 export interface RouterInterface {
   ip: string;

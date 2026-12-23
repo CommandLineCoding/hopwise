@@ -1,6 +1,6 @@
 /** Shapes of what the engine sends. They mirror engine/src/event.rs and network.rs. */
 
-export type Proto = 'arp' | 'icmp' | 'udp' | 'dhcp' | 'dns';
+export type Proto = 'arp' | 'icmp' | 'udp' | 'dhcp' | 'dns' | 'tcp' | 'http';
 
 export interface FrameInfo {
   ethernet: { dst: string; src: string; ethertype: string };
@@ -11,6 +11,8 @@ export interface FrameInfo {
   rip: { command: string; version: number; entries: { network: string; mask: string; metric: number }[] } | null;
   dhcp: { message: string; transaction: string; client: string; your_ip: string; server: string; mask: string; gateway: string; dns: string } | null;
   dns: { message: string; id: string; name: string; record_type: string; response_code: string; address: string } | null;
+  tcp: { src_port: number; dst_port: number; seq: number; ack: number; flags: string } | null;
+  http: { start_line: string; host: string; length: number } | null;
 }
 
 export interface OutFrame {
@@ -58,6 +60,7 @@ export type SimEvent =
   | { type: 'config_changed'; device: number }
   | { type: 'notice'; time_us: number; text: string }
   | { type: 'info'; time_us: number; text: string }
+  | { type: 'http'; time_us: number; device: number; url: string; status: number | null; body: string; error: string }
   | { type: 'frame_event'; index: number }
   | { type: 'rewound'; events: number };
 
@@ -118,7 +121,7 @@ export interface PcSnapshot {
   link_up: boolean;
   config: { ip: string; mask: string; prefix: number | null; gateway: string; dns: string; mac: string; dhcp: boolean; dhcp_state: DhcpState };
   wifi: WifiView | null;
-  services: { dhcp_enabled: boolean; dhcp_first: string; dhcp_size: number; leases: { mac: string; ip: string }[]; dns_enabled: boolean; dns_records: { name: string; ip: string }[] };
+  services: { dhcp_enabled: boolean; dhcp_first: string; dhcp_size: number; leases: { mac: string; ip: string }[]; dns_enabled: boolean; dns_records: { name: string; ip: string }[]; http_enabled: boolean; http_page: string };
   arp: { ip: string; mac: string; age_s: number }[];
   routes: { destination: string; via: string; port: string }[];
   traffic: TrafficRow[];

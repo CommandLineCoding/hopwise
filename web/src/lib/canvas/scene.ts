@@ -11,6 +11,7 @@ import {
   routeCable,
   type Pt,
 } from '../geometry';
+import type { Proto } from '../engine/protocol';
 import type { Caption, Transit } from '../sim.svelte';
 import { isHost } from '../types';
 import type { Grid } from '../settings.svelte';
@@ -38,7 +39,7 @@ export interface SceneModel {
   /** True when a click on a device should start a drag rather than a cable or a delete. */
   draggable: boolean;
   /** The event that simulation mode is showing: an envelope near the device it happened at. */
-  marker: { device: number; from: number | null; link: number | null; proto: 'arp' | 'icmp' | 'udp' | 'dhcp' | 'dns' } | null;
+  marker: { device: number; from: number | null; link: number | null; proto: Proto } | null;
   /** Laptops that are joined to an access point, drawn as a dashed line. */
   wireless: { ap: number; station: number; signal: 'strong' | 'fair' | 'weak' }[];
   /** Cables that have a capture running. */
@@ -78,6 +79,8 @@ interface Colors {
   udp: string;
   dhcp: string;
   dns: string;
+  tcp: string;
+  http: string;
 }
 
 function readColors(): Colors {
@@ -97,6 +100,8 @@ function readColors(): Colors {
     udp: get('--pdu-udp'),
     dhcp: get('--pdu-dhcp'),
     dns: get('--pdu-dns'),
+    tcp: get('--pdu-tcp'),
+    http: get('--pdu-http'),
   };
 }
 

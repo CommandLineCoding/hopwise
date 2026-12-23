@@ -107,6 +107,30 @@ export function headers(info: FrameInfo): Header[] {
       ],
     });
   }
+  if (info.tcp) {
+    const t = info.tcp;
+    out.push({
+      title: 'TCP',
+      fields: [
+        { name: 'Source port', value: String(t.src_port) },
+        { name: 'Destination port', value: String(t.dst_port) },
+        { name: 'Sequence number', value: String(t.seq) },
+        { name: 'Acknowledgement number', value: String(t.ack) },
+        { name: 'Flags', value: t.flags },
+      ],
+    });
+  }
+  if (info.http) {
+    const h = info.http;
+    out.push({
+      title: 'HTTP',
+      fields: [
+        { name: 'Start line', value: h.start_line },
+        ...(h.host ? [{ name: 'Host', value: h.host }] : []),
+        { name: 'Content length', value: `${h.length} bytes` },
+      ],
+    });
+  }
   if (info.dns) {
     const d = info.dns;
     out.push({

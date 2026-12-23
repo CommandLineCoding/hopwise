@@ -123,9 +123,16 @@ function readServices(value: unknown): ServerServices {
         .map((r) => ({ name: (r.name as string).slice(0, 253), ip: (r.ip as string).slice(0, 15) })),
     };
   }
+  if (isObject(value.http)) {
+    services.http = {
+      enabled: value.http.enabled === true,
+      page: typeof value.http.page === 'string' ? value.http.page.slice(0, MAX_PAGE) : '',
+    };
+  }
   return services;
 }
 
+const MAX_PAGE = 2000;
 const MAX_ROUTES = 64;
 const MAX_RECORDS = 64;
 

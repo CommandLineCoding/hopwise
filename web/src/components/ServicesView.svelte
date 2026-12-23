@@ -12,6 +12,21 @@
   const hasAddress = $derived((device?.config?.ip ?? '') !== '');
   const locked = $derived(ws.lab.readOnly);
 
+  let page = $state('');
+  let httpProblem = $state('');
+  let pageSeen = '';
+  $effect(() => {
+    const now = `${id}:${saved.http.page}`;
+    if (now === pageSeen) return;
+    pageSeen = now;
+    page = saved.http.page;
+  });
+
+  async function setHttp(enabled: boolean, text: string) {
+    if (locked) return;
+    httpProblem = (await ws.applyServices(id, { ...saved, http: { enabled, page: text } })) ?? '';
+  }
+
   let first = $state('');
   let size = $state('50');
   let dhcpProblem = $state('');
@@ -151,8 +166,16 @@
     <h3>HTTP</h3>
     <p>Serves one web page on port 80.</p>
   </div>
-  <button class="toggle" role="switch" aria-checked="false" aria-label="HTTP service" disabled title="Not in this version yet"></button>
+  <button type="button" class="toggle" role="switch" aria-checked={saved.http.enabled} aria-label="HTTP service" onclick={() => void setHttp(!saved.http.enabled, page)} disabled={locked}></button>
 </div>
+<label class="label" for="page-text">Page text</label>
+<textarea class="field page" id="page-text" rows="3" bind:value={page} onchange={() => void setHttp(saved.http.enabled, page)} placeholder="Leave empty for a short page that names the site." disabled={locked} maxlength="2000"></textarea>
+{#if httpProblem}<p class="problem" role="alert">{httpProblem}</p>{/if}
+{#if saved.http.enabled && !hasAddress}
+  <p class="note">Give this server an address on the Config tab, or it cannot answer.</p>
+{:else if saved.http.enabled}
+  <p class="note">A device on the same network can open this page with curl, or in its Browser tab. The first line is the heading.</p>
+{/if}
 
 <div class="row">
   <div>
@@ -197,7 +220,7 @@
   </div>
   <button class="toggle" role="switch" aria-checked="false" aria-label="Email service" disabled title="Not in this version yet"></button>
 </div>
-<p class="note">HTTP and email need protocols that are not in this version yet, so their switches stay off.</p>
+<p class="note">Email needs a protocol that is not in this version yet, so its switch stays off.</p>
 
 <style>
   .row {
@@ -281,6 +304,12 @@
     height: 1px;
     overflow: hidden;
     clip-path: inset(50%);
+  }
+  .page {
+    width: 100%;
+    resize: vertical;
+    font-family: var(--font-mono);
+    font-size: 12.5px;
   }
   .toggle:disabled {
     opacity: 0.5;
