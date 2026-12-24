@@ -11,7 +11,10 @@ fn cmd(net: &mut Network, value: Value) -> Value {
 }
 
 fn add(net: &mut Network, id: u32, kind: &str, name: &str) {
-    cmd(net, json!({"cmd": "add_device", "id": id, "kind": kind, "name": name}));
+    cmd(
+        net,
+        json!({"cmd": "add_device", "id": id, "kind": kind, "name": name}),
+    );
 }
 
 fn wire(net: &mut Network, link: u32, a: (u32, &str), b: (u32, &str)) {
@@ -35,7 +38,10 @@ fn looped() -> Network {
     wire(&mut net, 31, (11, "fa0/3"), (12, "fa0/3"));
     wire(&mut net, 32, (10, "fa0/3"), (12, "fa0/2"));
     for (id, ip) in [(1, "192.168.1.10"), (2, "192.168.1.11")] {
-        cmd(&mut net, json!({"cmd": "set_ip", "device": id, "ip": ip, "mask": "255.255.255.0", "gateway": "", "dns": ""}));
+        cmd(
+            &mut net,
+            json!({"cmd": "set_ip", "device": id, "ip": ip, "mask": "255.255.255.0", "gateway": "", "dns": ""}),
+        );
     }
     net
 }
@@ -45,7 +51,12 @@ fn meshed() -> Network {
     let mut net = Network::new();
     add(&mut net, 1, "pc", "PC0");
     add(&mut net, 2, "pc", "PC1");
-    for (id, name) in [(10, "SwitchA"), (11, "SwitchB"), (12, "SwitchC"), (13, "SwitchD")] {
+    for (id, name) in [
+        (10, "SwitchA"),
+        (11, "SwitchB"),
+        (12, "SwitchC"),
+        (13, "SwitchD"),
+    ] {
         add(&mut net, id, "switch", name);
     }
     wire(&mut net, 20, (1, "eth0"), (10, "fa0/1"));
@@ -61,13 +72,19 @@ fn meshed() -> Network {
         }
     }
     for (id, ip) in [(1, "192.168.1.10"), (2, "192.168.1.11")] {
-        cmd(&mut net, json!({"cmd": "set_ip", "device": id, "ip": ip, "mask": "255.255.255.0", "gateway": "", "dns": ""}));
+        cmd(
+            &mut net,
+            json!({"cmd": "set_ip", "device": id, "ip": ip, "mask": "255.255.255.0", "gateway": "", "dns": ""}),
+        );
     }
     net
 }
 
 fn ping_into_the_loop(net: &mut Network) -> hopwise_engine::event::Update {
-    cmd(net, json!({"cmd": "terminal", "device": 1, "line": "ping -c 1 192.168.1.11"}));
+    cmd(
+        net,
+        json!({"cmd": "terminal", "device": 1, "line": "ping -c 1 192.168.1.11"}),
+    );
     net.run_until_idle()
 }
 
@@ -75,8 +92,15 @@ fn ping_into_the_loop(net: &mut Network) -> hopwise_engine::event::Update {
 fn a_storm_sends_the_page_a_sample_and_not_every_frame() {
     let mut net = looped();
     let update = ping_into_the_loop(&mut net);
-    let transits = update.events.iter().filter(|e| matches!(e, SimEvent::Transit { .. })).count();
-    assert!(transits <= 120, "{transits} frames were sent to the page in one update");
+    let transits = update
+        .events
+        .iter()
+        .filter(|e| matches!(e, SimEvent::Transit { .. }))
+        .count();
+    assert!(
+        transits <= 120,
+        "{transits} frames were sent to the page in one update"
+    );
     let size = serde_json::to_string(&update).unwrap().len();
     assert!(size < 400_000, "the update was {size} bytes");
 }
@@ -93,7 +117,10 @@ fn the_page_is_told_it_sees_a_sample() {
             _ => None,
         })
         .collect();
-    assert!(notes.iter().any(|t| t.contains("shows a sample")), "{notes:?}");
+    assert!(
+        notes.iter().any(|t| t.contains("shows a sample")),
+        "{notes:?}"
+    );
 }
 
 #[test]
@@ -109,7 +136,12 @@ fn the_loop_message_names_the_switches_and_says_what_to_do() {
         })
         .expect("a message that the frames were dropped");
     assert!(text.contains("through Switch"), "{text}");
-    assert!(["SwitchA", "SwitchB", "SwitchC", "SwitchD"].iter().any(|n| text.contains(n)), "{text}");
+    assert!(
+        ["SwitchA", "SwitchB", "SwitchC", "SwitchD"]
+            .iter()
+            .any(|n| text.contains(n)),
+        "{text}"
+    );
     assert!(text.contains("spanning tree"), "{text}");
     assert!(text.contains("remove one cable"), "{text}");
 }
@@ -122,7 +154,9 @@ fn the_message_about_a_frame_that_went_round_says_what_to_do_too() {
         .events
         .iter()
         .find_map(|e| match e {
-            SimEvent::Notice { text, .. } if text.contains("without arriving") => Some(text.clone()),
+            SimEvent::Notice { text, .. } if text.contains("without arriving") => {
+                Some(text.clone())
+            }
             _ => None,
         })
         .expect("a message about a frame that went round");
@@ -138,10 +172,22 @@ fn an_ordinary_ping_is_not_cut_short() {
     wire(&mut net, 1, (1, "eth0"), (3, "fa0/1"));
     wire(&mut net, 2, (2, "eth0"), (3, "fa0/2"));
     for (id, ip) in [(1, "192.168.1.10"), (2, "192.168.1.11")] {
-        cmd(&mut net, json!({"cmd": "set_ip", "device": id, "ip": ip, "mask": "255.255.255.0", "gateway": "", "dns": ""}));
+        cmd(
+            &mut net,
+            json!({"cmd": "set_ip", "device": id, "ip": ip, "mask": "255.255.255.0", "gateway": "", "dns": ""}),
+        );
     }
     let update = ping_into_the_loop(&mut net);
-    let notes = update.events.iter().filter(|e| matches!(e, SimEvent::Notice { .. })).count();
+    let notes = update
+        .events
+        .iter()
+        .filter(|e| matches!(e, SimEvent::Notice { .. }))
+        .count();
     assert_eq!(notes, 0);
-    assert!(update.terminal.iter().any(|t| t.text.contains("1 received")));
+    assert!(
+        update
+            .terminal
+            .iter()
+            .any(|t| t.text.contains("1 received"))
+    );
 }

@@ -318,14 +318,15 @@ fn a_router_pings_its_own_address_without_a_cable() {
 fn mistakes_get_the_usual_messages() {
     let mut net = bare();
     cli(&mut net, 3, "enable");
-    assert!(cli(&mut net, 3, "frobnicate").contains("% Invalid input detected."));
+    assert!(cli(&mut net, 3, "frobnicate").contains("% Invalid input detected at '^' marker."));
     assert!(cli(&mut net, 3, "show ip").contains("% Incomplete command."));
-    assert!(cli(&mut net, 3, "show ip bogus").contains("% Invalid input detected."));
+    assert!(cli(&mut net, 3, "show ip bogus").contains("% Invalid input detected at '^' marker."));
     cli(&mut net, 3, "conf t");
     assert!(cli(&mut net, 3, "interface g9/9").contains("% Invalid interface"));
     cli(&mut net, 3, "int g0/0");
     assert!(
-        cli(&mut net, 3, "ip address 10.0.0.1 255.0.255.0").contains("% Invalid input detected.")
+        cli(&mut net, 3, "ip address 10.0.0.1 255.0.255.0")
+            .contains("% Invalid input detected at '^' marker.")
     );
     // Nothing was changed by the bad line.
     assert_eq!(snapshot(&mut net, 3)["interfaces"][0]["ip"], "");
@@ -348,10 +349,14 @@ fn question_mark_lists_what_can_come_next() {
 #[test]
 fn commands_of_the_wrong_mode_are_refused() {
     let mut net = bare();
-    assert!(cli(&mut net, 3, "configure terminal").contains("% Invalid input detected."));
-    assert!(cli(&mut net, 3, "show running-config").contains("% Invalid input detected."));
+    assert!(
+        cli(&mut net, 3, "configure terminal").contains("% Invalid input detected at '^' marker.")
+    );
+    assert!(
+        cli(&mut net, 3, "show running-config").contains("% Invalid input detected at '^' marker.")
+    );
     cli(&mut net, 3, "enable");
-    assert!(cli(&mut net, 3, "hostname X").contains("% Invalid input detected."));
+    assert!(cli(&mut net, 3, "hostname X").contains("% Invalid input detected at '^' marker."));
 }
 
 #[test]
@@ -408,4 +413,94 @@ fn no_commands_undo_their_settings() {
 fn a_pc_still_has_its_own_shell() {
     let mut net = bare();
     assert_eq!(prompt(&mut net, 1), "pc0:~$ ");
+}
+
+#[test]
+fn a_word_that_is_not_a_command_gets_a_marker_under_it() {
+    let mut net = bare();
+    lines(&mut net, 3, &["enable", "configure terminal"]);
+    let out = cli(&mut net, 3, "intrface g0/0");
+    // The prompt is "R1(config)# ", 12 characters, and the wrong word is the first one.
+    let mut rows = out.lines();
+    assert_eq!(
+        rows.next().unwrap(),
+        format!("{}^", " ".repeat(12)),
+        "{out:?}"
+    );
+    assert_eq!(
+        rows.next().unwrap(),
+        "% Invalid input detected at '^' marker."
+    );
+}
+
+#[test]
+fn the_marker_is_under_the_second_word_when_that_is_the_wrong_one() {
+    let mut net = bare();
+    lines(&mut net, 3, &["enable"]);
+    let out = cli(&mut net, 3, "show ipp route");
+    // "R1# " is 4 characters, and "ipp" starts at 5 characters into the line.
+    assert!(
+        out.starts_with(&format!("{}^", " ".repeat(4 + 5))),
+        "{out:?}"
+    );
+    assert!(out.contains("at '^' marker"), "{out:?}");
+}
+
+#[test]
+fn the_marker_follows_the_word_after_do() {
+    let mut net = bare();
+    lines(&mut net, 3, &["enable", "configure terminal"]);
+    let out = cli(&mut net, 3, "do shw ip route");
+    // "R1(config)# " is 12, and "shw" starts 3 characters in.
+    assert!(
+        out.starts_with(&format!("{}^", " ".repeat(12 + 3))),
+        "{out:?}"
+    );
+}
+
+#[test]
+fn a_bad_address_is_marked_at_the_address() {
+    let mut net = bare();
+    lines(
+        &mut net,
+        3,
+        &["enable", "configure terminal", "interface g0/0"],
+    );
+    let out = cli(&mut net, 3, "ip address 10.0.0.x 255.255.255.0");
+    // "R1(config-if)# " is 15, and the address starts 11 characters in.
+    assert!(
+        out.starts_with(&format!("{}^", " ".repeat(15 + 11))),
+        "{out:?}"
+    );
+}
+
+#[test]
+fn show_ip_route_names_the_gateway_of_last_resort() {
+    let mut net = bare();
+    configure_r1(&mut net);
+    lines(
+        &mut net,
+        3,
+        &[
+            "enable",
+            "configure terminal",
+            "ip route 0.0.0.0 0.0.0.0 10.0.0.2",
+            "end",
+        ],
+    );
+    let out = cli(&mut net, 3, "show ip route");
+    assert!(
+        out.contains("Gateway of last resort is 10.0.0.2 to network 0.0.0.0"),
+        "{out}"
+    );
+    assert!(out.contains("S*   0.0.0.0/0 [1/0] via 10.0.0.2"), "{out}");
+    assert!(!out.contains("is set"), "{out}");
+}
+
+#[test]
+fn without_a_default_route_there_is_no_gateway_of_last_resort() {
+    let mut net = bare();
+    configure_r1(&mut net);
+    let out = cli(&mut net, 3, "show ip route");
+    assert!(out.contains("Gateway of last resort is not set"), "{out}");
 }

@@ -746,7 +746,9 @@ impl Network {
         } else {
             "Turn spanning tree on at the switches (the Config tab, or the spanning-tree command), or remove one cable of the loop."
         };
-        let text = format!("Too many frames on the cables at once, so the frames were dropped. The cabling has a loop{who}. {advice}");
+        let text = format!(
+            "Too many frames on the cables at once, so the frames were dropped. The cabling has a loop{who}. {advice}"
+        );
         let kept: Vec<Entry> = std::mem::take(&mut self.queue)
             .into_vec()
             .into_iter()
