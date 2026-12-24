@@ -300,12 +300,16 @@ export class SimStore {
     this.peak = Math.max(this.peak, reply.events);
     const last = reply.rows.at(-1)?.index ?? null;
     if (this.selected !== null && !reply.rows.some((r) => r.index === this.selected)) this.selected = null;
-    if (this.mode === 'simulation' && last !== null && (this.playing || this.followLatest)) await this.select(last);
+    // Events from before simulation mode began are in the log, but none of them is shown as an envelope.
+    if (this.mode === 'simulation' && last !== null && last >= this.simStart && (this.playing || this.followLatest)) await this.select(last);
     else if (this.selected !== null) await this.select(this.selected);
   }
 
   /** When true the panel follows the newest event, as it does after Next. */
   followLatest = true;
+
+  /** The number of events the log held when simulation mode began. */
+  private simStart = 0;
 
   async select(index: number | null) {
     this.selected = index;
@@ -340,6 +344,7 @@ export class SimStore {
       this.origin = this.timeUs;
       this.client?.setPaused(true);
       this.paused = true;
+      this.simStart = (await this.call<{ events: number }>({ cmd: 'event_log' })).events;
       this.followLatest = true;
       this.pduStarts.clear();
       this.seenPdus = new Set(this.pdus.filter((p) => p.status !== 'in_progress').map((p) => p.id));
