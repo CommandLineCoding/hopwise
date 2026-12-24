@@ -9,7 +9,7 @@ import { guided } from './guided.svelte';
 import { clearAutosave, hasContent, rememberLab, writeAutosave, type Progress } from './storage';
 import { portNames } from './ports';
 import { settingsFromEngine } from './addressing';
-import { hasRadio, isHost, offersWifi, type HomeSettings, type CloudSettings, type WirelessSettings, type ServerServices, type RouterSettings, type CableKind, type DeviceKind, type IpSettings, type LabData, type SwitchSettings, type SwitchPortSetting } from './types';
+import { hasRadio, isHost, offersWifi, type LabNote, type HomeSettings, type CloudSettings, type WirelessSettings, type ServerServices, type RouterSettings, type CableKind, type DeviceKind, type IpSettings, type LabData, type SwitchSettings, type SwitchPortSetting } from './types';
 
 export type Tool = 'select' | 'inspect' | 'delete' | 'note' | 'pdu';
 export type PanelTab = 'config' | 'wireless' | 'cli' | 'services' | 'terminal' | 'browser' | 'mail' | 'tables' | 'traffic' | 'info';
@@ -95,6 +95,9 @@ export class Workspace {
   constructor() {
     sim.onConfigChanged = (device) => void this.pullConfig(device);
     sim.onPdusChanged = (pdus) => this.checkPdus(pdus);
+    sim.onRestarted = async () => {
+      await this.guard(() => sim.syncLab(this.lab.data()));
+    };
   }
 
   toast(text: string, kind: Toast['kind'] = 'info') {
@@ -256,6 +259,14 @@ export class Workspace {
     this.selectedNote = null;
   }
 
+  /** Places the device that was chosen in the picker, with the port counts it was chosen with. */
+  async placeChosen(x: number, y: number) {
+    const chosen = this.placing;
+    if (!chosen) return;
+    this.choosePlacing(null);
+    await this.placeDevice(chosen.kind, x, y, chosen.ports, chosen.serial);
+  }
+
   async deleteDevice(id: number) {
     if (this.lab.readOnly) return;
     this.lab.checkpoint();
@@ -273,18 +284,59 @@ export class Workspace {
     if (this.selectedLink === id) this.selectedLink = null;
   }
 
+  private readOnlyExplained = '';
+
+  /** True when the lab is read only, so the change must not happen. The first time for a lab, the page says why. */
+  blockedByReadOnly(): boolean {
+    if (!this.lab.readOnly) return false;
+    if (this.readOnlyExplained !== this.lab.id) {
+      this.readOnlyExplained = this.lab.id;
+      this.toast('This lab was opened read only, so it cannot be changed. Choose Save to keep a copy that you can edit.');
+    }
+    return true;
+  }
+
+  /** Adds a note to the canvas. Returns null when the lab cannot be changed. */
+  addNote(x: number, y: number): LabNote | null {
+    if (this.blockedByReadOnly()) return null;
+    this.lab.checkpoint();
+    return this.lab.addNote(x, y, 'Note');
+  }
+
+  /** Changes the text of a note. An empty text removes it. */
+  editNote(id: number, text: string) {
+    if (this.blockedByReadOnly()) return;
+    this.lab.checkpoint();
+    if (text) this.lab.editNote(id, text.slice(0, 60));
+    else this.lab.removeNote(id);
+  }
+
+  removeNote(id: number) {
+    if (this.blockedByReadOnly()) return;
+    this.lab.checkpoint();
+    this.lab.removeNote(id);
+    if (this.selectedNote === id) this.selectedNote = null;
+  }
+
+  /** The start of a drag on a note, which one undo takes back. */
+  beginNoteDrag() {
+    if (!this.lab.readOnly) this.lab.checkpoint();
+  }
+
+  moveNote(id: number, x: number, y: number) {
+    if (this.blockedByReadOnly()) return;
+    this.lab.moveNote(id, x, y);
+  }
+
   deleteSelection() {
     if (this.selected !== null) void this.deleteDevice(this.selected);
     else if (this.selectedLink !== null) void this.deleteLink(this.selectedLink);
-    else if (this.selectedNote !== null) {
-      this.lab.checkpoint();
-      this.lab.removeNote(this.selectedNote);
-      this.selectedNote = null;
-    }
+    else if (this.selectedNote !== null) this.removeNote(this.selectedNote);
   }
 
   /** Returns an error message when the name cannot be used. */
   async renameDevice(id: number, name: string): Promise<string | null> {
+    if (this.blockedByReadOnly()) return 'This lab is read only.';
     const trimmed = name.trim();
     if (!trimmed) return 'A device needs a name.';
     if (trimmed.length > 24) return 'Names can be up to 24 characters.';

@@ -9,6 +9,7 @@
   import { ui } from './lib/ui.svelte';
   import Dialogs from './components/Dialogs.svelte';
   import Notice from './components/Notice.svelte';
+  import Toasts from './components/Toasts.svelte';
   import Loading from './components/Loading.svelte';
   import Start from './components/Start.svelte';
   import Workspace from './components/Workspace.svelte';
@@ -42,23 +43,37 @@
     settings.applyTheme();
 
     const loadingTimer = setTimeout(() => (slow = true), 600);
+    // A share link pasted into the address bar of a tab that is already open only changes the part after the #.
+    const onHashChange = () => {
+      if (router.route.name === 'app' && isShareFragment(location.hash)) openSharedLink();
+    };
+    window.addEventListener('hashchange', onHashChange);
+    const cleanup = () => {
+      clearTimeout(loadingTimer);
+      window.removeEventListener('hashchange', onHashChange);
+    };
+
     if (router.route.name !== 'app') {
       registerOffline();
-      return () => clearTimeout(loadingTimer);
+      return cleanup;
     }
     if (isShareFragment(location.hash)) {
-      void decodeFragment(location.hash).then((result) => {
-        if (result.ok) ui.open({ kind: 'shared', lab: result.lab, readOnly: result.readOnly });
-        else ui.open({ kind: 'message', title: result.title, body: result.detail });
-      });
+      openSharedLink();
     } else {
       const saved = readAutosave();
       if (saved) ui.open({ kind: 'restore', id: saved.id, lab: saved.lab, savedAt: saved.savedAt, progress: saved.progress });
     }
 
     registerOffline();
-    return () => clearTimeout(loadingTimer);
+    return cleanup;
   });
+
+  function openSharedLink() {
+    void decodeFragment(location.hash).then((result) => {
+      if (result.ok) ui.open({ kind: 'shared', lab: result.lab, readOnly: result.readOnly });
+      else ui.open({ kind: 'message', title: result.title, body: result.detail });
+    });
+  }
 
   function registerOffline() {
     if (import.meta.env.PROD && 'serviceWorker' in navigator) {
@@ -134,6 +149,7 @@
   <Dialogs />
 {:else if route.name === 'lab'}
   <LabDetails id={route.id} />
+  <Dialogs />
 {:else if route.name === 'notfound'}
   <Notice title="Page not found">
     <p>There is nothing at this address. Hopwise lives at the front page.</p>
@@ -166,6 +182,8 @@
   <Start />
   <Dialogs />
 {/if}
+
+<Toasts />
 
 {#if ui.dropping}
   <div class="drop" aria-hidden="true">

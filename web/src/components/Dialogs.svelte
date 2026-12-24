@@ -40,11 +40,18 @@
       <button class="btn primary" onclick={() => { const run = confirm.run; ui.close(); run(); }}>{confirm.confirm}</button>
     {/snippet}
   </Dialog>
+{:else if dialog?.kind === 'link'}
+  <Dialog title="Copy this link" description="This browser did not let Hopwise copy it. Select the link below and copy it yourself." onclose={() => ui.close()} width={560}>
+    <input class="field link" readonly value={dialog.url} aria-label="Link to the lab" onfocus={(e) => e.currentTarget.select()} />
+    {#snippet actions()}
+      <button class="btn primary" onclick={() => ui.close()}>Close</button>
+    {/snippet}
+  </Dialog>
 {:else if shared}
   <Dialog
     title="Open a shared lab"
     description="This link holds a lab with {shared.lab.devices.length} {shared.lab.devices.length === 1 ? 'device' : 'devices'}{shared.readOnly ? ', set to open read-only' : ''}. It opens as your own copy and the link stays as it is."
-    onclose={() => { ui.close(); history.replaceState(null, '', location.pathname); ui.view = 'start'; }}
+    onclose={() => { ui.close(); history.replaceState(null, '', location.pathname); ui.view = ui.view === 'workspace' ? 'workspace' : 'start'; }}
     width={480}
   >
     {#if ws.lab.unsaved && ws.lab.devices.length > 0 && ui.view === 'workspace'}
@@ -59,6 +66,7 @@
           const { lab, readOnly } = shared;
           ui.close();
           history.replaceState(null, '', location.pathname);
+          ws.leave();
           await ws.open(lab, { unsaved: true, readOnly });
           ui.view = 'workspace';
         }}
@@ -90,6 +98,11 @@
 {/if}
 
 <style>
+  .link {
+    width: 100%;
+    font-family: var(--font-mono);
+    font-size: 12.5px;
+  }
   .body {
     font-size: 14px;
     color: var(--text-2);
