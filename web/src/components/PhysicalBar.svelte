@@ -1,9 +1,8 @@
 <script lang="ts">
   import { ws } from '../lib/app';
   import { floor } from '../lib/floor.svelte';
-  import { mountOf, placeFromLogical } from '../lib/physical';
+  import { mountOf } from '../lib/physical';
   import { kindIcon } from '../lib/kinds';
-  import { emptyPhysical } from '../lib/types';
   import DeviceGlyph from './DeviceGlyph.svelte';
 
   const tray = $derived(ws.lab.devices.filter((d) => !ws.lab.physical?.places[d.id] && !mountOf(ws.lab.physical, d.id)));
@@ -25,11 +24,7 @@
   }
 
   function placeAll() {
-    if (!editable || tray.length === 0) return;
-    ws.lab.checkpoint();
-    const places = placeFromLogical(ws.lab, ws.lab.physical ?? emptyPhysical());
-    for (const [id, spot] of Object.entries(places)) ws.lab.placeOnPlan(Number(id), spot);
-    floor.fitter?.();
+    ws.placeAllOnPlan();
   }
 
   function addRack(units: number) {

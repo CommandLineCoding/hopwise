@@ -21,6 +21,8 @@ export class LabStore {
   /** True when there are changes that are not in a saved file. */
   unsaved = $state(false);
   readOnly = $state(false);
+  /** True when the lab was opened from a file, or has been saved to one, and has not changed since. */
+  onDisk = $state(false);
 
   private undoStack = $state<string[]>([]);
   private redoStack = $state<string[]>([]);
@@ -41,7 +43,7 @@ export class LabStore {
     }) as LabData;
   }
 
-  load(data: LabData, options: { unsaved?: boolean; readOnly?: boolean; id?: string } = {}) {
+  load(data: LabData, options: { unsaved?: boolean; readOnly?: boolean; id?: string; onDisk?: boolean } = {}) {
     this.id = options.id ?? newLabId();
     this.name = data.name;
     this.devices = data.devices;
@@ -53,6 +55,7 @@ export class LabStore {
     this.physical = data.physical;
     this.unsaved = options.unsaved ?? false;
     this.readOnly = options.readOnly ?? false;
+    this.onDisk = options.onDisk ?? false;
     this.undoStack = [];
     this.redoStack = [];
   }

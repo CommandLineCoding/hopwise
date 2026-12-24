@@ -15,9 +15,14 @@ interface Stored {
   portNames: boolean;
   speed: Speed;
   tips: boolean;
+  /** The device picker and the packet list at the bottom can be folded to a thin bar. */
+  pickerFolded: boolean;
+  pduFolded: boolean;
+  /** Names beside the icons of the tools. */
+  toolLabels: boolean;
 }
 
-const defaults: Stored = { theme: 'system', grid: 'dots', snap: true, termSize: 12, portNames: true, speed: 'normal', tips: true };
+const defaults: Stored = { theme: 'system', grid: 'dots', snap: true, termSize: 12, portNames: true, speed: 'normal', tips: true, pickerFolded: false, pduFolded: false, toolLabels: false };
 
 function read(): Stored {
   try {
@@ -37,6 +42,9 @@ class Settings {
   portNames = $state(true);
   speed = $state<Speed>('normal');
   tips = $state(true);
+  pickerFolded = $state(false);
+  pduFolded = $state(false);
+  toolLabels = $state(false);
 
   constructor() {
     Object.assign(this, read());
@@ -51,6 +59,9 @@ class Settings {
       portNames: this.portNames,
       speed: this.speed,
       tips: this.tips,
+      pickerFolded: this.pickerFolded,
+      pduFolded: this.pduFolded,
+      toolLabels: this.toolLabels,
     };
     try {
       localStorage.setItem(KEY, JSON.stringify(value));

@@ -107,6 +107,10 @@ export const chapters: Chapter[] = [
             caption: 'The workspace after a ping, with the terminal of PC0 open.',
             width: 1100,
           },
+          {
+            t: 'p',
+            text: 'The device picker and the packet list at the bottom each have a Fold button. Folded, they shrink to a bar and the canvas gets the room, and Hopwise remembers the choice. Click the name of the lab in the top left corner to rename it. Next to it, the state of the lab says Not changed for a lab that has no changes, Kept in this browser once it has edits that are not in a file, and Saved to file after it was saved or when it was opened from a file. The tools on the right show their name and key as soon as the pointer is on them, and Settings can show the names beside them all the time. Undo and redo say what they took back, for example "Undone: moved PC0".',
+          },
         ],
       },
     ],
@@ -667,7 +671,7 @@ export const chapters: Chapter[] = [
         blocks: [
           {
             t: 'p',
-            text: 'Choose Physical at the top to see the lab as a floor plan. One square of the grid is 4 m. Devices you add in the Logical view wait in the tray at the bottom until you place them: click one to put it on the plan, or drag it. Place all from the Logical view puts each device where it is in the Logical view, at 12 pixels to the metre. Choose Draw a room and drag on the plan to make a room, then name it and set its size in the panel on the right. Moving a room moves the devices and cable bends inside it.',
+            text: 'Choose Physical at the top to see the lab as a floor plan. One square of the grid is 4 m. Devices you add in the Logical view wait in the tray at the bottom until you place them: click one to put it on the plan, or drag it. When a lab with devices is first shown in the Physical view, a button in the middle, Place all devices from the Logical view, puts each device where it is in the Logical view, at 12 pixels to the metre. The same button is in the tray. Choose Draw a room and drag on the plan to make a room, then name it and set its size in the panel on the right. Moving a room moves the devices and cable bends inside it.',
           },
           {
             t: 'p',
@@ -750,6 +754,10 @@ export const chapters: Chapter[] = [
           {
             t: 'p',
             text: 'When a PDU fails, a message at the bottom of the workspace names the most likely cause. It checks, in order, whether the source has a cable, whether the cable is the right kind, whether both PCs have addresses, and whether they are in the same subnet. Delete all clears the list.',
+          },
+          {
+            t: 'p',
+            text: 'A PDU is one packet that you send. The dot in the Fire column shows how the last one ended, and it is a button: press it to send the same packet again, from the same device to the same one. The packet list is for the Logical view. In the Physical view, which has no tools for sending, it says so.',
           },
         ],
       },

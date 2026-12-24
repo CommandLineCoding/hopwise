@@ -82,7 +82,7 @@
         {#each guide.steps as s, i (i)}
           <li class={{ done: guided.stepDone(guide, i), now: i === current }}>
             <span class="mark" aria-hidden="true">{#if guided.stepDone(guide, i)}<svg viewBox="0 0 12 12" width="12" height="12"><path d="M2.5 6.2l2.4 2.4 4.6-5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" /></svg>{:else}{i + 1}{/if}</span>
-            <span class="text"><span class="sr">{guided.stepDone(guide, i) ? 'Done: ' : i === current ? 'Now: ' : ''}</span>{s.text}</span>
+            <span class="text" title={i === current ? undefined : s.text}><span class="sr">{guided.stepDone(guide, i) ? 'Done: ' : i === current ? 'Now: ' : ''}</span>{s.text}</span>
             {#if s.checks.length === 0}
               <button type="button" class="tick" onclick={() => guided.toggleTick(i)}>{guided.stepDone(guide, i) ? 'Undo' : 'Mark done'}</button>
             {/if}
@@ -95,9 +95,15 @@
           <ul>
             {#each checks as c, i (i)}
               <li>
-                <span class={['dot', { ok: c.result?.ok, bad: c.result && !c.result.ok && guided.showFailure(current) }]} aria-hidden="true"></span>
+                <span class={['state', { ok: c.result?.ok, bad: c.result && !c.result.ok && guided.showFailure(current) }]} aria-hidden="true">
+                  {#if c.result?.ok}
+                    <svg viewBox="0 0 12 12" width="12" height="12"><path d="M2.5 6.2l2.4 2.4 4.6-5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" /></svg>
+                  {:else if c.result && guided.showFailure(current)}
+                    <svg viewBox="0 0 12 12" width="12" height="12"><path d="M3 3l6 6M9 3l-6 6" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" /></svg>
+                  {/if}
+                </span>
                 <span><span class="sr">{c.result?.ok ? 'Passed: ' : c.result && guided.showFailure(current) ? 'Failed: ' : 'Not yet: '}</span>{c.check.label}
-                  {#if c.result && !c.result.ok && c.result.detail && guided.showFailure(current)}<span class="detail">{c.result.detail}</span>{:else if !c.result?.ok}<span class="detail grey">not yet</span>{/if}
+                  {#if c.result && !c.result.ok && c.result.detail && guided.showFailure(current)}<span class="detail">{c.result.detail}</span>{/if}
                 </span>
               </li>
             {/each}
@@ -138,7 +144,7 @@
     gap: 10px;
     width: 40px;
     padding: 8px 0 12px;
-    max-height: calc(100% - 72px - 232px - 72px);
+    max-height: calc(100% - 72px - var(--dock, 232px) - 72px);
     overflow: hidden;
   }
   .vertical {
@@ -156,7 +162,7 @@
     flex-direction: column;
     width: 320px;
     /* Stops above the undo and zoom bar, which is 40px high and 16px off the bottom panels. */
-    max-height: calc(100% - 72px - 232px - 72px);
+    max-height: calc(100% - 72px - var(--dock, 232px) - 72px);
     padding: 12px 15px 15px;
     overflow: auto;
   }
@@ -242,6 +248,15 @@
     color: var(--text);
     font-weight: 600;
   }
+  /* Only the step to do now is shown in full. The others take one line each. */
+  .steps li:not(.now) .text {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .steps li .text {
+    min-width: 0;
+  }
   .steps li.done {
     color: var(--text);
   }
@@ -289,32 +304,35 @@
   }
   .checks li {
     display: grid;
-    grid-template-columns: 10px 1fr;
+    grid-template-columns: 16px 1fr;
     gap: 10px;
     padding: 3px 0;
     font-size: 13px;
   }
-  .dot {
-    width: 7px;
-    height: 7px;
-    margin-top: 6px;
-    border-radius: 1px;
-    background: var(--border-strong, var(--border));
+  /* A tick for a check that passed, a cross for one that failed, and an empty ring for one that has not run. */
+  .state {
+    display: grid;
+    place-items: center;
+    width: 16px;
+    height: 16px;
+    margin-top: 1px;
+    border: 1.5px solid var(--border-strong, var(--border));
+    border-radius: 50%;
+    color: var(--text-2);
   }
-  .dot.ok {
-    background: var(--good);
+  .state.ok {
+    border-color: var(--good);
+    color: var(--good);
   }
-  .dot.bad {
-    background: var(--bad);
+  .state.bad {
+    border-color: var(--bad);
+    color: var(--bad);
   }
   .detail {
     display: block;
     margin-top: 2px;
     font-size: 12px;
     color: var(--text-2);
-  }
-  .grey {
-    font-style: normal;
   }
   .finished {
     margin-top: 12px;

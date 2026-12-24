@@ -593,7 +593,15 @@
   </svg>
 
   {#if plan === undefined || (rooms.length === 0 && placed.length === 0)}
-    <p class="empty">Draw a room with the Room tool, then place the devices from the tray. Cable lengths come from the route along the floor plan.</p>
+    <div class="empty">
+      {#if ws.notOnPlan.length > 0 && !ws.lab.readOnly}
+        <p>This lab has {ws.notOnPlan.length} {ws.notOnPlan.length === 1 ? 'device' : 'devices'} that are not on the floor plan yet.</p>
+        <button class="btn primary" onclick={() => ws.placeAllOnPlan()}>Place all devices from the Logical view</button>
+        <p class="more">Or draw a room with the Room tool and place the devices one by one from the tray.</p>
+      {:else}
+        <p>Draw a room with the Room tool, then place the devices from the tray. Cable lengths come from the route along the floor plan.</p>
+      {/if}
+    </div>
   {/if}
 </div>
 
@@ -800,11 +808,20 @@
     position: absolute;
     top: 50%;
     left: 50%;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 12px;
     max-width: 420px;
     transform: translate(-50%, -50%);
     text-align: center;
     color: var(--text-2);
-    pointer-events: none;
+  }
+  .empty p {
+    margin: 0;
+  }
+  .empty .more {
+    font-size: 13px;
   }
   .chips {
     position: absolute;

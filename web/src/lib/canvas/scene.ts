@@ -857,6 +857,9 @@ export class Scene {
     this.handlers.zoomChanged(next);
   }
 
+  /** How much of the bottom the panels take, with their margin. Folded panels take less. */
+  dock = 232;
+
   /** True while a panel sits beside the drawing, so the tools and the panel are not on top of it. */
   panelBeside = false;
 
@@ -864,7 +867,7 @@ export class Scene {
   fit() {
     // Keep clear of the tool island on the right and the bars at the bottom. When a panel sits beside the
     // drawing, the tools are outside it too, so less room is kept on the right.
-    const margin = { top: 90, right: this.panelBeside ? 32 : 100, bottom: 270, left: 56 };
+    const margin = { top: 90, right: this.panelBeside ? 32 : 100, bottom: this.dock + 38, left: 56 };
     const devices = this.model?.devices ?? [];
     if (devices.length === 0) {
       this.zoom = 1;
@@ -898,7 +901,7 @@ export class Scene {
       const x = this.world.x + d.x * this.zoom;
       const y = this.world.y + d.y * this.zoom;
       const halfW = (ICON_W / 2) * this.zoom;
-      return x - halfW < 16 || x + halfW > width - (this.panelBeside ? 16 : 72) || y - ICON_H * this.zoom < 16 || y + ICON_H * this.zoom > height - 240;
+      return x - halfW < 16 || x + halfW > width - (this.panelBeside ? 16 : 72) || y - ICON_H * this.zoom < 16 || y + ICON_H * this.zoom > height - this.dock - 8;
     });
     if (hidden) this.fit();
     else this.updateGrid();

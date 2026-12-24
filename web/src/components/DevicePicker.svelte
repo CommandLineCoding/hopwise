@@ -1,6 +1,7 @@
 <script lang="ts">
-  import { onMount } from 'svelte';
+  import { onMount, tick } from 'svelte';
   import { ws } from '../lib/app';
+  import { settings } from '../lib/settings.svelte';
   import { categories, connections, type ConnectionType, type Model } from '../lib/kinds';
   import DeviceGlyph from './DeviceGlyph.svelte';
   import Icon from './Icon.svelte';
@@ -9,7 +10,7 @@
   let category = $state<CategoryId>('network');
   let typeId = $state<Record<string, string>>({ network: 'switches', end: 'pcs' });
   let query = $state('');
-  let search: HTMLInputElement;
+  let search = $state<HTMLInputElement>();
 
   const current = $derived(categories.find((c) => c.id === category));
   const activeType = $derived(current?.types.find((t) => t.id === typeId[category]) ?? current?.types[0]);
@@ -20,7 +21,14 @@
   });
 
   onMount(() => {
-    const focus = () => search?.focus();
+    const focus = () => {
+      // Ctrl K opens a folded panel first.
+      if (settings.pickerFolded) {
+        settings.pickerFolded = false;
+        settings.save();
+      }
+      void tick().then(() => search?.focus());
+    };
     window.addEventListener('hopwise:search', focus);
     return () => window.removeEventListener('hopwise:search', focus);
   });
@@ -54,7 +62,14 @@
   const activeConnection = $derived(connections.find((c) => c.id === ws.connection) ?? connections[0]);
 </script>
 
+{#if settings.pickerFolded}
+  <section class="folded island" aria-label="Devices">
+    <strong>Devices</strong>
+    <button class="btn plain" onclick={() => { settings.pickerFolded = false; settings.save(); }} aria-expanded="false">Show devices</button>
+  </section>
+{:else}
 <section class="picker island" aria-label="Devices">
+  <button class="fold btn plain" onclick={() => { settings.pickerFolded = true; settings.save(); }} aria-expanded="true" title="Fold this panel to give the canvas more room">Fold</button>
   <div class="side">
     <label class="search">
       <Icon name="search" size={16} />
@@ -115,14 +130,34 @@
     {/if}
   </div>
 </section>
+{/if}
 
 <style>
+  .folded {
+    display: flex;
+    flex: 760 1 0;
+    align-items: center;
+    justify-content: space-between;
+    height: 40px;
+    padding: 0 8px 0 16px;
+    font-size: 14px;
+  }
   .picker {
+    position: relative;
     display: flex;
     flex: 760 1 0;
     min-width: 0;
     padding: 9px 11px 11px;
     gap: 0;
+  }
+  .fold {
+    position: absolute;
+    top: 6px;
+    right: 8px;
+    z-index: 1;
+    height: 26px;
+    padding: 0 10px;
+    font-size: 12.5px;
   }
   .side {
     display: flex;
@@ -181,12 +216,14 @@
     flex-direction: column;
     min-width: 0;
     gap: 10px;
-    overflow: hidden;
+    overflow-x: hidden;
+    overflow-y: auto;
   }
   .types {
     display: flex;
     flex: none;
-    gap: 8px;
+    flex-wrap: wrap;
+    gap: 6px 8px;
   }
   .type,
   .conn {

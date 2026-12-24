@@ -6,6 +6,8 @@
   import { router } from '../lib/router.svelte';
   import { sim } from '../lib/sim.svelte';
   import { isTyping, usesSpace } from '../lib/keys';
+  import { labNameFromFile } from '../lib/labfile';
+  import { saveStatus } from '../lib/savestate';
   import { ui } from '../lib/ui.svelte';
   import type { Tool } from '../lib/workspace.svelte';
   import Canvas from './Canvas.svelte';
@@ -176,7 +178,27 @@
   }
   const shownZoom = $derived(Math.round((floor.on ? floor.zoom : ws.zoom) * 100));
 
-  const status = $derived(ws.lab.readOnly ? 'Read only' : ws.lab.unsaved ? 'Not saved' : 'Saved');
+  const status = $derived(saveStatus(ws.lab));
+
+  const focusAndSelect = (el: HTMLInputElement) => {
+    el.focus();
+    el.select();
+  };
+
+  // A click on the file name renames the lab.
+  let renamingLab = $state(false);
+  let labName = $state('');
+  function startLabRename() {
+    if (ws.lab.readOnly) return;
+    labName = ws.lab.name;
+    renamingLab = true;
+  }
+  function finishLabRename(keep: boolean) {
+    if (!renamingLab) return;
+    renamingLab = false;
+    const next = labNameFromFile(labName);
+    if (keep && next !== ws.lab.name) ws.renameLab(next);
+  }
   const diagnosis = $derived(ws.diagnosis);
   const detail = $derived(sim.detail);
   const finished = $derived(sim.finished);
@@ -188,7 +210,11 @@
    * The canvas ends where the panel on the right begins, when the window is wide enough, so the panel never covers a
    * device. The panel is 460 px wide with 16 px around it, and the tools sit 48 px wide beside it.
    */
-  const labRight = $derived(!floor.on && windowWidth >= 1200 && (ws.panelDevice !== null || sim.mode === 'simulation') ? 544 : 0);
+  const labRight = $derived(!floor.on && windowWidth >= 1200 && (ws.panelDevice !== null || sim.mode === 'simulation') ? 496 + (settings.toolLabels ? 176 : 48) : 0);
+  /** The space the panels at the bottom take. Folded to bars they take little, and the canvas can use the rest. */
+  const pickerOpen = $derived(floor.on || !settings.pickerFolded);
+  const dockOpen = $derived(pickerOpen || !settings.pduFolded);
+  const dock = $derived(dockOpen ? 232 : 56);
   const empty = $derived(ws.lab.devices.length === 0 && ws.lab.notes.length === 0);
 
   function openPanelConfig(device: number) {
@@ -199,18 +225,22 @@
 
 <svelte:window onkeydown={onKey} onclick={onWindowClick} bind:innerWidth={windowWidth} />
 
-<main class={["workspace", { simulating: sim.mode === 'simulation' }]}>
+<main class={["workspace", { simulating: sim.mode === 'simulation' }]} style:--dock="{dock}px" style:--dock-h="{dockOpen ? 216 : 40}px">
   {#if floor.on && floor.rack !== null}
     <RackView left={labLeft} />
   {:else if floor.on}
     <FloorPlan left={labLeft} />
   {:else}
-    <Canvas left={labLeft} right={labRight} />
+    <Canvas left={labLeft} right={labRight} {dock} />
   {/if}
 
   <div class="menu-island island" bind:this={menu}>
     <button class="burger" onclick={() => (ui.menuOpen = !ui.menuOpen)} aria-label="Main menu" aria-expanded={ui.menuOpen} aria-haspopup="menu"><Icon name="menu" /></button>
-    <span class="file mono" title={ws.lab.name}>{ws.lab.name}.clc</span>
+    {#if renamingLab}
+      <input class="file-input mono" bind:value={labName} maxlength="80" aria-label="Lab name" onblur={() => finishLabRename(true)} onkeydown={(e) => { if (e.key === 'Enter') { e.preventDefault(); finishLabRename(true); } else if (e.key === 'Escape') { e.stopPropagation(); finishLabRename(false); } }} {@attach focusAndSelect} />
+    {:else}
+      <button class="file mono" title={ws.lab.readOnly ? ws.lab.name : 'Rename the lab'} onclick={startLabRename}>{ws.lab.name}.clc</button>
+    {/if}
     <span class={["saved", { unsaved: ws.lab.unsaved }]}>{status}</span>
 
     {#if ui.menuOpen}
@@ -249,16 +279,15 @@
   </div>
 
   {#if !floor.on}
-  <div class={["tools island", { beside: ws.panelDevice !== null || sim.mode === 'simulation' }]} role="toolbar" aria-label="Tools" aria-orientation="vertical">
+  <div class={["tools island", { beside: ws.panelDevice !== null || sim.mode === 'simulation', labelled: settings.toolLabels }]} role="toolbar" aria-label="Tools" aria-orientation="vertical">
     {#each tools as t (t.id)}
       <button class={["tool", { on: t.id === ws.tool && ws.connection === 'none' && !ws.placing }]}
-       
         disabled={t.disabled}
         aria-pressed={t.id === ws.tool && ws.connection === 'none' && !ws.placing}
         aria-label={t.label}
-        title={t.key ? `${t.label} (${t.key})` : t.label}
+        data-tip={settings.toolLabels ? undefined : t.key ? `${t.label} (${t.key})` : t.label}
         onclick={() => chooseTool(t.id)}
-      ><Icon name={t.icon} /></button>
+      ><Icon name={t.icon} />{#if settings.toolLabels}<span class="name">{t.label}</span>{#if t.key}<kbd>{t.key}</kbd>{/if}{/if}</button>
     {/each}
   </div>
   {/if}
@@ -392,8 +421,28 @@
   .file {
     max-width: 220px;
     overflow: hidden;
+    padding: 2px 4px;
+    border: 0;
+    border-radius: 4px;
+    background: transparent;
+    color: var(--text);
     text-overflow: ellipsis;
     white-space: nowrap;
+    font-family: var(--font-ui);
+    font-size: 14px;
+    font-weight: 600;
+  }
+  .file:hover {
+    background: var(--surface-2);
+  }
+  .file-input {
+    width: 200px;
+    height: 26px;
+    padding: 0 6px;
+    border: 1px solid var(--accent);
+    border-radius: 4px;
+    background: var(--surface);
+    color: var(--text);
     font-family: var(--font-ui);
     font-size: 14px;
     font-weight: 600;
@@ -476,7 +525,7 @@
     left: calc(50% + 122px);
     z-index: 5;
   }
-  @media (max-width: 1360px) {
+  @media (max-width: 1400px) {
     .simbar {
       top: 64px;
       left: 50%;
@@ -557,7 +606,11 @@
   .tools.beside {
     right: 488px;
   }
+  .tools.labelled {
+    width: 176px;
+  }
   .tool {
+    position: relative;
     display: flex;
     align-items: center;
     justify-content: center;
@@ -568,6 +621,46 @@
     border-radius: 7px;
     background: transparent;
     color: var(--text);
+  }
+  .tools.labelled .tool {
+    width: 100%;
+    justify-content: flex-start;
+    gap: 8px;
+    padding: 0 8px;
+    font-size: 13px;
+  }
+  .tool .name {
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    text-align: left;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .tool kbd {
+    padding: 0 5px;
+    border: 1px solid var(--border);
+    border-radius: 4px;
+    font-family: var(--font-mono);
+    font-size: 11px;
+    color: var(--text-2);
+  }
+  /* The name and the key show at once, without the wait that a title has. */
+  .tool[data-tip]:hover::after,
+  .tool[data-tip]:focus-visible::after {
+    content: attr(data-tip);
+    position: absolute;
+    top: 50%;
+    right: calc(100% + 10px);
+    z-index: 10;
+    padding: 4px 8px;
+    border-radius: 6px;
+    background: var(--text);
+    color: var(--surface);
+    font-size: 12.5px;
+    transform: translateY(-50%);
+    white-space: nowrap;
+    pointer-events: none;
   }
   .tool:hover:not(:disabled) {
     background: var(--surface-2);
@@ -582,7 +675,7 @@
   .zoom {
     position: absolute;
     left: 16px;
-    bottom: 248px;
+    bottom: calc(var(--dock, 232px) + 16px);
     z-index: 4;
     display: flex;
     align-items: center;
@@ -721,6 +814,7 @@
     z-index: 4;
     display: flex;
     gap: 16px;
-    height: 216px;
+    height: var(--dock-h, 216px);
+    align-items: flex-end;
   }
 </style>

@@ -1,5 +1,5 @@
 <script lang="ts">
-  let { left = 0, right = 0 }: { left?: number; right?: number } = $props();
+  let { left = 0, right = 0, dock = 232 }: { left?: number; right?: number; dock?: number } = $props();
 
   import { withLeases } from '../lib/addressing';
   import { offersWifi } from '../lib/types';
@@ -234,6 +234,25 @@
     });
   });
 
+  // The panels at the bottom were folded or opened, or the window got shorter, so a device may be covered.
+  let lastDock: number | null = null;
+  $effect(() => {
+    const now = dock;
+    if (scene) scene.dock = now;
+    if (lastDock === null || now === lastDock) {
+      lastDock = now;
+      return;
+    }
+    lastDock = now;
+    void tick().then(() => requestAnimationFrame(() => ws.canvas?.fitIfClipped()));
+  });
+
+  let resizeTimer: ReturnType<typeof setTimeout> | undefined;
+  function onResize() {
+    clearTimeout(resizeTimer);
+    resizeTimer = setTimeout(() => requestAnimationFrame(() => ws.canvas?.fitIfClipped()), 150);
+  }
+
   // A panel opened or closed on the right. The drawing is resized, and fitted again if a device is now hidden.
   let lastRight: number | null = null;
   $effect(() => {
@@ -375,7 +394,7 @@
   const promptDevice = $derived(portPrompt ? ws.lab.device(portPrompt.device) : undefined);
 </script>
 
-<svelte:window onpointerdown={(e) => { if (e.button !== 2 && (menu || linkMenu) && outsideMenu(e.target)) closeMenu(); }} onkeydowncapture={closeMenuOnEscape} />
+<svelte:window onpointerdown={(e) => { if (e.button !== 2 && (menu || linkMenu) && outsideMenu(e.target)) closeMenu(); }} onkeydowncapture={closeMenuOnEscape} onresize={onResize} />
 
 <div
   class="stage"
