@@ -43,6 +43,7 @@ test('a ping from a PC terminal gets an answer, and the guide ticks the step', a
 });
 
 test('the report asks who made it and opens a page of its own to print', async ({ page }) => {
+  const problems = watchForProblems(page);
   await page.goto('/library/first-ping-and-arp');
   await page.getByRole('button', { name: 'Open in Hopwise' }).click();
   await expect(page.locator('canvas')).toHaveCount(1);
@@ -55,7 +56,7 @@ test('the report asks who made it and opens a page of its own to print', async (
   await page.getByRole('button', { name: 'Print' }).click();
   const frame = page.locator('iframe');
   // The report is built after the checks run, the configurations are read and the picture is drawn, which is slow without a graphics card.
-  await expect(frame).toHaveCount(1, { timeout: 30_000 });
+  await expect(frame, `Problems on the page: ${problems.join(' / ')}`).toHaveCount(1, { timeout: 30_000 });
   const html = await frame.evaluate((el) => (el as HTMLIFrameElement).srcdoc);
   expect(html).toContain('Name: Asha Menon');
 });

@@ -17,6 +17,23 @@ function blobToDataUrl(blob: Blob): Promise<string> {
   });
 }
 
+/** Gives up on slow work, so that a report is still made when the picture or a device is slow to answer. */
+function within<T>(work: Promise<T>, ms: number): Promise<T> {
+  return new Promise((resolve, reject) => {
+    const timer = setTimeout(() => reject(new Error('timed out')), ms);
+    work.then(
+      (value) => {
+        clearTimeout(timer);
+        resolve(value);
+      },
+      (error) => {
+        clearTimeout(timer);
+        reject(error);
+      },
+    );
+  });
+}
+
 /** Who wrote the report. It is asked for when the report is printed, and it is not kept anywhere. */
 export interface Author {
   name: string;
@@ -109,13 +126,13 @@ ${notes}
 
 /** Builds the report, shows it to the printer, and removes it again. */
 export async function printReport(author?: Author): Promise<void> {
-  if (ws.lab.guide) await guided.run(ws.lab);
+  if (ws.lab.guide) await within(guided.run(ws.lab), 8000).catch(() => undefined);
   // What a lab record asks for: the configuration of each router and switch.
   const configs: Record<number, string> = {};
   for (const d of ws.lab.devices) {
     if (d.kind !== 'router' && d.kind !== 'switch') continue;
     try {
-      const out = await sim.probe(d.id, ['enable', 'show running-config']);
+      const out = await within(sim.probe(d.id, ['enable', 'show running-config']), 4000);
       const text = extractConfig(out);
       if (text) configs[d.id] = text;
     } catch {
@@ -124,7 +141,7 @@ export async function printReport(author?: Author): Promise<void> {
   }
   let picture: string | null = null;
   try {
-    const blob = await ws.canvas?.exportPng();
+    const blob = await within(Promise.resolve(ws.canvas?.exportPng()), 5000);
     if (blob) picture = await blobToDataUrl(blob);
   } catch {
     picture = null;
