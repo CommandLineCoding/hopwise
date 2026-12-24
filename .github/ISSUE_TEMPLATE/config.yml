@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Share a lab
+    url: https://github.com/CommandLineCoding/hopwise/blob/main/labs/community/README.md
+    about: Labs are added with a pull request. This page says how.
+  - name: Report a security vulnerability
+    url: https://github.com/CommandLineCoding/hopwise/security/advisories/new
+    about: Please report vulnerabilities privately, not as a public issue.
