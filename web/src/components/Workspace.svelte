@@ -32,14 +32,12 @@
   import { copyPicture } from '../lib/files';
   import type { UiIconName } from '../lib/uiicons';
 
-  const tools: { id: Tool | 'draw' | 'complex'; icon: UiIconName; label: string; key?: string; disabled?: boolean }[] = [
+  const tools: { id: Tool; icon: UiIconName; label: string; key?: string }[] = [
     { id: 'select', icon: 'select', label: 'Select', key: 'V' },
     { id: 'inspect', icon: 'inspect', label: 'Inspect', key: 'I' },
     { id: 'delete', icon: 'delete', label: 'Delete', key: 'Del' },
     { id: 'note', icon: 'note', label: 'Add a note', key: 'N' },
-    { id: 'draw', icon: 'draw', label: 'Draw shapes (not in this version yet)', disabled: true },
     { id: 'pdu', icon: 'simple-pdu', label: 'Send a simple PDU' },
-    { id: 'complex', icon: 'complex-pdu', label: 'Complex PDU (not in this version yet)', disabled: true },
   ];
 
   let menu: HTMLDivElement;
@@ -158,7 +156,6 @@
   }
 
   function chooseTool(id: string) {
-    if (id === 'draw' || id === 'complex') return;
     ws.setTool(ws.tool === id && id !== 'select' ? 'select' : (id as Tool));
   }
 
@@ -297,7 +294,6 @@
   <div class={["tools island", { beside: ws.panelDevice !== null || sim.mode === 'simulation', labelled: settings.toolLabels }]} role="toolbar" aria-label="Tools" aria-orientation="vertical">
     {#each tools as t (t.id)}
       <button class={["tool", { on: t.id === ws.tool && ws.connection === 'none' && !ws.placing }]}
-        disabled={t.disabled}
         aria-pressed={t.id === ws.tool && ws.connection === 'none' && !ws.placing}
         aria-label={t.label}
         data-tip={settings.toolLabels ? undefined : t.key ? `${t.label} (${t.key})` : t.label}
@@ -683,9 +679,6 @@
   .tool.on {
     background: var(--surface-3);
     color: var(--accent);
-  }
-  .tool:disabled {
-    opacity: 0.4;
   }
   .zoom {
     position: absolute;
