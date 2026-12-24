@@ -54,7 +54,8 @@ test('the report asks who made it and opens a page of its own to print', async (
   await page.getByLabel('Name').fill('Asha Menon');
   await page.getByRole('button', { name: 'Print' }).click();
   const frame = page.locator('iframe');
-  await expect(frame).toHaveCount(1);
+  // The report is built after the checks run, the configurations are read and the picture is drawn, which is slow without a graphics card.
+  await expect(frame).toHaveCount(1, { timeout: 30_000 });
   const html = await frame.evaluate((el) => (el as HTMLIFrameElement).srcdoc);
   expect(html).toContain('Name: Asha Menon');
 });
