@@ -44,19 +44,27 @@ test('a ping from a PC terminal gets an answer, and the guide ticks the step', a
 
 test('the report asks who made it and opens a page of its own to print', async ({ page }) => {
   const problems = watchForProblems(page);
+  // The page that is printed is removed again once the printer is done, which can be at once in a browser
+  // with no printer. So the page is kept as soon as it is added.
+  await page.addInitScript(() => {
+    new MutationObserver((records) => {
+      for (const record of records) {
+        for (const node of record.addedNodes) {
+          if (node instanceof HTMLIFrameElement) (window as unknown as { reportPage: string }).reportPage = node.srcdoc;
+        }
+      }
+    }).observe(document, { childList: true, subtree: true });
+  });
   await page.goto('/library/first-ping-and-arp');
   await page.getByRole('button', { name: 'Open in Hopwise' }).click();
   await expect(page.locator('canvas')).toHaveCount(1);
-  await page.evaluate(() => {
-    window.print = () => undefined;
-  });
   await page.getByRole('button', { name: 'Main menu' }).click();
   await page.getByRole('menuitem', { name: /Print lab report/ }).click();
   await page.getByLabel('Name').fill('Asha Menon');
   await page.getByRole('button', { name: 'Print' }).click();
-  const frame = page.locator('iframe');
-  // The report is built after the checks run, the configurations are read and the picture is drawn, which is slow without a graphics card.
-  await expect(frame, `Problems on the page: ${problems.join(' / ')}`).toHaveCount(1, { timeout: 30_000 });
-  const html = await frame.evaluate((el) => (el as HTMLIFrameElement).srcdoc);
+  await page.waitForFunction(() => 'reportPage' in window, undefined, { timeout: 30_000 });
+  const html = await page.evaluate(() => (window as unknown as { reportPage: string }).reportPage);
   expect(html).toContain('Name: Asha Menon');
+  expect(html).toContain('Configuration of the routers and switches');
+  expect(problems).toEqual([]);
 });
