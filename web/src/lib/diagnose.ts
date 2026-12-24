@@ -1,6 +1,7 @@
 import { withLeases } from './addressing';
 import type { PcSnapshot, PduView } from './engine/protocol';
 import type { LabStore } from './lab.svelte';
+import { linkDownText } from './linkcause';
 import { hasRadio, isHost, type LabDevice } from './types';
 
 export interface Diagnosis {
@@ -41,12 +42,7 @@ export function diagnose(lab: LabStore, pdu: PduView, linkUp: Record<number, boo
   if (!srcCable && !onWifi(source)) {
     return { title: head, body: hasRadio(source) ? wifiHint(source) : `${source.name} has no cable plugged in. Choose Connections and join it to a switch.` };
   }
-  if (srcCable && linkUp[srcCable.id] === false) {
-    return {
-      title: head,
-      body: `The cable from ${source.name} is the wrong type for the device at the other end, so the link is down. Replace it with a ${srcCable.cable === 'straight' ? 'cross-over' : 'straight-through'} cable.`,
-    };
-  }
+  if (srcCable && linkUp[srcCable.id] === false) return { title: head, ...linkDownText(lab, srcCable, source, 'source') };
 
   const s = source.config;
   const t = target.config;
@@ -84,9 +80,7 @@ export function diagnose(lab: LabStore, pdu: PduView, linkUp: Record<number, boo
   }
   const tgtCable = cable(target);
   if (!tgtCable && !onWifi(target) && !(target.kind === 'wireless_router' && onWifi(source))) return { title: head, body: hasRadio(target) ? wifiHint(target) : `${target.name} has no cable plugged in.` };
-  if (tgtCable && linkUp[tgtCable.id] === false) {
-    return { title: head, body: `The cable from ${target.name} is the wrong type, so its link is down. Replace it with a ${tgtCable.cable === 'straight' ? 'cross-over' : 'straight-through'} cable.` };
-  }
+  if (tgtCable && linkUp[tgtCable.id] === false) return { title: head, ...linkDownText(lab, tgtCable, target, 'target') };
   const sameNet = sameSubnet(s.ip, targetIp, s.mask);
   if (!sameNet && !hasRouter) {
     return {
