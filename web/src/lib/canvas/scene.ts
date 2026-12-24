@@ -7,9 +7,11 @@ import {
   ICON_W,
   insideIcon,
   pointAlong,
-  portLabelPoint,
+  placePortLabels,
+  portKey,
   routeAll,
   routeCable,
+  type PortEnd,
   type Pt,
 } from '../geometry';
 import type { Proto } from '../engine/protocol';
@@ -482,10 +484,25 @@ export class Scene {
     return a && b ? routeCable(a, b) : null;
   }
 
+  /** Where each port name goes, so no two names, and no name and an icon or a line of text, are on top of one another. */
+  private portSpots(model: SceneModel): Map<string, Pt> {
+    const paths = new Map<number, Pt[]>();
+    const ends: PortEnd[] = [];
+    for (const link of model.links) {
+      const path = this.pathFor(link, model);
+      if (!path) continue;
+      paths.set(link.id, path);
+      ends.push({ link: link.id, atStart: true, port: link.a.port, device: link.a.device }, { link: link.id, atStart: false, port: link.b.port, device: link.b.device });
+    }
+    const devices = model.devices.map((d) => ({ id: d.id, x: d.x, y: d.y, kind: d.kind, lines: [d.name, d.config?.ip ?? ''] }));
+    return placePortLabels(devices, ends, paths);
+  }
+
   private drawCables(model: SceneModel) {
     const g = this.cables;
     g.clear();
     this.labelLayer.removeChildren().forEach((c) => c.destroy());
+    const portSpots = model.showPortNames ? this.portSpots(model) : null;
     for (const link of model.links) {
       const path = this.pathFor(link, model);
       if (!path) continue;
@@ -507,21 +524,11 @@ export class Scene {
         const state = model.portStates[`${end.device}:${end.port}`];
         const dot = !up ? this.colors.bad : state === 'blocking' ? '#e8590c' : state ? '#f59f00' : this.colors.good;
         g.circle(p.x, p.y, state ? 5 : 3.5).fill(dot).stroke({ width: 1, color: this.colors.text });
-        if (model.showPortNames) {
-          const end = atStart ? link.a : link.b;
-          const at = portLabelPoint(path, atStart);
+        const at = portSpots?.get(portKey(link.id, atStart));
+        if (model.showPortNames && at) {
           const label = makeText(end.port, 12, 400, this.colors.text2);
-          const vertical = Math.abs((path[atStart ? 1 : path.length - 2].x - p.x)) < 1;
-          if (vertical) {
-            // On the side of the icon the cable is on, so neighbouring labels do not meet.
-            const owner = model.devices.find((d) => d.id === end.device);
-            const left = owner !== undefined && p.x < owner.x - 1;
-            label.anchor.set(left ? 1 : 0, 0.5);
-            label.position.set(at.x + (left ? -7 : 7), at.y);
-          } else {
-            label.anchor.set(0.5);
-            label.position.set(at.x, at.y - 11);
-          }
+          label.anchor.set(0.5);
+          label.position.set(at.x, at.y);
           this.labelLayer.addChild(label);
         }
       }

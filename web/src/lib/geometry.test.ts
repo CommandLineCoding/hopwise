@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { distanceToPath, pathLength, pointAlong, routeAll, routeCable } from './geometry';
+import { deviceTextBoxes, placePortLabels, portKey, portLabelBox, pathLength, pointAlong, distanceToPath, routeAll, routeCable } from './geometry';
 
 describe('cable routes', () => {
   it('runs straight when the devices are level', () => {
@@ -101,5 +101,87 @@ describe('routeAll', () => {
 
   it('skips a cable whose device is missing', () => {
     expect(routeAll([{ id: 1, x: 0, y: 0, kind: 'pc' as const }], [{ id: 4, a: 1, b: 2 }]).size).toBe(0);
+  });
+});
+
+describe('port names', () => {
+  type Dev = { id: number; x: number; y: number; kind: 'router' | 'pc'; name: string; lines: string[] };
+  const dev = (id: number, x: number, y: number, kind: 'router' | 'pc', name: string, ip = ''): Dev => ({ id, x, y, kind, name, lines: [name, ip] });
+
+  /** Every place where a port name sits on an icon, a line of text, or another port name. */
+  function collisions(devices: Dev[], links: { id: number; a: number; b: number; pa: string; pb: string }[]): string[] {
+    const routes = routeAll(devices, links);
+    const ends = links.flatMap((l) => [
+      { link: l.id, atStart: true, port: l.pa, device: l.a },
+      { link: l.id, atStart: false, port: l.pb, device: l.b },
+    ]);
+    const spots = placePortLabels(devices, ends, routes);
+    const touch = (a: { x1: number; y1: number; x2: number; y2: number }, b: typeof a) => a.x1 < b.x2 && a.x2 > b.x1 && a.y1 < b.y2 && a.y2 > b.y1;
+    const boxes = ends.map((e) => ({ name: `${devices.find((d) => d.id === e.device)!.name}.${e.port}`, box: portLabelBox(e.port, spots.get(portKey(e.link, e.atStart))!) }));
+    const found: string[] = [];
+    boxes.forEach((p, i) => {
+      for (const q of boxes.slice(i + 1)) if (touch(p.box, q.box)) found.push(`${p.name} on ${q.name}`);
+      for (const d of devices) {
+        if (touch(p.box, { x1: d.x - 32, x2: d.x + 32, y1: d.y - 28, y2: d.y + 28 })) found.push(`${p.name} on the icon of ${d.name}`);
+        for (const t of deviceTextBoxes(d)) if (touch(p.box, t)) found.push(`${p.name} on the text of ${d.name}`);
+      }
+    });
+    return found;
+  }
+
+  /** Three routers in a row, each joined to the next and the first to the last, with a PC on each end. */
+  function threeRouters(gapA: number, gapB: number, dy2 = 0, dy3 = 0) {
+    const devices = [
+      dev(1, 300, 200, 'router', 'R1'),
+      dev(2, 300 + gapA, 200 + dy2, 'router', 'R2'),
+      dev(3, 300 + gapA + gapB, 200 + dy3, 'router', 'R3'),
+      dev(4, 150, 80, 'pc', 'PC0', '192.168.1.10'),
+      dev(5, 450 + gapA + gapB, 80, 'pc', 'PC1', '192.168.3.10'),
+    ];
+    const links = [
+      { id: 1, a: 1, b: 2, pa: 'g0/0', pb: 'g0/0' },
+      { id: 2, a: 2, b: 3, pa: 'g0/1', pb: 'g0/0' },
+      { id: 3, a: 1, b: 3, pa: 'g0/1', pb: 'g0/1' },
+      { id: 4, a: 4, b: 1, pa: 'eth0', pb: 'g0/2' },
+      { id: 5, a: 5, b: 3, pa: 'eth0', pb: 'g0/2' },
+    ];
+    return { devices, links };
+  }
+
+  it('do not touch each other, an icon or a line of text, with three routers close together', () => {
+    const { devices, links } = threeRouters(156, 156);
+    expect(collisions(devices, links)).toEqual([]);
+  });
+
+  it('keep clear in a grid of three-router layouts', () => {
+    const bad: string[] = [];
+    for (const a of [140, 160, 200, 240]) {
+      for (const b of [140, 160, 200, 240]) {
+        for (const dy2 of [0, 48, -48]) {
+          for (const dy3 of [0, 96]) {
+            const { devices, links } = threeRouters(a, b, dy2, dy3);
+            const found = collisions(devices, links);
+            if (found.length) bad.push(`${a},${b},${dy2},${dy3}: ${found[0]}`);
+          }
+        }
+      }
+    }
+    expect(bad).toEqual([]);
+  });
+
+  it('no cable runs through a router that is not at its end', () => {
+    const { devices, links } = threeRouters(160, 160);
+    const routes = routeAll(devices, links);
+    for (const l of links) {
+      for (const d of devices) {
+        if (d.id === l.a || d.id === l.b) continue;
+        const path = routes.get(l.id)!;
+        for (let i = 1; i < path.length; i++) {
+          const [p, q] = [path[i - 1], path[i]];
+          const inside = Math.max(p.x, q.x) > d.x - 32 && Math.min(p.x, q.x) < d.x + 32 && Math.max(p.y, q.y) > d.y - 28 && Math.min(p.y, q.y) < d.y + 28;
+          expect(inside, `cable ${l.pa}-${l.pb} runs through ${d.name}`).toBe(false);
+        }
+      }
+    }
   });
 });

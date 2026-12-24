@@ -304,3 +304,143 @@ export function routeAll(devices: RoutedDevice[], links: RoutedLink[]): Map<numb
   }
   return result;
 }
+
+/** True when an icon centred at `p` would sit on top of a device that is already at `others`. */
+function overlaps(p: Pt, others: Pt[]): boolean {
+  return others.some((o) => Math.abs(o.x - p.x) < ICON_W + 16 && Math.abs(o.y - p.y) < ICON_H + 40);
+}
+
+/**
+ * The spot nearest to `want` where a new device does not sit on another one. It looks outwards in rings,
+ * one grid step at a time, and keeps to the grid.
+ */
+export function nearestFreeSpot(want: Pt, others: Pt[], step: number): Pt {
+  if (!overlaps(want, others)) return want;
+  for (let ring = 1; ring < 40; ring++) {
+    let best: Pt | null = null;
+    let bestDistance = Infinity;
+    for (let dx = -ring; dx <= ring; dx++) {
+      for (let dy = -ring; dy <= ring; dy++) {
+        if (Math.max(Math.abs(dx), Math.abs(dy)) !== ring) continue;
+        const p = { x: want.x + dx * step, y: want.y + dy * step };
+        const d = Math.hypot(dx, dy);
+        if (d < bestDistance && !overlaps(p, others)) {
+          best = p;
+          bestDistance = d;
+        }
+      }
+    }
+    if (best) return best;
+  }
+  return want;
+}
+
+// Port names beside the cables
+
+/** Width of a text of `chars` letters at the sizes the canvas uses, a little generous so two never touch. */
+const CHAR_W = 7;
+const LABEL_H = 14;
+
+interface Box {
+  x1: number;
+  y1: number;
+  x2: number;
+  y2: number;
+}
+
+const boxOf = (cx: number, cy: number, w: number, h: number): Box => ({ x1: cx - w / 2, y1: cy - h / 2, x2: cx + w / 2, y2: cy + h / 2 });
+const touch = (a: Box, b: Box) => a.x1 < b.x2 && a.x2 > b.x1 && a.y1 < b.y2 && a.y2 > b.y1;
+
+/** A device with the lines of text that hang under its icon, so port names keep off them. */
+export interface LabelledDevice extends RoutedDevice {
+  lines?: string[];
+}
+
+export interface PortEnd {
+  link: number;
+  /** True for the first point of the cable's route, false for the last. */
+  atStart: boolean;
+  port: string;
+  device: number;
+}
+
+export const portKey = (link: number, atStart: boolean) => `${link}:${atStart ? 'a' : 'b'}`;
+
+/** The piece of a path that the point `distance` along it lies on. */
+function segmentAt(path: Pt[], distance: number): Seg {
+  let left = distance;
+  for (let i = 1; i < path.length; i++) {
+    const len = Math.hypot(path[i].x - path[i - 1].x, path[i].y - path[i - 1].y);
+    if (left <= len || i === path.length - 1) return { x1: path[i - 1].x, y1: path[i - 1].y, x2: path[i].x, y2: path[i].y };
+    left -= len;
+  }
+  return { x1: path[0].x, y1: path[0].y, x2: path[0].x, y2: path[0].y };
+}
+
+/** Boxes for the text under an icon: the name, then an address. */
+function textBoxes(d: LabelledDevice): Box[] {
+  return (d.lines ?? []).filter(Boolean).map((line, i) => boxOf(d.x, d.y + HALF_H + 14 + i * 20, line.length * 8 + 6, 18));
+}
+
+/**
+ * Where each port name goes, as the centre of its text. A name sits beside its cable, close to the icon.
+ * When that spot is taken by an icon, a line of text, another port name or another cable, it moves along
+ * the cable, or to the other side of it, to the first spot that is free.
+ */
+export function placePortLabels(devices: LabelledDevice[], ends: PortEnd[], routes: Map<number, Pt[]>): Map<string, Pt> {
+  const byId = new Map(devices.map((d) => [d.id, d]));
+  const icons = devices.map((d) => boxOf(d.x, d.y, ICON_W, ICON_H));
+  const texts = devices.flatMap(textBoxes);
+  const segs: Seg[] = [...routes.values()].flatMap(segments);
+  const placed: Box[] = [];
+  const out = new Map<string, Pt>();
+  for (const end of ends) {
+    const route = routes.get(end.link);
+    const owner = byId.get(end.device);
+    if (!route || route.length < 2 || !owner) continue;
+    // From the end that the name belongs to, toward the other end.
+    const path = end.atStart ? route : [...route].reverse();
+    const total = pathLength(path);
+    const w = end.port.length * CHAR_W + 4;
+    const spots: Pt[] = [];
+    for (const d of [34, 22, 46, 58, 70, 90, 110]) {
+      if (d > total - 3 && spots.length > 0) continue;
+      const at = pointAlong(path, Math.min(d, total / 2) / total);
+      const seg = segmentAt(path, Math.min(d, total / 2));
+      if (Math.abs(seg.x2 - seg.x1) < 1) {
+        // A cable that runs up or down: the name goes beside it, on the side of the icon the cable is on first.
+        const ownerLeft = path[0].x < owner.x - 1;
+        for (const s of ownerLeft ? [-1, 1] : [1, -1]) spots.push({ x: at.x + s * (7 + w / 2), y: at.y });
+      } else {
+        for (const s of [-1, 1]) spots.push({ x: at.x, y: at.y + s * 11 });
+      }
+    }
+    let best = spots[0];
+    let bestScore = Infinity;
+    spots.forEach((c, i) => {
+      const b = boxOf(c.x, c.y, w, LABEL_H);
+      let score = i * 0.5;
+      for (const x of icons) if (touch(b, x)) score += 1000;
+      for (const x of texts) if (touch(b, x)) score += 800;
+      for (const x of placed) if (touch(b, x)) score += 900;
+      for (const s of segs) if (touch(b, { x1: lo(s.x1, s.x2) - 1, y1: lo(s.y1, s.y2) - 1, x2: hi(s.x1, s.x2) + 1, y2: hi(s.y1, s.y2) + 1 })) score += 300;
+      if (score < bestScore) {
+        bestScore = score;
+        best = c;
+      }
+    });
+    placed.push(boxOf(best.x, best.y, w, LABEL_H));
+    out.set(portKey(end.link, end.atStart), best);
+  }
+  return out;
+}
+
+/** The box that the text of a port name takes up when it is centred at `at`. */
+export function portLabelBox(port: string, at: Pt): { x1: number; y1: number; x2: number; y2: number } {
+  return boxOf(at.x, at.y, port.length * CHAR_W + 4, LABEL_H);
+}
+
+/** The boxes of the text under a device. */
+export function deviceTextBoxes(d: LabelledDevice) {
+  return textBoxes(d);
+}
