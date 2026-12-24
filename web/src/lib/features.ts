@@ -50,6 +50,7 @@ export const features: Feature[] = [
 
   built('Command line', 'a Linux-style shell on PCs, laptops and servers with ip, arp, ping, traceroute, nslookup, curl, dhclient, hostname, clear and help'),
   built('Command line', 'a command line in the style of Cisco IOS on routers and switches'),
+  built('Command line', 'Tab completion of any word, and a ^ under the first wrong word of an IOS command'),
 
   built('Observing', 'Realtime mode with frames moving on the cables'),
   built('Observing', 'notes for learned addresses'),
