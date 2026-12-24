@@ -2,37 +2,22 @@
   import Prose from '../components/site/Prose.svelte';
   import SiteFooter from '../components/site/SiteFooter.svelte';
   import SiteHeader from '../components/site/SiteHeader.svelte';
-  import { areas, builtIn, joinWords, plannedFeatures, sentence } from '../lib/features';
-
-  const included = areas.map((area) => ({ area, names: builtIn(area) })).filter((r) => r.names.length > 0);
-  const planned = plannedFeatures();
+  import { changes, longDate } from '../lib/changes';
 </script>
 
 <div class="page">
   <SiteHeader crumb="About" nav={[{ label: 'Guide', href: '/guide' }, { label: 'Lab library', href: '/library' }]} />
   <Prose>
     <h1>Changes</h1>
-    <p>This page lists what changed in each published version of Hopwise.</p>
-    <h2>Version 0.1</h2>
-    <table>
-      <thead><tr><th>Area</th><th>Included</th></tr></thead>
-      <tbody>
-        {#each included as row (row.area)}
-          <tr><td>{row.area}</td><td>{sentence(joinWords(row.names))}.</td></tr>
+    <p>What changed in Hopwise, newest first. What Hopwise includes is on the <a href="/about/project#included">About page</a>.</p>
+    {#each changes as change (change.date)}
+      <h2>{longDate(change.date)}: {change.title}</h2>
+      <ul>
+        {#each change.items as item (item)}
+          <li>{item}</li>
         {/each}
-      </tbody>
-    </table>
-    {#if planned.length > 0}
-      <h2>Planned</h2>
-      <table>
-        <thead><tr><th>Area</th><th>Next</th></tr></thead>
-        <tbody>
-          {#each planned as f (f.name)}
-            <tr><td>{f.area}</td><td>{sentence(f.name)}.</td></tr>
-          {/each}
-        </tbody>
-      </table>
-    {/if}
+      </ul>
+    {/each}
   </Prose>
   <SiteFooter links={[
     { label: 'Contribute', href: '/about/contribute' },

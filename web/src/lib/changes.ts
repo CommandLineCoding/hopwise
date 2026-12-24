@@ -1,0 +1,57 @@
+/** What changed, newest first. Add an entry when a change is merged that a student or a teacher would notice. */
+export interface Change {
+  /** The day, as 2026-12-25. */
+  date: string;
+  title: string;
+  items: string[];
+}
+
+export const changes: Change[] = [
+  {
+    date: '2026-12-25',
+    title: 'Work is kept, and fewer things go wrong',
+    items: [
+      'Each lab you work on is kept in the Recent list under its own name, even when two labs have the same name, and the copy follows your edits. A lab with nothing in it is not listed.',
+      'Each open tab keeps its own copy for restoring. A guided lab keeps the steps you ticked and the pings that passed.',
+      'A dropped file and the Try the guided lab button ask before they replace unsaved work. Going to the start page needs no question, because the lab stays in Recent.',
+      'Hopwise says so, once, when the browser will not store the copies.',
+      'If the simulation engine stops, Hopwise starts it again and loads the lab.',
+      'A router placed with a click keeps its serial ports, and a click on a device while placing puts the new one beside the pointer.',
+      'A share link pasted into a tab that is already open asks to open the lab. A read-only lab can no longer be changed through notes or a rename.',
+      'The explanation of a failed ping tells apart a wrong cable, a cable that is too long and a port that is switched off.',
+      'Port names no longer sit on each other, on an icon or on the text under a device.',
+      'The guide, the start page and the terminal hint match what Hopwise does now.',
+    ],
+  },
+  {
+    date: '2026-12-24',
+    title: 'Panels beside the canvas',
+    items: [
+      'The device panel and the event list sit beside the canvas, so they never cover a device.',
+      'A ping reply stays on one line in the terminal.',
+      'Simulation mode no longer shows an envelope for an earlier ping.',
+      'The two DNS labs have their own titles and descriptions, and a lab that starts empty says how many devices it asks you to place.',
+      'Two labs with a floor plan: Wi-Fi coverage on a floor, and a wiring closet rack.',
+    ],
+  },
+  {
+    date: '2026-12-23',
+    title: 'Version 0.1',
+    items: [
+      'The first published version. PCs, laptops, servers, switches, a bridge, hubs, routers, access points, wireless routers and the Internet cloud, joined with straight-through, cross-over or serial cables.',
+      'Ethernet, ARP, a learning switch, VLANs, spanning tree, IPv4 routing with static routes, RIP and OSPF, ICMP, DHCP, DNS, TCP, HTTP, email, NAT, access lists, Wi-Fi, and loss and delay on a cable.',
+      'A terminal on each host and a command line in the style of Cisco IOS on routers and switches.',
+      'Realtime mode, and Simulation mode with an event list, stepping, the layers of each PDU and a capture on a cable.',
+      'The Physical view with a floor plan, cable lengths and racks.',
+      'A library of 36 labs, guided labs with checks, a printable lab report, lab files and share links, and use without a network.',
+    ],
+  },
+];
+
+const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+
+/** 2026-12-25 as 25 December 2026. */
+export function longDate(iso: string): string {
+  const [y, m, d] = iso.split('-').map(Number);
+  return `${d} ${MONTHS[m - 1]} ${y}`;
+}
