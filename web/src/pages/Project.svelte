@@ -1,12 +1,11 @@
 <script lang="ts">
-  import { areas, builtIn, joinWords, LAB_FORMAT_VERSION, plannedFeatures, sentence } from '../lib/features';
+  import { areas, builtIn, joinWords, LAB_FORMAT_VERSION, sentence } from '../lib/features';
   import Prose from '../components/site/Prose.svelte';
   import SiteFooter from '../components/site/SiteFooter.svelte';
   import SiteHeader from '../components/site/SiteHeader.svelte';
   import { ISSUES_URL, REPO_URL } from '../lib/navigation';
 
   const included = areas.map((area) => ({ area, names: builtIn(area) })).filter((r) => r.names.length > 0);
-  const planned = plannedFeatures();
 </script>
 
 <div class="page">
@@ -20,7 +19,7 @@
     <p>Hopwise is part of Command Line Coding, an open-source community. Everyone who has contributed code, labs or fixes is listed in the repository on GitHub.</p>
     <h2>Source code</h2>
     <p><a class="mono" href={REPO_URL} rel="noopener">github.com/commandlinecoding/hopwise</a></p>
-    <p>If Hopwise helps you learn or teach networking, please star the repository on GitHub. A star is the easiest way to say it is useful, and it helps other students find the project.</p>
+    <p>If Hopwise helps you, a star on the repository is welcome.</p>
     <h2 id="included">What it includes</h2>
     <table>
       <thead><tr><th>Area</th><th>Included</th></tr></thead>
@@ -30,17 +29,6 @@
         {/each}
       </tbody>
     </table>
-    {#if planned.length > 0}
-      <h2>Planned</h2>
-      <table>
-        <thead><tr><th>Area</th><th>Next</th></tr></thead>
-        <tbody>
-          {#each planned as f (f.name)}
-            <tr><td>{f.area}</td><td>{sentence(f.name)}.</td></tr>
-          {/each}
-        </tbody>
-      </table>
-    {/if}
     <h2>Version</h2>
     <table>
       <thead><tr><th>Item</th><th>Value</th></tr></thead>

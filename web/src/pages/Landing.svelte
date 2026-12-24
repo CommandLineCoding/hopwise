@@ -109,7 +109,7 @@
       {#each topics as column, i (i)}
         <ul>
           {#each column as topic (topic.name)}
-            <li><i></i><span>{topic.name}</span>{#if topic.status === 'planned'}<small>planned</small>{/if}</li>
+            <li><i></i><span>{topic.name}</span></li>
           {/each}
         </ul>
       {/each}
@@ -337,10 +337,6 @@
     height: 6px;
     border-radius: 1px;
     background: var(--accent);
-  }
-  .topics small {
-    font-size: 12.5px;
-    color: var(--text-2);
   }
   .note {
     margin-top: 20px;
