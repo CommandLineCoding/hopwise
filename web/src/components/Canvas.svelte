@@ -1,5 +1,5 @@
 <script lang="ts">
-  let { left = 0 }: { left?: number } = $props();
+  let { left = 0, right = 0 }: { left?: number; right?: number } = $props();
 
   import { withLeases } from '../lib/addressing';
   import { offersWifi } from '../lib/types';
@@ -123,6 +123,7 @@
     ws.canvas = {
       setZoom: (z) => s.setZoom(z),
       fit: () => s.fit(),
+      fitIfClipped: () => s.fitIfClipped(),
       centre: () => s.centre(),
       exportPng: () => s.exportPng(),
     };
@@ -224,6 +225,29 @@
       requestAnimationFrame(() => {
         try {
           ws.canvas?.fit();
+        } catch {
+          // The drawing is not ready yet. It fits itself when it is.
+        }
+      });
+    });
+  });
+
+  // A panel opened or closed on the right. The drawing is resized, and fitted again if a device is now hidden.
+  let lastRight: number | null = null;
+  $effect(() => {
+    const now = right;
+    if (scene) scene.panelBeside = now > 0;
+    if (lastRight === null) {
+      lastRight = now;
+      return;
+    }
+    if (now === lastRight) return;
+    lastRight = now;
+    void tick().then(() => {
+      window.dispatchEvent(new Event('resize'));
+      requestAnimationFrame(() => {
+        try {
+          ws.canvas?.fitIfClipped();
         } catch {
           // The drawing is not ready yet. It fits itself when it is.
         }
@@ -349,6 +373,7 @@
 <div
   class="stage"
   style:left="{left}px"
+  style:right="{right}px"
   bind:this={host}
   role="application"
   aria-label="Network canvas"
