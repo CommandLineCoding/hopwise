@@ -394,3 +394,80 @@ fn the_exchange_is_hellos_and_updates() {
         });
     assert!(hello, "{events}");
 }
+
+/// The triangle, but the direct cable between R1 and R3 is a serial line. R1-R2 is link 10, R2-R3 is link 11.
+fn serial_shortcut() -> Network {
+    let mut net = Network::new();
+    pc(&mut net, 1, "PC0", "192.168.1.10", "192.168.1.1");
+    pc(&mut net, 2, "PC1", "192.168.3.10", "192.168.3.1");
+    for (id, name) in [(3, "R1"), (4, "R2"), (5, "R3")] {
+        cmd(
+            &mut net,
+            json!({"cmd": "add_device", "id": id, "kind": "router", "name": name, "ports": 3, "serial": 1}),
+        );
+    }
+    let set = |net: &mut Network, id: u32, port: &str, ip: &str, mask: &str| {
+        cmd(
+            net,
+            json!({"cmd": "set_interface", "device": id, "port": port, "ip": ip, "mask": mask, "admin_up": true}),
+        );
+    };
+    set(&mut net, 3, "g0/0", "192.168.1.1", "255.255.255.0");
+    set(&mut net, 3, "g0/1", "10.0.12.1", "255.255.255.252");
+    set(&mut net, 3, "s0/0", "10.0.13.1", "255.255.255.252");
+    set(&mut net, 4, "g0/1", "10.0.12.2", "255.255.255.252");
+    set(&mut net, 4, "g0/2", "10.0.23.1", "255.255.255.252");
+    set(&mut net, 5, "g0/0", "192.168.3.1", "255.255.255.0");
+    set(&mut net, 5, "g0/1", "10.0.23.2", "255.255.255.252");
+    set(&mut net, 5, "s0/0", "10.0.13.2", "255.255.255.252");
+    wire(&mut net, 7, (1, "eth0"), (3, "g0/0"));
+    wire(&mut net, 9, (2, "eth0"), (5, "g0/0"));
+    wire(&mut net, 10, (3, "g0/1"), (4, "g0/1"));
+    wire(&mut net, 11, (4, "g0/2"), (5, "g0/1"));
+    wire(&mut net, 12, (3, "s0/0"), (5, "s0/0"));
+    for r in [3, 4, 5] {
+        assert_eq!(ospf(&mut net, r, true)["ok"], json!(true));
+    }
+    net.run_for(60 * SECOND);
+    net
+}
+
+#[test]
+fn a_serial_line_costs_more_than_two_gigabit_links_so_the_longer_path_wins() {
+    let mut net = serial_shortcut();
+    let routes = ospf_routes(&mut net, 3);
+    let lan = routes
+        .iter()
+        .find(|r| r.0 == "192.168.3.0/24")
+        .unwrap_or_else(|| panic!("{routes:?}"));
+    // Through R2: two Gigabit links and the LAN, 1 + 1 + 1. The serial shortcut would cost 64 + 1.
+    assert_eq!(lan.2, "10.0.12.2", "{routes:?}");
+    assert_eq!(lan.1, 3, "{routes:?}");
+}
+
+#[test]
+fn the_serial_network_itself_costs_the_speed_of_the_line() {
+    let mut net = serial_shortcut();
+    let routes = ospf_routes(&mut net, 4);
+    let serial = routes
+        .iter()
+        .find(|r| r.0 == "10.0.13.0/30")
+        .unwrap_or_else(|| panic!("{routes:?}"));
+    // R2 reaches R1 for 1, and R1 counts 64 for its serial port.
+    assert_eq!(serial.1, 65, "{routes:?}");
+}
+
+#[test]
+fn when_the_faster_path_is_cut_the_serial_line_is_used() {
+    let mut net = serial_shortcut();
+    cmd(&mut net, json!({"cmd": "disconnect", "link": 10}));
+    net.run_for(60 * SECOND);
+    let routes = ospf_routes(&mut net, 3);
+    let lan = routes
+        .iter()
+        .find(|r| r.0 == "192.168.3.0/24")
+        .unwrap_or_else(|| panic!("{routes:?}"));
+    assert_eq!(lan.2, "10.0.13.2", "{routes:?}");
+    assert_eq!(lan.1, 65, "{routes:?}");
+    assert!(ping(&mut net, 1, "192.168.3.10").contains("1 received"));
+}

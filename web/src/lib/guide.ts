@@ -349,7 +349,7 @@ export const chapters: Chapter[] = [
           },
           {
             t: 'p',
-            text: 'Any word can be shortened to a prefix that is not shared with another command, so `conf t`, `int g0/0` and `sh ip ro` all work. Press ? at any point to list the words that can come next, and Tab to finish a command word. A line that Hopwise cannot read prints `% Invalid input detected.`, and one that stops too soon prints `% Incomplete command.`',
+            text: 'Any word can be shortened to a prefix that is not shared with another command, so `conf t`, `int g0/0` and `sh ip ro` all work. Press ? at any point to list the words that can come next, and Tab to finish a command word. A word that is not a command gets a `^` under it, as on a real router, followed by `% Invalid input detected at \'^\' marker.` A line that stops too soon prints `% Incomplete command.` `show ip route` ends the header with the gateway of last resort, such as `Gateway of last resort is 10.0.0.2 to network 0.0.0.0`, and marks the default route with a star.',
           },
           {
             t: 'table',
@@ -555,7 +555,7 @@ export const chapters: Chapter[] = [
           },
           {
             t: 'p',
-            text: 'Each router runs shortest path first on the database. A link counts only when both of its routers list it. Every link costs 1, so a route costs the number of links on the way plus one for the final network. The result goes in the routing table marked O, and OSPF wins over RIP for the same network, because its administrative distance is 110 and RIP has 120. Delete a cable in a ring of routers and the routes move to the long way round within a moment.',
+            text: 'Each router runs shortest path first on the database. A link counts only when both of its routers list it. The cost of a link follows its speed: 1 for an Ethernet cable and 64 for a serial line, as on a T1. A route costs the sum of the links on the way plus the cost of the final network. The result goes in the routing table marked O, and OSPF wins over RIP for the same network, because its administrative distance is 110 and RIP has 120. Delete a cable in a ring of routers and the routes move to the long way round within a moment.',
           },
           {
             t: 'p',
@@ -589,7 +589,7 @@ export const chapters: Chapter[] = [
         blocks: [
           {
             t: 'p',
-            text: 'Cables that form a loop make frames circle for ever. Spanning tree keeps the loop from carrying any. Turn it on in the Config tab of each switch, or with `spanning-tree` in the CLI. The switches choose a root bridge, the one with the lowest priority and then the lowest MAC address. Every other switch picks the port with the cheapest path to the root as its root port, and on each cable one end is the designated port. A port that is neither is blocked. A Fast Ethernet link costs 19 and a Gigabit link costs 4.',
+            text: 'Cables that form a loop make frames circle for ever. Spanning tree keeps the loop from carrying any. Turn it on in the Config tab of each switch, or with `spanning-tree` in the CLI. The switches choose a root bridge, the one with the lowest priority and then the lowest MAC address. Every other switch picks the port with the cheapest path to the root as its root port, and on each cable one end is the designated port. A port that is neither is blocked. A Fast Ethernet link costs 19 and a Gigabit link costs 4. Without spanning tree, a loop of switches fills the cables with copies of every broadcast. After a few thousand frames Hopwise stops them and says which switches the frames were heading for. The canvas then shows only a sample of the frames, so the page stays quick.',
           },
           {
             t: 'p',
