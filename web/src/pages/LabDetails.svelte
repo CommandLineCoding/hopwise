@@ -1,7 +1,7 @@
 <script lang="ts">
   import LabPreview from '../components/site/LabPreview.svelte';
   import { copyLibraryLink, openLibraryLab, saveLibraryLab } from '../lib/labactions';
-  import { deviceRows, findLab, labFor, tasksOfEntry, unitLabel } from '../lib/library';
+  import { deviceCount, deviceRows, findLab, labFor, tasksOfEntry, unitLabel } from '../lib/library';
   import { link, router } from '../lib/router.svelte';
 
   let { id }: { id: string } = $props();
@@ -45,7 +45,7 @@
         <a href={entry.source === 'community' ? '/library/community' : '/library'} {@attach link}>{entry.source === 'community' ? 'Community' : 'Pre-built'}</a>
       </nav>
       <h1>{entry.title}</h1>
-      <p class="sub">{unitLabel(entry.unit)}, {entry.devices} {entry.devices === 1 ? 'device' : 'devices'}, {entry.source === 'community' ? `shared by @${entry.author}` : 'pre-built'}</p>
+      <p class="sub">{unitLabel(entry.unit)}, {deviceCount(entry)}, {entry.source === 'community' ? `shared by @${entry.author}` : 'pre-built'}</p>
 
       <div class="layout">
         <div class="left">

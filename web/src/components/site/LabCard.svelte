@@ -1,7 +1,7 @@
 <script lang="ts">
   import { link } from '../../lib/router.svelte';
   import { copyLibraryLink, openLibraryLab } from '../../lib/labactions';
-  import { labFor, unitLabel, type LibraryLab } from '../../lib/library';
+  import { deviceCount, labFor, unitLabel, type LibraryLab } from '../../lib/library';
   import LabPreview from './LabPreview.svelte';
 
   let { entry }: { entry: LibraryLab } = $props();
@@ -23,7 +23,7 @@
   </a>
   <div class="meta">
     <h3><a href={`/library/${entry.id}`} {@attach link}>{entry.title}</a></h3>
-    <p class="sub">{unitLabel(entry.unit)}, {entry.devices} {entry.devices === 1 ? 'device' : 'devices'}</p>
+    <p class="sub">{unitLabel(entry.unit)}, {deviceCount(entry)}</p>
     {#if entry.author}<p class="sub">Shared by @{entry.author}</p>{/if}
     {#if entry.needs}<p class="sub needs">{entry.needs}, not in this version yet</p>{/if}
     <div class="buttons">
