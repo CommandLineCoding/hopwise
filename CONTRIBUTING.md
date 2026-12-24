@@ -62,8 +62,9 @@ cd web && pnpm check && pnpm test && pnpm build && pnpm size
 Then:
 
 - Add a test for a bug you fix. The test should fail without the fix and pass with it.
+- `pnpm e2e` runs the browser tests in `web/e2e` against the built site (run `pnpm build` first, and set `HOPWISE_CHROMIUM` to a browser you already have if you do not want Playwright to download one).
 - Try the change in a real browser. A passing unit test does not show that the page works.
-- If behaviour changes, update the guide (`web/src/lib/guide.ts`), the feature list (`web/src/lib/features.ts`) and the README in the same change.
+- If behaviour changes, update the guide (`web/src/lib/guide.ts` and the chapters in `web/src/lib/guide/`), the feature list (`web/src/lib/features.ts`) and the README in the same change.
 - Old `.clc` files and old share links must still open. If the file format has to change, say so in the pull request and read [docs/LAB_FORMAT.md](docs/LAB_FORMAT.md) first.
 
 ## Style
