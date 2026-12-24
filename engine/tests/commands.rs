@@ -352,3 +352,63 @@ fn ipconfig_ifconfig_and_tracert_point_to_the_linux_commands() {
     assert!(cli(&mut net, 1, "tracert 192.168.2.10").contains("traceroute"));
     assert!(cli(&mut net, 1, "frobnicate").contains("command not found"));
 }
+
+fn complete(net: &mut Network, device: u32, line: &str) -> Vec<String> {
+    cmd(
+        net,
+        json!({"cmd": "complete", "device": device, "line": line}),
+    )["options"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|v| v.as_str().unwrap().to_string())
+        .collect()
+}
+
+#[test]
+fn tab_completes_the_word_at_the_end_of_a_router_line() {
+    let mut net = lab();
+    cli(&mut net, 3, "enable");
+    assert_eq!(complete(&mut net, 3, "show ip ro"), vec!["route"]);
+    assert_eq!(complete(&mut net, 3, "sh"), vec!["show"]);
+    let after_show = complete(&mut net, 3, "show ip ");
+    assert!(
+        after_show.contains(&"route".to_string()) && after_show.contains(&"arp".to_string()),
+        "{after_show:?}"
+    );
+    assert!(
+        after_show.iter().all(|w| !w.starts_with('<')),
+        "{after_show:?}"
+    );
+    assert!(complete(&mut net, 3, "show nothing").is_empty());
+}
+
+#[test]
+fn tab_follows_the_mode_of_the_router() {
+    let mut net = lab();
+    lines(&mut net, 3, &["enable", "configure terminal"]);
+    assert_eq!(complete(&mut net, 3, "inter"), vec!["interface"]);
+    assert!(complete(&mut net, 3, "route").contains(&"router".to_string()));
+}
+
+#[test]
+fn tab_completes_on_a_switch_and_a_pc() {
+    let mut net = lab();
+    cli(&mut net, 4, "enable");
+    assert_eq!(complete(&mut net, 4, "show mac a"), vec!["address-table"]);
+    assert_eq!(complete(&mut net, 1, "trace"), vec!["traceroute"]);
+    assert_eq!(complete(&mut net, 1, "ip li"), vec!["link"]);
+    assert!(complete(&mut net, 1, "ip ").len() >= 4);
+}
+
+#[test]
+fn the_words_tab_offers_are_words_enter_accepts() {
+    let mut net = lab();
+    cli(&mut net, 3, "enable");
+    for first in complete(&mut net, 3, "") {
+        // Each offered word starts a command that Enter does not call invalid input.
+        let out = cli(&mut net, 3, &first);
+        assert!(!out.contains("Invalid input"), "{first}: {out}");
+        cli(&mut net, 3, "enable");
+    }
+}

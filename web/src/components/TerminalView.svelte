@@ -6,14 +6,10 @@
   import { settings } from '../lib/settings.svelte';
   import { ws } from '../lib/app';
   import { sim } from '../lib/sim.svelte';
+  import { tabComplete } from '../lib/tabcomplete';
 
   let { id, cli = false }: { id: number; cli?: boolean } = $props();
 
-  const COMMANDS = $derived(
-    cli
-      ? ['clear', 'configure', 'disable', 'enable', 'end', 'exit', 'hostname', 'interface', 'ip', 'network', 'no', 'ping', 'router', 'show', 'shutdown', 'version']
-      : ['arp', 'clear', 'curl', 'dhclient', 'help', 'hostname', 'ip', 'nslookup', 'ping', 'traceroute'],
-  );
   /** A prompt ends in $, # or > followed by a space. Until one arrives a command is still running. */
   const PROMPT = /[$#>] $/;
 
@@ -99,10 +95,27 @@
       });
     };
 
+    let lastTab = '';
     const complete = () => {
-      if (line.includes(' ')) return;
-      const matches = COMMANDS.filter((c) => c.startsWith(line));
-      if (matches.length === 1) replaceLine(matches[0] + ' ');
+      const asked = line;
+      busy = true;
+      void sim
+        .complete(id, asked)
+        .then(async (options) => {
+          if (line !== asked) return;
+          const result = tabComplete(asked, options);
+          if (result.line !== asked) replaceLine(result.line);
+          else if (result.list.length > 1 && lastTab === asked) {
+            // A second Tab with nothing to fill in lists the words, and the prompt and the line come back under them.
+            const prompt = await sim.promptOf(id);
+            terminal.write(`\r\n${result.list.join('  ')}\r\n${prompt}${line}`);
+          }
+          lastTab = asked;
+        })
+        .catch(() => undefined)
+        .finally(() => {
+          busy = false;
+        });
     };
 
     const data = terminal.onData((chunk) => {

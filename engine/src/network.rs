@@ -1107,6 +1107,18 @@ impl Network {
         Ok(out)
     }
 
+    /// The words that can finish the last word of a line typed at a terminal. The command lists are the
+    /// ones the devices use to run commands, so Tab and Enter never disagree.
+    pub fn complete(&self, id: DeviceId, line: &str) -> Result<Vec<String>, String> {
+        match self.devices.get(&id) {
+            Some(Device::Pc(pc)) => Ok(pc.complete(line)),
+            Some(Device::Router(r)) => Ok(r.complete(line)),
+            Some(Device::Switch(s)) if s.has_cli() => Ok(s.complete(line)),
+            Some(_) => Err("this device has no terminal in this version".to_string()),
+            None => Err(format!("no device {id}")),
+        }
+    }
+
     pub fn prompt(&self, id: DeviceId) -> Result<String, String> {
         match self.devices.get(&id) {
             Some(Device::Pc(pc)) => Ok(pc.prompt_text()),

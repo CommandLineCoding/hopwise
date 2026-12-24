@@ -411,6 +411,21 @@ impl Router {
         }
     }
 
+    /// The words that can finish the last word of `typed`, for Tab.
+    pub fn complete(&self, typed: &str) -> Vec<String> {
+        let partial_open = !typed.is_empty() && !typed.ends_with(' ');
+        let mut words: Vec<&str> = typed.split_whitespace().collect();
+        let partial = if partial_open {
+            words.pop().unwrap_or("")
+        } else {
+            ""
+        };
+        next_words(self.cli.mode, &words, partial)
+            .into_iter()
+            .filter(|w| !w.starts_with('<'))
+            .collect()
+    }
+
     fn help(&mut self, ctx: &mut Ctx, typed: &str) {
         let partial_open = !typed.is_empty() && !typed.ends_with(' ');
         let mut words: Vec<&str> = typed.split_whitespace().collect();
@@ -458,7 +473,7 @@ impl Router {
                 self.cli.mode = Mode::Config;
             }
             Cmd::Save => ctx.terminal(
-                "Building configuration...\r\n[OK]\r\nHopwise keeps the configuration with the lab and saves the lab by itself, so there is nothing more to save.\r\n",
+                "Building configuration...\r\n[OK]\r\nHopwise saves the lab by itself.\r\nThere is nothing more to save.\r\n",
             ),
             Cmd::ShowStartup => {
                 let config = self.show_running();
@@ -790,7 +805,7 @@ impl Router {
 
     fn show_route(&self) -> String {
         let mut out = String::from(
-            "Codes: C - connected, S - static, R - RIP, O - OSPF, * - candidate default\r\n\r\n",
+            "Codes: C - connected, S - static, R - RIP, O - OSPF\r\n       * - candidate default\r\n\r\n",
         );
         let routes = self.routing_rows();
         if routes.is_empty() {
