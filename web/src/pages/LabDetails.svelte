@@ -66,13 +66,9 @@
         </div>
 
         <aside class="side">
-          {#if entry.file}
-            <button class="btn primary wide" onclick={() => openLibraryLab(entry)}>Open in Hopwise</button>
-            <button class="btn wide" onclick={() => void copy()}>{copied ? 'Copied' : 'Copy link'}</button>
-            <button class="btn wide" onclick={() => void saveLibraryLab(entry)}>Save as .clc</button>
-          {:else}
-            <p class="needs">{entry.needs}, which are not in this version yet. This lab opens once they are.</p>
-          {/if}
+          <button class="btn primary wide" onclick={() => openLibraryLab(entry)}>Open in Hopwise</button>
+          <button class="btn wide" onclick={() => void copy()}>{copied ? 'Copied' : 'Copy link'}</button>
+          <button class="btn wide" onclick={() => void saveLibraryLab(entry)}>Save as .clc</button>
           {#if rows.length > 0}
             <h3>Devices</h3>
             <table>
@@ -207,15 +203,6 @@
   .wide {
     width: 100%;
     height: 36px;
-  }
-  .needs {
-    margin: 0 0 12px;
-    padding: 12px 14px;
-    border-radius: var(--radius-card);
-    background: var(--surface-2);
-    font-size: 14px;
-    line-height: 1.5;
-    color: var(--warn-text);
   }
   h3 {
     margin: 14px 0 4px;

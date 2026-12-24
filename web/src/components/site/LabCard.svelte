@@ -29,10 +29,9 @@
     {#if effortLabel(entry)}<p class="sub">{effortLabel(entry)}</p>{/if}
     {#if finished}<p class="sub done">Finished</p>{/if}
     {#if entry.author}<p class="sub">Shared by @{entry.author}</p>{/if}
-    {#if entry.needs}<p class="sub needs">{entry.needs}, not in this version yet</p>{/if}
     <div class="buttons">
-      <button class="btn primary" disabled={!entry.file} onclick={() => openLibraryLab(entry)}>Open</button>
-      <button class="btn" disabled={!entry.file} onclick={() => void copy()}>{copied ? 'Copied' : 'Copy link'}</button>
+      <button class="btn primary" onclick={() => openLibraryLab(entry)}>Open</button>
+      <button class="btn" onclick={() => void copy()}>{copied ? 'Copied' : 'Copy link'}</button>
     </div>
   </div>
 </article>
@@ -80,9 +79,6 @@
     margin: 0;
     font-size: 13px;
     color: var(--text-2);
-  }
-  .needs {
-    color: var(--warn-text);
   }
   .buttons {
     display: flex;
