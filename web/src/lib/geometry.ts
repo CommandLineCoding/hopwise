@@ -2,6 +2,8 @@ import { isHost, type DeviceKind } from './types';
 
 export const ICON_W = 64;
 export const ICON_H = 56;
+/** The spacing of the grid that devices snap to. */
+export const GRID = 24;
 const HALF_W = ICON_W / 2;
 const HALF_H = ICON_H / 2;
 

@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { onMount, untrack } from 'svelte';
+  import { onMount, tick, untrack } from 'svelte';
   import { openDroppedFile } from './lib/actions';
   import { ws } from './lib/app';
   import { settings } from './lib/settings.svelte';
@@ -22,6 +22,8 @@
   import Privacy from './pages/Privacy.svelte';
   import Project from './pages/Project.svelte';
   import { router } from './lib/router.svelte';
+  import { focusHeading } from './lib/focus';
+  import { pageTitle } from './lib/titles';
 
   const MIN_WIDTH = 900;
   let width = $state(window.innerWidth);
@@ -29,6 +31,21 @@
   /** Set when the engine has taken more than a moment to start. */
   let slow = $state(false);
   const route = $derived(router.route);
+
+  // Every page has its own title, and a new page puts the focus on its heading.
+  $effect(() => {
+    document.title = pageTitle(route, { labName: ws.lab.name, inWorkspace: ui.view === 'workspace' });
+  });
+  let firstPage = true;
+  $effect(() => {
+    void router.path;
+    void ui.view;
+    if (firstPage) {
+      firstPage = false;
+      return;
+    }
+    void tick().then(() => focusHeading());
+  });
 
   // The engine starts where a lab can be opened: the workspace and the library. The information pages
   // and the not found page do not need it. A lab that was loaded before the engine was ready is sent to it.

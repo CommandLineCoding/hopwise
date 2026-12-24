@@ -3,6 +3,7 @@
   import { describeTime, clearAutosave, LEGACY_ID } from '../lib/storage';
   import { ui } from '../lib/ui.svelte';
   import CableDialog from './CableDialog.svelte';
+  import ConnectDialog from './ConnectDialog.svelte';
   import Dialog from './Dialog.svelte';
   import SaveDialog from './SaveDialog.svelte';
   import SettingsDialog from './SettingsDialog.svelte';
@@ -23,6 +24,8 @@
   <SettingsDialog />
 {:else if dialog?.kind === 'shortcuts'}
   <ShortcutsDialog />
+{:else if dialog?.kind === 'connect'}
+  <ConnectDialog from={dialog.from} />
 {:else if dialog?.kind === 'cable'}
   <CableDialog link={dialog.link} />
 {:else if dialog?.kind === 'message'}

@@ -15,6 +15,9 @@
     [['Ctrl', 'K'], 'Search devices'],
     [['Ctrl', '0'], 'Fit to screen'],
     [['Esc'], 'Cancel what you are doing'],
+    [['Tab'], 'In the list of devices: the next device. Enter opens it'],
+    [['Arrows'], 'On a device in the list: move it. Shift moves it further'],
+    [['C'], 'On a device in the list: connect it with a cable'],
   ];
   const simulation: [string[], string][] = [
     [['Space'], 'Play or pause'],
@@ -23,7 +26,7 @@
     [['Ctrl', 'M'], 'Realtime or simulation'],
   ];
   const terminal: [string[], string][] = [
-    [['Tab'], 'Complete a command'],
+    [['Tab'], 'Complete the word you are typing. Press it twice to list the words that fit'],
     [['Up'], 'Previous command'],
     [['Ctrl', 'C'], 'Stop a running command'],
   ];

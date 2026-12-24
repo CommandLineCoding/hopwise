@@ -4,9 +4,11 @@
   import { withLeases } from '../lib/addressing';
   import { offersWifi } from '../lib/types';
   import { onMount, tick } from 'svelte';
-  import { Scene, GRID, type SceneModel } from '../lib/canvas/scene';
-  import { nearestFreeSpot } from '../lib/geometry';
+  import { Scene, type SceneModel } from '../lib/canvas/scene';
+  import { GRID, nearestFreeSpot } from '../lib/geometry';
   import { outsideMenu } from '../lib/menus';
+  import { focusFirstItem, menuKey } from '../lib/menukeys';
+  import { describeDevice } from '../lib/describe';
   import { ws } from '../lib/app';
   import { ui } from '../lib/ui.svelte';
   import { sim } from '../lib/sim.svelte';
@@ -14,6 +16,10 @@
   import { isHost, type DeviceKind, type LabDevice, type LabLink, type LabNote } from '../lib/types';
 
   const GRID_STEP = GRID;
+  let announcement = $state('');
+  let menuEl = $state<HTMLUListElement>();
+  let linkMenuEl = $state<HTMLUListElement>();
+  let returnTo: HTMLElement | null = null;
   let host: HTMLDivElement;
   let scene = $state<Scene>();
   let menu = $state<{ id: number; x: number; y: number } | null>(null);
@@ -276,6 +282,56 @@
     });
   });
 
+  // The devices as a list that the keyboard and a screen reader can reach, since the canvas is a picture.
+  const focusDevice = (id: number) => host?.querySelector<HTMLElement>(`[data-device="${id}"]`)?.focus();
+
+  function deviceKey(event: KeyboardEvent, d: LabDevice) {
+    const step = event.shiftKey ? GRID_STEP * 4 : GRID_STEP;
+    const moves: Record<string, [number, number]> = { ArrowLeft: [-step, 0], ArrowRight: [step, 0], ArrowUp: [0, -step], ArrowDown: [0, step] };
+    if (moves[event.key]) {
+      event.preventDefault();
+      if (ws.blockedByReadOnly()) return;
+      const [dx, dy] = moves[event.key];
+      ws.lab.checkpoint();
+      ws.lab.moveDevice(d.id, d.x + dx, d.y + dy);
+      ws.deviceMoved(d.id, d.x + dx, d.y + dy);
+      announcement = `${d.name} moved to ${Math.round(d.x)}, ${Math.round(d.y)}`;
+    } else if (event.key === 'Delete' || event.key === 'Backspace') {
+      event.preventDefault();
+      const rest = ws.lab.devices.filter((x) => x.id !== d.id);
+      const next = rest[Math.min(ws.lab.devices.indexOf(d), rest.length - 1)];
+      void ws.deleteDevice(d.id).then(() => {
+        announcement = `${d.name} deleted`;
+        if (next) void tick().then(() => focusDevice(next.id));
+      });
+    } else if (event.key === 'c' || event.key === 'C') {
+      event.preventDefault();
+      ui.open({ kind: 'connect', from: d.id });
+    } else if (event.key === 'ContextMenu' || (event.key === 'F10' && event.shiftKey)) {
+      event.preventDefault();
+      if (!scene) return;
+      const at = scene.pageOf({ x: d.x, y: d.y });
+      ws.selected = d.id;
+      returnTo = event.currentTarget as HTMLElement;
+      menu = { id: d.id, x: at.x, y: at.y };
+    }
+  }
+
+  // A menu opens on its first item, and Esc or Tab gives the focus back to where it was.
+  $effect(() => {
+    if (menu) void tick().then(() => focusFirstItem(menuEl));
+  });
+  $effect(() => {
+    if (linkMenu) void tick().then(() => focusFirstItem(linkMenuEl));
+  });
+  function onMenuKey(event: KeyboardEvent, el: HTMLElement | undefined) {
+    if (!el) return;
+    if (menuKey(event, el) === 'close') {
+      closeMenu();
+      if (event.key === 'Escape') returnTo?.focus();
+    }
+  }
+
   /** The click landed on a device. The new one goes where the pointer is, moved to the nearest spot that is free. */
   function placeAtPointer(at: { x: number; y: number }) {
     if (!ws.placing || !scene) return;
@@ -369,6 +425,7 @@
     if (event.key !== 'Escape' || (!menu && !linkMenu)) return;
     event.stopPropagation();
     closeMenu();
+    returnTo?.focus();
   }
 
   function closeMenu() {
@@ -409,6 +466,15 @@
   {#if failed}
     <p class="failed">The canvas could not start: {failed}</p>
   {/if}
+  <ul class="sr-only" aria-label="Devices in the lab. Enter opens a device, the arrow keys move it, C connects it, the menu key opens its menu, and Delete removes it.">
+    {#each ws.lab.devices as d (d.id)}
+      <li>
+        <button data-device={d.id} onfocus={() => { ws.selected = d.id; ws.selectedLink = null; ws.selectedNote = null; }} onclick={() => ws.openPanel(d.id)} onkeydown={(e) => deviceKey(e, d)}>{describeDevice(d, ws.lab.linksOf(d.id), sim.linkUp)}</button>
+      </li>
+    {/each}
+    <li><button onclick={() => ui.open({ kind: 'connect' })} disabled={ws.lab.devices.length < 2 || ws.lab.readOnly}>Connect two devices</button></li>
+  </ul>
+  <p class="sr-only" role="status" aria-live="polite">{announcement}</p>
 
   {#if editing}
     <div class="editor" style:left="{editing.x}px" style:top="{editing.y}px">
@@ -428,7 +494,7 @@
 </div>
 
 {#if menu && menuDevice}
-  <ul class="menu island" style:left="{menu.x}px" style:top="{menu.y}px" role="menu">
+  <ul class="menu island" style:left="{menu.x}px" style:top="{menu.y}px" role="menu" aria-label="{menuDevice.name} menu" bind:this={menuEl} onkeydown={(e) => onMenuKey(e, menuEl)}>
     {#if isHost(menuDevice.kind)}
       <li role="none"><button role="menuitem" onclick={() => { ws.openPanel(menuDevice.id, 'terminal'); closeMenu(); }}>Open terminal</button></li>
       <li role="none"><button role="menuitem" onclick={() => { ws.setTool('pdu'); ws.pduFrom = menuDevice.id; closeMenu(); }}>Ping from {menuDevice.name}…</button></li>
@@ -442,7 +508,7 @@
 {/if}
 
 {#if linkMenu}
-  <ul class="menu island" style:left="{linkMenu.x}px" style:top="{linkMenu.y}px" role="menu">
+  <ul class="menu island" style:left="{linkMenu.x}px" style:top="{linkMenu.y}px" role="menu" aria-label="Cable menu" bind:this={linkMenuEl} onkeydown={(e) => onMenuKey(e, linkMenuEl)}>
     <li role="none">
       <button role="menuitem" onclick={toggleCapture}>{capturing ? 'Stop capture' : 'Capture on this cable'}</button>
     </li>

@@ -24,7 +24,7 @@
     <LabPreview {lab} icons={entry.preview} />
   </a>
   <div class="meta">
-    <h3><a href={`/library/${entry.id}`} {@attach link}>{entry.title}</a></h3>
+    <h2><a href={`/library/${entry.id}`} {@attach link}>{entry.title}</a></h2>
     <p class="sub">{unitLabel(entry.unit)}, {deviceCount(entry)}</p>
     {#if effortLabel(entry)}<p class="sub">{effortLabel(entry)}</p>{/if}
     {#if finished}<p class="sub done">Finished</p>{/if}
@@ -64,16 +64,16 @@
     gap: 4px;
     padding: 14px 16px 16px;
   }
-  h3 {
+  h2 {
     margin: 0;
     font-size: 15px;
     font-weight: 600;
   }
-  h3 a {
+  h2 a {
     color: var(--text);
     text-decoration: none;
   }
-  h3 a:hover {
+  h2 a:hover {
     color: var(--accent);
   }
   .sub {
