@@ -904,6 +904,8 @@ export class Scene {
 
   /** Fits again only when a device is out of sight, so a zoom or pan the person chose is kept. */
   fitIfClipped() {
+    // The drawing may not have started yet, or may be gone.
+    if (!this.app?.renderer) return;
     const devices = this.model?.devices ?? [];
     const { width, height } = this.app.screen;
     const hidden = devices.some((d) => {

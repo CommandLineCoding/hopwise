@@ -280,11 +280,19 @@ export type GuideCheck = { label: string; hint?: string } & (
   | { kind: 'ping'; from: string; to: string; fail?: boolean }
   /** Types the lines at the terminal of a device on a copy of the network. It passes when the output has the text. */
   | { kind: 'command'; device: string; lines: string[]; expect: string; absent?: boolean }
+  /** The student has captured frames on the cable between two devices. */
+  | { kind: 'capture'; a: string; b: string }
+  /** A message was sent from the Mail tab of a device, or a mailbox was fetched, and the server accepted it. */
+  | { kind: 'mail'; device: string; action: 'send' | 'fetch' }
+  /** A device is in a rack. With `absent`, it is out of every rack. */
+  | { kind: 'mounted'; device: string; absent?: boolean }
 );
 
 export interface GuideStep {
   text: string;
   checks: GuideCheck[];
+  /** What to do, written out. It is the last of the three hints, and a step without one has two. */
+  answer?: string;
 }
 
 export interface Guide {

@@ -59,6 +59,8 @@
 
   const checks = $derived(step ? step.checks.map((c, i) => ({ check: c, result: guided.result(current, i) })) : []);
   const passed = $derived(checks.filter((c) => c.result?.ok).length);
+  const level = $derived(guided.helpLevel(current));
+  const firstFailing = $derived(checks.find((c) => !c.result?.ok));
 </script>
 
 {#if ui.labPanel && ui.labFolded}
@@ -118,7 +120,17 @@
       {:else if current >= total}
         <p class="finished">Every step is done. Press Print lab report in the menu to keep a copy of your work.</p>
       {/if}
+      {#if step && checks.length > 0 && passed < checks.length}
+        <div class="help" aria-live="polite">
+          {#if level >= 1}<p><strong>Hint.</strong> {firstFailing?.check.hint ?? 'Read the step again and do what it says.'}</p>{/if}
+          {#if level >= 2}<p><strong>What fails.</strong> {firstFailing?.result?.detail && firstFailing.result.detail !== firstFailing.check.hint ? firstFailing.result.detail : 'Press Check my work, and the checks that fail are marked.'}</p>{/if}
+          {#if level >= 3 && step.answer}<p><strong>The answer.</strong> {step.answer}</p>{/if}
+        </div>
+      {/if}
       <div class="actions">
+        {#if step && checks.length > 0 && passed < checks.length && (level < (step.answer ? 3 : 2))}
+          <button type="button" class="btn plain" onclick={() => { guided.moreHelp(guide, current); if (guided.helpLevel(current) === 2) void guided.press(ws.lab); }}>{level === 0 ? 'Give me a hint' : level === 1 ? 'More help' : 'Show the answer'}</button>
+        {/if}
         <button type="button" class="btn" onclick={() => void guided.press(ws.lab)} disabled={guided.running}>{guided.running ? 'Checking' : 'Check my work'}</button>
       </div>
     {:else}
@@ -345,9 +357,20 @@
     font-size: 13px;
     color: var(--text-2);
   }
+  .help {
+    margin-top: 10px;
+    padding: 8px 12px;
+    border-left: 3px solid var(--accent);
+    background: var(--surface-2);
+    font-size: 13px;
+  }
+  .help p {
+    margin: 4px 0;
+  }
   .actions {
     display: flex;
     justify-content: flex-end;
+    gap: 8px;
     margin-top: 12px;
   }
   .tasks {

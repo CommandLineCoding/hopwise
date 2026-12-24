@@ -62,7 +62,7 @@ export const features: Feature[] = [
   built('Simulation mode', 'the layers and headers of each PDU'),
   built('Simulation mode', 'a capture on a cable'),
 
-  built('Learning', 'a library of guided labs with checks'),
+  built('Learning', 'a library of guided labs with checks, and help in three steps'),
   built('Learning', 'lab notes'),
   built('Learning', 'a printable lab report'),
 

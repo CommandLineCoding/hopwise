@@ -138,11 +138,27 @@
     "steps": [
       {
         "text": "Send a message from Laptop0 to bob@lab.local",
-        "checks": []
+        "checks": [
+          {
+            "kind": "mail",
+            "device": "Laptop0",
+            "action": "send",
+            "label": "Laptop0 sent a message",
+            "hint": "Open the Mail tab of Laptop0, fill in the server, the sender, bob@lab.local and a subject, and choose Send."
+          }
+        ]
       },
       {
         "text": "Fetch it on Laptop1",
-        "checks": []
+        "checks": [
+          {
+            "kind": "mail",
+            "device": "Laptop1",
+            "action": "fetch",
+            "label": "Laptop1 fetched its mailbox",
+            "hint": "Open the Mail tab of Laptop1, enter the server and the user bob, and choose Fetch."
+          }
+        ]
       },
       {
         "text": "Send to carol@lab.local and read the 550 answer",

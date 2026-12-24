@@ -175,5 +175,110 @@
       "text": "Block 172.16.10.0/24: cut it in two"
     }
   ],
-  "nextId": 15
+  "nextId": 15,
+  "guide": {
+    "title": "Subnetting practice",
+    "steps": [
+      {
+        "text": "On paper, split 172.16.10.0/24 into two subnets of 126 hosts: 172.16.10.0/25 and 172.16.10.128/25. Mark the step done when you have the networks, the first and last host and the broadcast of each",
+        "checks": []
+      },
+      {
+        "text": "Give R1 172.16.10.1/25 on g0/0 and 172.16.10.129/25 on g0/1",
+        "checks": [
+          {
+            "kind": "address",
+            "device": "R1",
+            "ip": "172.16.10.1",
+            "prefix": 25,
+            "label": "R1 has 172.16.10.1/25",
+            "hint": "Open the Config tab of R1 and write the address with its prefix."
+          },
+          {
+            "kind": "address",
+            "device": "R1",
+            "ip": "172.16.10.129",
+            "prefix": 25,
+            "label": "R1 has 172.16.10.129/25",
+            "hint": "Open the Config tab of R1 and write the address with its prefix."
+          }
+        ],
+        "answer": "Open the Config tab of R1. Write 172.16.10.1/25 for g0/0 and 172.16.10.129/25 for g0/1, then press Apply."
+      },
+      {
+        "text": "Give PC0 172.16.10.10 and PC1 172.16.10.11 with the gateway 172.16.10.1, and PC2 172.16.10.138 and PC3 172.16.10.139 with the gateway 172.16.10.129. All have the mask 255.255.255.128",
+        "checks": [
+          {
+            "kind": "address",
+            "device": "PC0",
+            "ip": "172.16.10.10",
+            "prefix": 25,
+            "label": "PC0 has 172.16.10.10/25",
+            "hint": "Open the Config tab of PC0."
+          },
+          {
+            "kind": "address",
+            "device": "PC1",
+            "ip": "172.16.10.11",
+            "prefix": 25,
+            "label": "PC1 has 172.16.10.11/25",
+            "hint": "Open the Config tab of PC1."
+          },
+          {
+            "kind": "address",
+            "device": "PC2",
+            "ip": "172.16.10.138",
+            "prefix": 25,
+            "label": "PC2 has 172.16.10.138/25",
+            "hint": "Open the Config tab of PC2."
+          },
+          {
+            "kind": "address",
+            "device": "PC3",
+            "ip": "172.16.10.139",
+            "prefix": 25,
+            "label": "PC3 has 172.16.10.139/25",
+            "hint": "Open the Config tab of PC3."
+          },
+          {
+            "kind": "command",
+            "device": "PC0",
+            "lines": [
+              "ip route"
+            ],
+            "expect": "default via 172.16.10.1",
+            "label": "PC0 has 172.16.10.1 as its gateway",
+            "hint": "Set the default gateway in the Config tab of PC0."
+          },
+          {
+            "kind": "command",
+            "device": "PC3",
+            "lines": [
+              "ip route"
+            ],
+            "expect": "default via 172.16.10.129",
+            "label": "PC3 has 172.16.10.129 as its gateway",
+            "hint": "Set the default gateway in the Config tab of PC3."
+          }
+        ],
+        "answer": "Open the Config tab of each PC and enter its address, the mask 255.255.255.128 and the gateway of its side, then press Apply."
+      },
+      {
+        "text": "Ping PC3 from PC0, then open the Tables tab of R1 and read the two connected networks",
+        "checks": [
+          {
+            "kind": "ping",
+            "from": "PC0",
+            "to": "PC3",
+            "label": "PC0 can reach PC3"
+          }
+        ],
+        "answer": "Open the terminal of PC0 and run ping -c 2 172.16.10.139."
+      },
+      {
+        "text": "Give one PC an address in the wrong subnet and read what the ping says. Mark the step done when you have seen it",
+        "checks": []
+      }
+    ]
+  }
 }

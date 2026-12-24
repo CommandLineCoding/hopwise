@@ -272,6 +272,12 @@ function readCheck(value: unknown): GuideCheck | null {
       if (typeof value.device !== 'string' || typeof value.expect !== 'string' || lines.length === 0) return null;
       return { ...base, kind: 'command', device: value.device.slice(0, 40), lines, expect: value.expect.slice(0, 200), ...(value.absent === true ? { absent: true } : {}) };
     }
+    case 'capture':
+      return typeof value.a === 'string' && typeof value.b === 'string' ? { ...base, kind: 'capture', a: value.a.slice(0, 40), b: value.b.slice(0, 40) } : null;
+    case 'mail':
+      return typeof value.device === 'string' && (value.action === 'send' || value.action === 'fetch') ? { ...base, kind: 'mail', device: value.device.slice(0, 40), action: value.action } : null;
+    case 'mounted':
+      return typeof value.device === 'string' ? { ...base, kind: 'mounted', device: value.device.slice(0, 40), ...(value.absent === true ? { absent: true } : {}) } : null;
     default:
       return null;
   }
@@ -285,7 +291,8 @@ function readGuide(value: unknown): Guide | undefined {
     const text = short(s.text, 300);
     if (text === '') continue;
     const checks = (Array.isArray(s.checks) ? s.checks : []).slice(0, MAX_CHECKS).map(readCheck).filter((c): c is GuideCheck => c !== null);
-    steps.push({ text, checks });
+    const answer = short(s.answer, 400);
+    steps.push({ text, checks, ...(answer !== '' ? { answer } : {}) });
   }
   return steps.length > 0 ? { title: short(value.title, 80) || 'Guided lab', steps } : undefined;
 }

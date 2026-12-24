@@ -184,3 +184,121 @@ describe('progress kept between visits', () => {
     expect(store.progress()).toBeUndefined();
   });
 });
+
+describe('checks for a capture, the Mail tab and a rack', () => {
+  const lab2 = () => {
+    const lab = labWith(['pc', 'switch']);
+    const [pc, sw] = lab.devices;
+    const link = lab.addLink({ a: { device: pc.id, port: 'eth0' }, b: { device: sw.id, port: 'fa0/1' }, cable: 'straight' });
+    return { lab, pc, sw, link };
+  };
+
+  it('see that frames were captured on the cable between two devices', async () => {
+    const { lab, pc, sw, link } = lab2();
+    const check = { kind: 'capture' as const, a: pc.name, b: sw.name, label: 'x' };
+    expect((await evaluate(lab, check)).ok).toBe(false);
+    sim.captureRows = { [link.id]: [{ no: 1 } as never] };
+    expect((await evaluate(lab, check)).ok).toBe(true);
+    sim.captureRows = {};
+    sim.captureLinks = [link.id];
+    expect((await evaluate(lab, check)).ok).toBe(true);
+    sim.captureLinks = [];
+  });
+
+  it('say there is no cable when the two devices are not joined', async () => {
+    const lab = labWith(['pc', 'switch']);
+    const result = await evaluate(lab, { kind: 'capture', a: lab.devices[0].name, b: lab.devices[1].name, label: 'x' });
+    expect(result.ok).toBe(false);
+    expect(result.detail).toMatch(/no cable/);
+  });
+
+  it('see that a message was sent, and that a mailbox was fetched, from the Mail tab', async () => {
+    const lab = labWith(['pc']);
+    const id = lab.devices[0].id;
+    const send = { kind: 'mail' as const, device: lab.devices[0].name, action: 'send' as const, label: 'x' };
+    const fetch = { ...send, action: 'fetch' as const };
+    expect((await evaluate(lab, send)).ok).toBe(false);
+    sim.mail[id] = { busy: false, result: { action: 'send', ok: true, error: '' }, inbox: null };
+    expect((await evaluate(lab, send)).ok).toBe(true);
+    expect((await evaluate(lab, fetch)).ok).toBe(false);
+    sim.mail[id] = { busy: false, result: { action: 'send', ok: false, error: '550' }, inbox: null };
+    expect((await evaluate(lab, send)).ok).toBe(false);
+    delete sim.mail[id];
+  });
+
+  it('see whether a device is in a rack', async () => {
+    const lab = labWith(['switch']);
+    const sw = lab.devices[0];
+    const inRack = { kind: 'mounted' as const, device: sw.name, label: 'x' };
+    const outOfRack = { ...inRack, absent: true };
+    expect((await evaluate(lab, inRack)).ok).toBe(false);
+    expect((await evaluate(lab, outOfRack)).ok).toBe(true);
+    const rack = lab.addRack(0, 0, 12);
+    lab.mount(sw.id, rack.id, 1);
+    expect((await evaluate(lab, inRack)).ok).toBe(true);
+    expect((await evaluate(lab, outOfRack)).ok).toBe(false);
+  });
+
+  it('are kept when a lab file is read, and a kind that is not known is dropped without harm', () => {
+    const text = JSON.stringify({
+      format: 'hopwise-lab',
+      version: 1,
+      name: 'x',
+      devices: [],
+      links: [],
+      notes: [],
+      nextId: 1,
+      guide: { title: 'T', steps: [{ text: 's', checks: [{ kind: 'capture', a: 'PC0', b: 'Switch0', label: 'c' }, { kind: 'mail', device: 'PC0', action: 'send', label: 'm' }, { kind: 'mounted', device: 'S', absent: true, label: 'r' }, { kind: 'teleport', label: 'nope' }] }] },
+    });
+    const parsed = parse(text);
+    expect(parsed.ok).toBe(true);
+    if (parsed.ok) expect(parsed.lab.guide!.steps[0].checks.map((c) => c.kind)).toEqual(['capture', 'mail', 'mounted']);
+  });
+});
+
+describe('help in three steps', () => {
+  const guide: Guide = {
+    title: 'Help',
+    steps: [
+      { text: 'with an answer', checks: [{ kind: 'devices', deviceKind: 'pc', min: 1, label: 'a PC' }], answer: 'Drag a PC onto the canvas.' },
+      { text: 'without one', checks: [{ kind: 'devices', deviceKind: 'pc', min: 1, label: 'a PC' }] },
+    ],
+  };
+
+  it('goes from a hint to what fails to the answer, one press at a time', () => {
+    const store = new GuidedStore();
+    store.begin();
+    expect(store.helpLevel(0)).toBe(0);
+    store.moreHelp(guide, 0);
+    expect(store.helpLevel(0)).toBe(1);
+    store.moreHelp(guide, 0);
+    store.moreHelp(guide, 0);
+    expect(store.helpLevel(0)).toBe(3);
+    store.moreHelp(guide, 0);
+    expect(store.helpLevel(0)).toBe(3);
+  });
+
+  it('stops at what fails when the step has no answer', () => {
+    const store = new GuidedStore();
+    store.begin();
+    for (let i = 0; i < 5; i++) store.moreHelp(guide, 1);
+    expect(store.helpLevel(1)).toBe(2);
+  });
+
+  it('starts again on another step and for another lab', () => {
+    const store = new GuidedStore();
+    store.begin();
+    store.moreHelp(guide, 0);
+    expect(store.helpLevel(1)).toBe(0);
+    store.moreHelp(guide, 1);
+    expect(store.helpLevel(0)).toBe(0);
+    store.begin();
+    expect(store.helpLevel(1)).toBe(0);
+  });
+
+  it('keeps the answer of a step when a lab file is read', () => {
+    const text = JSON.stringify({ format: 'hopwise-lab', version: 1, name: 'x', devices: [], links: [], notes: [], nextId: 1, guide });
+    const parsed = parse(text);
+    expect(parsed.ok && parsed.lab.guide!.steps.map((s) => s.answer)).toEqual(['Drag a PC onto the canvas.', undefined]);
+  });
+});

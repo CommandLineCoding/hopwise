@@ -29,7 +29,6 @@
   import LabPanel from './LabPanel.svelte';
   import PduPanel from './PduPanel.svelte';
   import { guided } from '../lib/guided.svelte';
-  import { printReport } from '../lib/report';
   import { copyPicture } from '../lib/files';
   import type { UiIconName } from '../lib/uiicons';
 
@@ -268,7 +267,7 @@
         {#if ws.lab.guide}<li role="none"><button role="menuitem" onclick={() => { ui.menuOpen = false; ui.labPanel = 'guide'; }}>Guided lab</button></li>{/if}
         <li role="none"><button role="menuitem" onclick={() => { ui.menuOpen = false; ui.labPanel = 'notes'; }}>Lab notes</button></li>
         <li role="none"><button role="menuitem" onclick={() => { ui.menuOpen = false; void copyCanvasPicture(); }}>Copy picture of the canvas</button></li>
-        <li role="none"><button role="menuitem" onclick={() => { ui.menuOpen = false; void printReport(); }}>Print lab report…</button></li>
+        <li role="none"><button role="menuitem" onclick={() => { ui.menuOpen = false; ui.open({ kind: 'report' }); }}>Print lab report…</button></li>
         <li role="none"><button role="menuitem" onclick={() => ui.open({ kind: 'settings' })}>Settings</button></li>
         <li role="none"><button role="menuitem" onclick={() => ui.open({ kind: 'shortcuts' })}><span>Keyboard shortcuts</span><span class="hint">?</span></button></li>
         <li class="rule" role="separator"></li>

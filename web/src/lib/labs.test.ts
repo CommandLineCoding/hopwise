@@ -89,6 +89,21 @@ describe('community labs', () => {
 describe('guided labs', () => {
   const guided = Object.entries(files).map(([path, text]) => ({ path, parsed: parse(text) })).filter((x) => x.parsed.ok && x.parsed.lab.guide);
 
+  it('has guided steps for every pre-built lab', () => {
+    const without = prebuilt.filter((l) => l.file && !labFor(l)?.guide).map((l) => l.id);
+    expect(without).toEqual([]);
+  });
+
+  it('gives most steps a check, so the guide can tell when a step is done', () => {
+    for (const g of guided) {
+      const path = g.path;
+      if (!g.parsed.ok) continue;
+      const steps = g.parsed.lab.guide!.steps;
+      const checked = steps.filter((s) => s.checks.length > 0).length;
+      expect(checked, `${path} checks only ${checked} of ${steps.length} steps`).toBeGreaterThanOrEqual(1);
+    }
+  });
+
   it('ships at least one guided lab', () => {
     expect(guided.length).toBeGreaterThan(5);
   });

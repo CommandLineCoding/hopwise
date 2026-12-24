@@ -51,5 +51,65 @@
     { "id": 7, "x": 120, "y": 408, "text": "192.168.0.0/24 (private)" },
     { "id": 8, "x": 624, "y": 312, "text": "203.0.113.0/24 (provider)" }
   ],
-  "nextId": 9
+  "nextId": 9,
+  "guide": {
+    "title": "NAT behind a home router",
+    "steps": [
+      {
+        "text": "Open the Wireless tab of Laptop0 and connect it to home-wifi with the passphrase home-secret",
+        "checks": [
+          {
+            "kind": "ping",
+            "from": "Laptop0",
+            "to": "Server0",
+            "label": "Laptop0 can reach Server0",
+            "hint": "Choose home-wifi on the Wireless tab of Laptop0 and enter the passphrase home-secret."
+          }
+        ],
+        "answer": "Open the Wireless tab of Laptop0, choose home-wifi, type home-secret and press Connect. Then run ping -c 2 203.0.113.10 in its terminal."
+      },
+      {
+        "text": "Ping Server0 from PC0, then read the NAT table on the Tables tab of HomeRouter0",
+        "checks": [
+          {
+            "kind": "ping",
+            "from": "PC0",
+            "to": "Server0",
+            "label": "PC0 can reach Server0"
+          }
+        ],
+        "answer": "Open the terminal of PC0 and run ping -c 2 203.0.113.10."
+      },
+      {
+        "text": "Read the ARP cache of Server0. It knows the router by its outside address and never saw the inside one",
+        "checks": []
+      },
+      {
+        "text": "Ping the outside address of the router, 203.0.113.100, from Server0. Nothing inside asked for it, so the router drops it",
+        "checks": [
+          {
+            "kind": "ping",
+            "from": "Server0",
+            "to": "203.0.113.100",
+            "label": "Server0 gets no answer from 203.0.113.100",
+            "fail": true,
+            "hint": "Open the terminal of Server0 and run ping 203.0.113.100."
+          }
+        ],
+        "answer": "Open the terminal of Server0 and run ping -c 2 203.0.113.100. There is no reply."
+      },
+      {
+        "text": "In Simulation mode, send a ping from Laptop0 and open the frames on the router",
+        "checks": [
+          {
+            "kind": "mode",
+            "mode": "simulation",
+            "label": "Simulation mode is on",
+            "hint": "Use the Realtime and Simulation switch at the bottom right."
+          }
+        ],
+        "answer": "Press Ctrl+M, or use the Realtime and Simulation switch at the bottom right."
+      }
+    ]
+  }
 }

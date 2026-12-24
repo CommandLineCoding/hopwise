@@ -63,5 +63,67 @@
     { "id": 9, "x": 96, "y": 432, "text": "192.168.0.0/24" },
     { "id": 10, "x": 700, "y": 312, "text": "203.0.113.0/24" }
   ],
-  "nextId": 11
+  "nextId": 11,
+  "guide": {
+    "title": "Home Wi-Fi network",
+    "steps": [
+      {
+        "text": "Connect Laptop0 to home-wifi with the passphrase home-secret, and ping Server0 from it",
+        "checks": [
+          {
+            "kind": "ping",
+            "from": "Laptop0",
+            "to": "Server0",
+            "label": "Laptop0 can reach Server0",
+            "hint": "Open the Wireless tab of Laptop0, choose home-wifi and enter the passphrase home-secret."
+          }
+        ],
+        "answer": "Open the Wireless tab of Laptop0, choose home-wifi, type home-secret and press Connect. Then run ping -c 2 203.0.113.10 in its terminal."
+      },
+      {
+        "text": "Ask for a public name from PC0, then ping it",
+        "checks": [
+          {
+            "kind": "command",
+            "device": "PC0",
+            "lines": [
+              "ping -c 1 example.org"
+            ],
+            "expect": "1 received",
+            "label": "PC0 can ping example.org",
+            "hint": "The router passes the name on to the cloud, which answers for public sites. Check that PC0 has an address from the router."
+          }
+        ],
+        "answer": "Open the terminal of PC0 and run ping -c 2 example.org."
+      },
+      {
+        "text": "Fetch the page of example.org from PC0 with curl, and read the NAT table of HomeRouter0",
+        "checks": [
+          {
+            "kind": "command",
+            "device": "PC0",
+            "lines": [
+              "curl http://example.org"
+            ],
+            "expect": "example.org",
+            "label": "PC0 can fetch the page of example.org",
+            "hint": "Run curl http://example.org in the terminal of PC0."
+          }
+        ],
+        "answer": "Open the terminal of PC0 and run curl http://example.org."
+      },
+      {
+        "text": "Switch to Simulation mode and ping example.org from PC0. Follow the frames through the router, where the address changes",
+        "checks": [
+          {
+            "kind": "mode",
+            "mode": "simulation",
+            "label": "Simulation mode is on",
+            "hint": "Use the Realtime and Simulation switch at the bottom right."
+          }
+        ],
+        "answer": "Press Ctrl+M, or use the Realtime and Simulation switch at the bottom right."
+      }
+    ]
+  }
 }

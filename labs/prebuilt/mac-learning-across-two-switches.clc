@@ -18,5 +18,42 @@
     { "id": 11, "a": { "device": 6, "port": "eth0" }, "b": { "device": 4, "port": "fa0/2" }, "cable": "straight" }
   ],
   "notes": [{ "id": 12, "x": 456, "y": 360, "text": "192.168.1.0/24" }],
-  "nextId": 13
+  "nextId": 13,
+  "guide": {
+    "title": "MAC learning across two switches",
+    "steps": [
+      {
+        "text": "Ping PC3 from PC0, which sends frames across both switches",
+        "checks": [
+          {
+            "kind": "ping",
+            "from": "PC0",
+            "to": "PC3",
+            "label": "PC0 can reach PC3"
+          }
+        ],
+        "answer": "Open the terminal of PC0 and run ping -c 2 192.168.1.13."
+      },
+      {
+        "text": "Open the MAC table of Switch0 and of Switch1, and note which port each switch lists for PC0",
+        "checks": []
+      },
+      {
+        "text": "Explain why Switch1 lists PC0 on g0/1 and Switch0 lists PC3 on g0/1. Mark the step done when you can say it",
+        "checks": []
+      },
+      {
+        "text": "Clear the MAC table of Switch0, ping PC2 from PC1, and see which addresses come back first",
+        "checks": [
+          {
+            "kind": "ping",
+            "from": "PC1",
+            "to": "PC2",
+            "label": "PC1 can reach PC2"
+          }
+        ],
+        "answer": "On the Tables tab of Switch0 press Clear MAC table, then run ping -c 1 192.168.1.12 in the terminal of PC1."
+      }
+    ]
+  }
 }
