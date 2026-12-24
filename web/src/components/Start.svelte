@@ -3,10 +3,12 @@
   import { ws } from '../lib/app';
   import { examples, loadExample, type Example } from '../lib/examples';
   import { describeTime, openRecent, recentLabs } from '../lib/storage';
-  import { settings } from '../lib/settings.svelte';
+  import { openFirstPing, openLibraryLab } from '../lib/labactions';
+  import { prebuilt, unitLabel, effortLabel } from '../lib/library';
   import { link } from '../lib/router.svelte';
   import { ui } from '../lib/ui.svelte';
   import DeviceGlyph from './DeviceGlyph.svelte';
+  import SiteHeader from './site/SiteHeader.svelte';
 
   const recent = recentLabs();
   let query = $state('');
@@ -14,6 +16,12 @@
   const shown = $derived(
     examples.filter((e) => `${e.title} ${e.unit}`.toLowerCase().includes(query.trim().toLowerCase())),
   );
+  /** A search looks at every lab in the library, and not only at the four examples. */
+  const found = $derived.by(() => {
+    const q = query.trim().toLowerCase();
+    if (!q) return [];
+    return prebuilt.filter((l) => `${l.title} ${unitLabel(l.unit)} ${l.covers}`.toLowerCase().includes(q));
+  });
 
   async function openExample(example: Example) {
     const lab = loadExample(example);
@@ -34,14 +42,7 @@
 </script>
 
 <div class="page">
-  <header class="top">
-    <a class="app island" href="/about" {@attach link}><strong>Hopwise</strong></a>
-    <nav class="links" aria-label="Site">
-      <a href="/guide" {@attach link}>Guide</a>
-      <a href="/library" {@attach link}>Lab library</a>
-      <a href="/about/project" {@attach link}>About</a>
-    </nav>
-  </header>
+  <SiteHeader crumb="Labs" showOpen={false} />
 
   <main class="card island">
     <div class="head">
@@ -59,7 +60,7 @@
           <h2>Your first ping</h2>
           <p>Start a new lab with the tips on. Place two PCs and a switch, connect them, set the addresses, then ping and watch ARP go out first.</p>
         </div>
-        <button class="btn primary" onclick={() => { settings.tips = true; settings.save(); void startNewLab(); }}>Start</button>
+        <button class="btn primary" onclick={openFirstPing}>Start</button>
       </aside>
     </div>
 
@@ -91,10 +92,34 @@
       <span class="sub">Each opens with its devices in place. Some need setting up.</span>
       <label class="search">
         <svg width="16" height="16" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><circle cx="9" cy="9" r="5.5" /><path d="M13.5 13.5 17 17" /></svg>
-        <input bind:value={query} placeholder="Search by topic, e.g. OSPF" aria-label="Search example labs" />
+        <input bind:value={query} placeholder="Search all labs, e.g. OSPF" aria-label="Search all labs" />
       </label>
     </div>
 
+    {#if query.trim()}
+      <ul class="examples">
+        {#each found as lab (lab.id)}
+          <li>
+            <button class="example" disabled={!lab.file} onclick={() => openLibraryLab(lab)}>
+              <span class="preview">
+                {#each lab.preview as icon, i (i)}
+                  {#if i > 0}<i class="wire"></i>{/if}
+                  <DeviceGlyph name={icon} width={38} />
+                {/each}
+              </span>
+              <span class="meta">
+                <strong>{lab.title}</strong>
+                <small>{unitLabel(lab.unit)}</small>
+                {#if effortLabel(lab)}<small>{effortLabel(lab)}</small>{/if}
+              </span>
+            </button>
+          </li>
+        {:else}
+          <li class="no-match">No lab matches "{query}".</li>
+        {/each}
+      </ul>
+      <p class="foot"><a href="/library" {@attach link}>See all {prebuilt.length} labs in the library</a></p>
+    {:else}
     <ul class="examples">
       {#each shown as example (example.id)}
         <li>
@@ -117,6 +142,8 @@
       {/each}
     </ul>
 
+    <p class="foot"><a href="/library" {@attach link}>See all {prebuilt.length} labs in the library</a></p>
+    {/if}
     <p class="foot">Labs stay in this browser until you save them as a file or share them as a link.</p>
   </main>
 </div>
@@ -126,34 +153,6 @@
     min-height: 100%;
     padding: 16px 16px 48px;
     background: var(--canvas);
-  }
-  .top {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 16px;
-  }
-  .app {
-    display: inline-flex;
-    align-items: center;
-    height: 40px;
-    padding: 0 16px;
-    color: var(--text);
-    font-size: 14px;
-    text-decoration: none;
-  }
-  .links {
-    display: flex;
-    gap: 22px;
-    padding-right: 8px;
-  }
-  .links a {
-    color: var(--text-2);
-    font-size: 14px;
-    text-decoration: none;
-  }
-  .links a:hover {
-    color: var(--text);
   }
   .card {
     width: min(1008px, 100%);

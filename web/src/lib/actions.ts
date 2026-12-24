@@ -46,14 +46,6 @@ export function openDroppedFile(file: File) {
   afterDiscardCheck(() => void openFileObject(file));
 }
 
-/** Starts an empty lab, after asking when the lab in front of the person has unsaved changes. */
-export function startNewLabAfterCheck(before?: () => void) {
-  afterDiscardCheck(() => {
-    before?.();
-    void startNewLab();
-  });
-}
-
 export async function chooseAndOpenFile() {
   const file = await chooseFile('.clc,application/json');
   if (file) await openFileObject(file);

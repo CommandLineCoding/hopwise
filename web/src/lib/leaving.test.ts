@@ -1,6 +1,8 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { ws } from './app';
-import { afterDiscardCheck, goToStart, openDroppedFile, startNewLabAfterCheck } from './actions';
+import { afterDiscardCheck, goToStart, openDroppedFile } from './actions';
+import { openFirstPing } from './labactions';
+import { settings } from './settings.svelte';
 import { recentLabs, readAutosave } from './storage';
 import { ui } from './ui.svelte';
 import type { LabData } from './types';
@@ -131,12 +133,12 @@ describe('leaving a lab', () => {
     expect(ui.dialog?.kind).toBe('message');
   });
 
-  it('asks before "Try the guided lab" replaces unsaved work', () => {
+  it('asks before "Try the guided lab" replaces unsaved work, and does not touch the tips yet', () => {
     work('keepme');
-    const before = vi.fn();
-    startNewLabAfterCheck(before);
+    settings.tips = false;
+    openFirstPing();
     expect(ui.dialog?.kind).toBe('confirm');
-    expect(before).not.toHaveBeenCalled();
+    expect(settings.tips).toBe(false);
     expect(ws.lab.name).toBe('keepme');
   });
 });

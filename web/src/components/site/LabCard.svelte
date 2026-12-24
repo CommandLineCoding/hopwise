@@ -1,12 +1,14 @@
 <script lang="ts">
   import { link } from '../../lib/router.svelte';
   import { copyLibraryLink, openLibraryLab } from '../../lib/labactions';
-  import { deviceCount, labFor, unitLabel, type LibraryLab } from '../../lib/library';
+  import { isFinished } from '../../lib/finished';
+  import { deviceCount, effortLabel, labFor, unitLabel, type LibraryLab } from '../../lib/library';
   import LabPreview from './LabPreview.svelte';
 
   let { entry }: { entry: LibraryLab } = $props();
 
   const lab = $derived(labFor(entry));
+  const finished = $derived(entry.file ? isFinished(entry.file.replace(/\.clc$/, '')) : false);
   let copied = $state(false);
 
   async function copy() {
@@ -24,6 +26,8 @@
   <div class="meta">
     <h3><a href={`/library/${entry.id}`} {@attach link}>{entry.title}</a></h3>
     <p class="sub">{unitLabel(entry.unit)}, {deviceCount(entry)}</p>
+    {#if effortLabel(entry)}<p class="sub">{effortLabel(entry)}</p>{/if}
+    {#if finished}<p class="sub done">Finished</p>{/if}
     {#if entry.author}<p class="sub">Shared by @{entry.author}</p>{/if}
     {#if entry.needs}<p class="sub needs">{entry.needs}, not in this version yet</p>{/if}
     <div class="buttons">
@@ -34,6 +38,10 @@
 </article>
 
 <style>
+  .sub.done {
+    color: var(--good);
+    font-weight: 600;
+  }
   .card {
     display: flex;
     flex-direction: column;

@@ -10,7 +10,7 @@
 </script>
 
 <div class="page">
-  <SiteHeader crumb="About" nav={[{ label: 'Guide', href: '/guide' }, { label: 'Lab library', href: '/library' }]} />
+  <SiteHeader crumb="About" />
   <Prose>
     <h1>About Hopwise</h1>
     <p>

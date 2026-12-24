@@ -1,29 +1,30 @@
 <script lang="ts">
-  import { link } from '../../lib/router.svelte';
-  import { openApp } from '../../lib/navigation';
+  import type { Snippet } from 'svelte';
+  import { link, router } from '../../lib/router.svelte';
+  import { openApp, SITE_LINKS } from '../../lib/navigation';
 
-  type Item = { label: string; href: string };
   let {
     crumb,
-    nav = [],
-    brandHref = '/about',
-    openLabel = 'Open Hopwise',
     showOpen = true,
-  }: { crumb?: string; nav?: Item[]; brandHref?: string; openLabel?: string; showOpen?: boolean } = $props();
+    actions,
+  }: { crumb?: string; showOpen?: boolean; actions?: Snippet } = $props();
+
+  const here = (href: string) => router.path === href || router.path.startsWith(href + '/');
 </script>
 
 <header class="bar">
   <div class="inner">
     <div class="brand">
-      <a href={brandHref} {@attach link} class="name">Hopwise</a>
+      <a href="/about" {@attach link} class="name">Hopwise</a>
       {#if crumb}<span class="slash" aria-hidden="true">/</span><span class="crumb">{crumb}</span>{/if}
     </div>
     <nav aria-label="Site">
-      {#each nav as item (item.href)}
-        <a href={item.href} {@attach link} class="item">{item.label}</a>
+      {#each SITE_LINKS as item (item.href)}
+        <a href={item.href} {@attach link} class="item" aria-current={here(item.href) ? 'page' : undefined}>{item.label}</a>
       {/each}
+      {#if actions}{@render actions()}{/if}
       {#if showOpen}
-        <a href="/" class="open" onclick={(e) => { e.preventDefault(); openApp(); }}>{openLabel}</a>
+        <a href="/" class="open" onclick={(e) => { e.preventDefault(); openApp(); }}>Open Hopwise</a>
       {/if}
     </nav>
   </div>

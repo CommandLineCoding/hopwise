@@ -217,7 +217,7 @@ export const chapters: Chapter[] = [
   {
     n: 3,
     title: 'Configuring devices',
-    lead: 'This chapter describes the panel that opens for each device, the commands a PC accepts, and the tables that devices keep.',
+    lead: 'This chapter describes the panel that opens for each device, the commands a PC accepts, and the tables that devices keep. It is long, so it has three pages: the devices and their command lines (sections 3.1 to 3.11), the protocols (3.12 to 3.18), and serial links and the Physical view (3.19 and 3.20).',
     sections: [
       {
         id: '3.1',
@@ -872,7 +872,7 @@ export const chapters: Chapter[] = [
         blocks: [
           {
             t: 'p',
-            text: 'The lab library lists ready-made labs for each unit of the course. Each lab has a short description of what it covers and a list of tasks. Open starts the lab in Hopwise, Copy link copies a share link for it, and Save as .clc downloads the file. Every lab in the library opens.',
+            text: 'The lab library lists ready-made labs for each unit of the course. In each unit the easiest lab comes first. A card shows the level and about how long the lab takes, and a lab whose steps you have all done is marked Finished. The search box on the start page looks at every lab in the library. Each lab has a short description of what it covers and a list of tasks. Open starts the lab in Hopwise, Copy link copies a share link for it, and Save as .clc downloads the file. Every lab in the library opens.',
           },
         ],
       },
@@ -940,4 +940,44 @@ export function searchGuide(query: string): GuideHit[] {
     }
   }
   return hits.slice(0, 8);
+}
+
+/** A long chapter is shown as several pages. The sections keep their numbers. */
+export interface GuidePart {
+  chapter: number;
+  /** The last part of the address, such as protocols in /guide/3/protocols. The first part has none. */
+  slug: string;
+  title: string;
+  from: string;
+  to: string;
+}
+
+export const guideParts: GuidePart[] = [
+  { chapter: 3, slug: 'devices', title: 'Devices and their command lines', from: '3.1', to: '3.11' },
+  { chapter: 3, slug: 'protocols', title: 'Protocols', from: '3.12', to: '3.18' },
+  { chapter: 3, slug: 'physical', title: 'Serial links and the Physical view', from: '3.19', to: '3.20' },
+];
+
+const order = (id: string) => id.split('.').map(Number).reduce((n, p) => n * 1000 + p, 0);
+
+export const partsOf = (chapter: number) => guideParts.filter((p) => p.chapter === chapter);
+
+/** The part that holds a section, or undefined when its chapter is one page. */
+export function partOfSection(id: string): GuidePart | undefined {
+  return guideParts.find((p) => order(id) >= order(p.from) && order(id) <= order(p.to));
+}
+
+/** The sections of a chapter that a page shows. A chapter that is one page shows them all. */
+export function sectionsOnPage(chapter: Chapter, slug?: string): Section[] {
+  const parts = partsOf(chapter.n);
+  if (parts.length === 0) return chapter.sections;
+  const part = parts.find((p) => p.slug === slug) ?? parts[0];
+  return chapter.sections.filter((s) => partOfSection(s.id)?.slug === part.slug);
+}
+
+/** The address of a section. The first part of a chapter has the address of the chapter, so old links still work. */
+export function guideAddress(chapter: number, section?: string): string {
+  const part = section ? partOfSection(section) : undefined;
+  const base = part && part.slug !== partsOf(chapter)[0]?.slug ? `/guide/${chapter}/${part.slug}` : `/guide/${chapter}`;
+  return section ? `${base}#s${section}` : base;
 }

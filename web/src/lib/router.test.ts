@@ -35,3 +35,13 @@ describe('routes', () => {
     expect(match('/nope')).toEqual({ name: 'notfound' });
   });
 });
+
+describe('the parts of chapter 3', () => {
+  it('have their own addresses, and the old one still works', () => {
+    expect(match('/guide/3')).toEqual({ name: 'guide', chapter: 3 });
+    expect(match('/guide/3/protocols')).toEqual({ name: 'guide', chapter: 3, part: 'protocols' });
+    expect(match('/guide/3/physical')).toEqual({ name: 'guide', chapter: 3, part: 'physical' });
+    expect(match('/guide/3/nonsense')).toEqual({ name: 'notfound' });
+    expect(match('/guide/2/protocols')).toEqual({ name: 'notfound' });
+  });
+});

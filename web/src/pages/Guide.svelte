@@ -1,30 +1,37 @@
 <script lang="ts">
   import Inline from '../components/site/Inline.svelte';
-  import { chapters, searchGuide } from '../lib/guide';
-  import { openApp } from '../lib/navigation';
+  import SiteHeader from '../components/site/SiteHeader.svelte';
+  import { chapters, guideAddress, partOfSection, partsOf, searchGuide, sectionsOnPage } from '../lib/guide';
   import { link, router } from '../lib/router.svelte';
 
-  let { chapter }: { chapter: number | null } = $props();
+  let { chapter, part }: { chapter: number | null; part?: string } = $props();
 
   const current = $derived(chapter === null ? null : chapters.find((c) => c.n === chapter) ?? null);
   let query = $state('');
   const hits = $derived(searchGuide(query));
 
+  const parts = $derived(chapter === null ? [] : partsOf(chapter));
+  const here = $derived(parts.find((p) => p.slug === part) ?? parts[0]);
+  const sections = $derived(current ? sectionsOnPage(current, part) : []);
+
   function goTo(ch: number, section: string) {
     query = '';
-    router.go(`/guide/${ch}`);
+    router.go(guideAddress(ch, section).split('#')[0]);
     requestAnimationFrame(() => document.getElementById(`s${section}`)?.scrollIntoView());
   }
+
+  // An old address, such as /guide/3#s3.17, names a section that is now on another page. Go to that page.
+  $effect(() => {
+    if (!current) return;
+    const id = /^#s(\d+\.\d+)$/.exec(location.hash)?.[1];
+    const target = id ? partOfSection(id) : undefined;
+    if (id && target && target.slug !== here?.slug && !sections.some((s) => s.id === id)) router.go(guideAddress(target.chapter, id), { replace: true });
+  });
 </script>
 
 <div class="page">
-  <header class="bar">
-    <div class="brand">
-      <a href="/about" {@attach link} class="name">Hopwise</a>
-      <span class="slash" aria-hidden="true">/</span>
-      <a href="/guide" {@attach link} class="crumb">Guide</a>
-    </div>
-    <div class="right">
+  <SiteHeader crumb="Guide">
+    {#snippet actions()}
       <div class="search">
         <input type="search" placeholder="Search the guide" aria-label="Search the guide" bind:value={query} />
         {#if query.trim()}
@@ -42,9 +49,8 @@
           </ul>
         {/if}
       </div>
-      <a href="/" class="back" onclick={(e) => { e.preventDefault(); openApp(); }}>Back to my lab</a>
-    </div>
-  </header>
+    {/snippet}
+  </SiteHeader>
 
   <div class="body">
     <nav class="toc" aria-label="Contents">
@@ -55,8 +61,11 @@
             <a class={["chapter", { on: chapter === ch.n }]} href={`/guide/${ch.n}`} {@attach link} aria-current={chapter === ch.n ? 'page' : undefined}>{ch.n}&nbsp; {ch.title}</a>
             {#if chapter === ch.n}
               <ul class="subs">
-                {#each ch.sections as s (s.id)}
+                {#each sections as s (s.id)}
                   <li><a href={`#s${s.id}`}>{s.num}&nbsp; {s.title}</a></li>
+                {/each}
+                {#each parts.filter((p) => p !== here) as p (p.slug)}
+                  <li><a class="otherpart" href={guideAddress(ch.n, p.from)} {@attach link}>{p.title}</a></li>
                 {/each}
               </ul>
             {/if}
@@ -76,7 +85,7 @@
             <h2><a href={`/guide/${ch.n}`} {@attach link}>Chapter {ch.n}&nbsp; {ch.title}</a></h2>
             <ul>
               {#each ch.sections as s (s.id)}
-                <li><a href={`/guide/${ch.n}#s${s.id}`} {@attach link}>{s.num} {s.title}</a></li>
+                <li><a href={guideAddress(ch.n, s.id)} {@attach link}>{s.num} {s.title}</a></li>
               {/each}
             </ul>
           </section>
@@ -85,8 +94,15 @@
         <p class="eyebrow">Chapter {current.n}</p>
         <h1>{current.title}</h1>
         <p class="lead">{current.lead}</p>
+        {#if parts.length > 0}
+          <nav class="parts" aria-label="Parts of this chapter">
+            {#each parts as p (p.slug)}
+              <a href={guideAddress(current.n, p.from).split('#')[0]} {@attach link} aria-current={p === here ? 'page' : undefined}>{p.title}</a>
+            {/each}
+          </nav>
+        {/if}
 
-        {#each current.sections as s (s.id)}
+        {#each sections as s (s.id)}
           <section id={`s${s.id}`}>
             <h2>{s.num}&nbsp; {s.title}</h2>
             {#each s.blocks as b, i (i)}
@@ -142,42 +158,35 @@
 </div>
 
 <style>
+  .parts {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin: 0 0 24px;
+  }
+  .parts a {
+    padding: 6px 12px;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-control);
+    color: var(--text-2);
+    font-size: 14px;
+    text-decoration: none;
+  }
+  .parts a[aria-current='page'] {
+    border-color: var(--accent);
+    background: var(--surface-3);
+    color: var(--accent);
+    font-weight: 600;
+  }
+  .otherpart {
+    font-style: normal;
+    color: var(--text-2);
+  }
   .page {
     min-height: 100%;
     background: var(--canvas);
   }
-  .bar {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 16px;
-    height: 64px;
-    padding: 0 32px;
-    border-bottom: 1px solid var(--border);
-    background: var(--surface);
-  }
-  .brand {
-    display: flex;
-    align-items: baseline;
-    gap: 10px;
-  }
-  .name {
-    color: var(--text);
-    font-size: 17px;
-    font-weight: 700;
-    text-decoration: none;
-  }
-  .slash,
-  .crumb {
-    color: var(--text-2);
-    font-size: 15px;
-    text-decoration: none;
-  }
-  .right {
-    display: flex;
-    align-items: center;
-    gap: 20px;
-  }
+
   .search {
     position: relative;
   }
@@ -230,15 +239,6 @@
     padding: 10px;
     font-size: 13px;
     color: var(--text-2);
-  }
-  .back {
-    color: var(--text-2);
-    font-size: 15px;
-    text-decoration: none;
-    white-space: nowrap;
-  }
-  .back:hover {
-    color: var(--text);
   }
   .body {
     display: flex;
@@ -478,9 +478,6 @@
     }
     .body {
       padding: 32px 20px 64px;
-    }
-    .bar {
-      padding: 0 16px;
     }
     .search input {
       width: 160px;

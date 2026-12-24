@@ -7,7 +7,7 @@ export type Route =
   | { name: 'changes' }
   | { name: 'privacy' }
   | { name: 'contribute' }
-  | { name: 'guide'; chapter: number | null }
+  | { name: 'guide'; chapter: number | null; part?: string }
   | { name: 'library'; tab: 'prebuilt' | 'community'; share?: boolean }
   | { name: 'lab'; id: string }
   | { name: 'notfound' };
@@ -23,6 +23,8 @@ export function match(path: string): Route {
   if (p === '/guide') return { name: 'guide', chapter: null };
   const chapter = /^\/guide\/([1-5])$/.exec(p);
   if (chapter) return { name: 'guide', chapter: Number(chapter[1]) };
+  const part = /^\/guide\/3\/(devices|protocols|physical)$/.exec(p);
+  if (part) return { name: 'guide', chapter: 3, part: part[1] };
   if (p === '/library') return { name: 'library', tab: 'prebuilt' };
   if (p === '/library/community') return { name: 'library', tab: 'community' };
   if (p === '/library/share') return { name: 'library', tab: 'community', share: true };

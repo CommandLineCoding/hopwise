@@ -6,7 +6,7 @@
 </script>
 
 <div class="page">
-  <SiteHeader crumb="About" nav={[{ label: 'Guide', href: '/guide' }, { label: 'Lab library', href: '/library' }]} />
+  <SiteHeader crumb="About" />
   <Prose>
     <h1>Changes</h1>
     <p>What changed in Hopwise, newest first. What Hopwise includes is on the <a href="/about/project#included">About page</a>.</p>
