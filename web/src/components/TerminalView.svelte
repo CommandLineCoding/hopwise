@@ -182,7 +182,7 @@
 {:else if cli}
   <p class="help">Commands in the style of Cisco IOS. Press ? for the commands you can type, and Tab to finish a word.</p>
 {:else}
-  <p class="help">Linux-style commands: ip, ping, arp. Type help for the list.</p>
+  <p class="help">Linux-style commands such as ip, ping, traceroute, nslookup, curl and dhclient. Type help for the list.</p>
 {/if}
 
 <style>

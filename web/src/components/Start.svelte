@@ -88,7 +88,7 @@
 
     <div class="examples-head">
       <h2 class="section">Example labs</h2>
-      <span class="sub">Each opens ready to run, with its syllabus unit.</span>
+      <span class="sub">Each opens with its devices in place. Some need setting up.</span>
       <label class="search">
         <svg width="16" height="16" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><circle cx="9" cy="9" r="5.5" /><path d="M13.5 13.5 17 17" /></svg>
         <input bind:value={query} placeholder="Search by topic, e.g. OSPF" aria-label="Search example labs" />

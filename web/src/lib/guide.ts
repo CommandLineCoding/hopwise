@@ -104,7 +104,7 @@ export const chapters: Chapter[] = [
             src: figWorkspace,
             alt: 'The Hopwise workspace with two PCs and a switch, and the terminal of PC0 open on the right.',
             label: 'Figure 1.1',
-            caption: 'The workspace with a ping in progress and the terminal of PC0 open.',
+            caption: 'The workspace after a ping, with the terminal of PC0 open.',
             width: 1100,
           },
         ],
@@ -195,7 +195,7 @@ export const chapters: Chapter[] = [
             alt: 'The Config tab of PC0 with the address 192.168.1.10 and the mask 255.255.255.0.',
             label: 'Figure 2.3',
             caption: 'The Config tab of a PC.',
-            width: 356,
+            width: 440,
           },
           {
             t: 'p',
@@ -222,7 +222,7 @@ export const chapters: Chapter[] = [
         blocks: [
           {
             t: 'p',
-            text: 'Clicking a device opens its panel on the right. A PC has six tabs: Config, Terminal, Browser, Mail, Tables and Traffic. A switch has Config, CLI, Tables and Traffic. A hub has Info and Traffic. A router has Config, CLI, Tables and Traffic. The Config tab of a switch holds its name. A switch has no address to set. It learns where devices are from the frames it sees. Close the panel with the cross at its top right.',
+            text: 'Clicking a device opens its panel on the right. A PC has six tabs: Config, Terminal, Browser, Mail, Tables and Traffic. A switch has Config, CLI, Tables and Traffic. A hub has Info and Traffic. A router has Config, CLI, Tables and Traffic. A server has Config, Services, Terminal, Browser, Mail and Traffic. A laptop has the tabs of a PC, with a Wireless tab as well when it has a radio. An access point and a wireless router have Config, Wireless, Tables and Traffic. The Internet cloud has Config and Traffic. A bridge has Config, Tables and Traffic. The Config tab of a switch holds its name, its VLANs, the mode of each port and spanning tree. A switch has no address to set. It learns where devices are from the frames it sees. Close the panel with the cross at its top right.',
           },
         ],
       },
@@ -264,7 +264,7 @@ export const chapters: Chapter[] = [
             alt: 'The terminal of PC0 after a ping of three echo requests, with three replies and a summary line.',
             label: 'Figure 3.1',
             caption: 'A ping of three echo requests. The first reply takes longer because ARP runs first.',
-            width: 356,
+            width: 440,
           },
         ],
       },
@@ -283,7 +283,7 @@ export const chapters: Chapter[] = [
             alt: 'The Tables tab of Switch0 with two MAC addresses, each with its port and age, and a list of ports.',
             label: 'Figure 3.2',
             caption: 'The MAC address table and the ports of a switch.',
-            width: 356,
+            width: 440,
           },
           {
             t: 'p',
@@ -306,7 +306,7 @@ export const chapters: Chapter[] = [
           },
           {
             t: 'p',
-            text: 'The Tables tab shows the routing table and the ARP table. A route marked C is a connected network and one marked S is a static route. When several routes match an address, the one with the longest prefix is used.',
+            text: 'The Tables tab shows the routing table and the ARP table. A route marked C is a connected network and one marked S is a static route. A route marked R was learned with RIP (section 3.5), and one marked O with OSPF (section 3.14). When several routes match an address, the one with the longest prefix is used.',
           },
           {
             t: 'p',
@@ -435,12 +435,19 @@ export const chapters: Chapter[] = [
               ['show running-config', 'Prints the host name and the ports that are shut down.'],
               ['clear mac address-table dynamic', 'Forgets every learned address, so the next frames are flooded again.'],
               ['hostname NAME', 'Renames the switch.'],
+              ['show vlan brief', 'Lists the VLANs and the access ports in each.'],
+              ['show interfaces trunk', 'Lists the trunk ports with their native and allowed VLANs.'],
+              ['show spanning-tree', 'Shows the root bridge, and the role and state of each port.'],
+              ['vlan 10, name SALES', 'Makes a VLAN, and names it.'],
+              ['switchport mode access, switchport access vlan 10', 'Makes the port an access port in VLAN 10.'],
+              ['switchport mode trunk, switchport trunk allowed vlan 10,20, switchport trunk native vlan 1', 'Makes the port a trunk, and says which VLANs it carries and which one has no tag.'],
+              ['spanning-tree, spanning-tree priority 4096, no spanning-tree', 'Turns spanning tree on, sets the bridge priority, or turns it off.'],
               ['interface fa0/3, shutdown, no shutdown', 'Switches one port off or on. A port that is shut down has no link, as if its cable were pulled, and the device at the other end sees the link go down.'],
             ],
           },
           {
             t: 'p',
-            text: 'Ports are named like fa0/1 or g0/1, and the long forms such as `FastEthernet0/1` work too. The host name and the ports that are shut down are saved with the lab.',
+            text: 'Ports are named like fa0/1 or g0/1, and the long forms such as `FastEthernet0/1` work too. The host name, the ports that are shut down, the VLANs, the port modes and the spanning tree settings are saved with the lab.',
           },
         ],
       },
@@ -459,7 +466,7 @@ export const chapters: Chapter[] = [
           },
           {
             t: 'p',
-            text: 'A laptop joins when the name and the passphrase match and the access point is in range. Range is the distance between the two devices on the canvas. Up to 220 units is a strong signal, up to 380 is fair, up to 520 is weak, and beyond that the network is out of range. Drag a laptop away and the signal drops, then the laptop leaves. A laptop that has joined stays a little past the edge, so it does not drop and rejoin at the boundary. If two access points share a name, a laptop joins the nearer one.',
+            text: 'A laptop joins when the name and the passphrase match and the access point is in range. Range is the distance between the two devices. On the canvas it is counted in canvas units: up to 220 units is a strong signal, up to 380 is fair, up to 520 is weak, and beyond that the network is out of range. Once both devices are on the floor plan of the Physical view, the same limits are in metres, at 18 m, 32 m and 43 m, and the plan draws them as circles around the access point (section 3.20). Drag a laptop away and the signal drops, then the laptop leaves. A laptop that has joined stays a little past the edge, so it does not drop and rejoin at the boundary. If two access points share a name, a laptop joins the nearer one.',
           },
           {
             t: 'p',
@@ -490,7 +497,7 @@ export const chapters: Chapter[] = [
           },
           {
             t: 'p',
-            text: 'The Internet cloud, in the Internet type of the device picker, is the provider side. It has four ports that adapt to the cable. It takes the first address of a public range, 203.0.113.0/24 by default, as its own, and hands out addresses from the hundredth with DHCP. It is the gateway and the DNS server for what is plugged in. A list of public sites on its Config tab gives each a name and an address outside the range, and the cloud answers ping and name lookups for them as if they were machines out there. A server can be plugged in next to the router, at an address in the range with the cloud as its gateway, and a home router passes on the DNS questions of its clients to the cloud. Entries are worked out again each time the lab runs and are not saved, and an entry never times out. DHCP leases show no time left, because leases do not expire here. Port forwarding and a firewall are not in this version. NAT also changes the TCP port of a web request, and shows those entries as TCP.',
+            text: 'The Internet cloud, in the Internet type of the device picker, is the provider side. It has four ports that adapt to the cable. It takes the first address of a public range, 203.0.113.0/24 by default, as its own, and hands out addresses from the hundredth with DHCP. It is the gateway and the DNS server for what is plugged in. A list of public sites on its Config tab gives each a name and an address outside the range, and the cloud answers ping and name lookups for them as if they were machines out there. A server can be plugged in next to the router, at an address in the range with the cloud as its gateway, and a home router passes on the DNS questions of its clients to the cloud. Entries are worked out again each time the lab runs and are not saved, and an entry never times out. DHCP leases show no time left, because leases do not expire here. Port forwarding is described in section 3.17. There is no firewall, but an access list on a router can block traffic. NAT also changes the TCP port of a web request, and shows those entries as TCP.',
           },
         ],
       },
@@ -509,7 +516,7 @@ export const chapters: Chapter[] = [
           },
           {
             t: 'p',
-            text: 'A server with HTTP off answers a SYN with a reset, and curl says Connection refused. An address that nobody has gives no answer, and curl gives up after three tries with a timeout. A name that DNS does not know cannot be resolved. A web request crosses routers and NAT like a ping does. The public sites of the Internet cloud answer with a page that names them. Encrypted connections, redirects, cookies, retransmission of lost data and window sizes are not in this version, because the virtual network does not lose frames by chance.',
+            text: 'A server with HTTP off answers a SYN with a reset, and curl says Connection refused. An address that nobody has gives no answer, and curl gives up after three tries with a timeout. A name that DNS does not know cannot be resolved. A web request crosses routers and NAT like a ping does. The public sites of the Internet cloud answer with a page that names them. Encrypted connections, redirects, cookies and window sizes are not in this version. Lost data is sent again when a cable is set to lose frames, which section 3.18 describes.',
           },
         ],
       },
@@ -551,7 +558,7 @@ export const chapters: Chapter[] = [
           },
           {
             t: 'p',
-            text: 'Left out: there is no designated router, so on a cable with several routers every pair becomes a neighbour. There is no database description exchange, acknowledgement or LSA ageing, because the virtual network does not lose frames. The router ID is the highest address of the router when OSPF starts, and it cannot be set. Costs cannot be changed, and there is one area.',
+            text: 'Left out: there is no designated router, so on a cable with several routers every pair becomes a neighbour. There is no database description exchange, acknowledgement or LSA ageing. They are left out to keep OSPF simple. The router ID is the highest address of the router when OSPF starts, and it cannot be set. Costs cannot be changed, and there is one area.',
           },
         ],
       },
@@ -750,7 +757,7 @@ export const chapters: Chapter[] = [
             alt: 'The Traffic tab of PC0 listing an ARP request, an ARP reply, and echo requests and replies.',
             label: 'Figure 4.2',
             caption: 'The Traffic tab of PC0 after a ping.',
-            width: 356,
+            width: 440,
           },
         ],
       },
@@ -846,7 +853,7 @@ export const chapters: Chapter[] = [
         blocks: [
           {
             t: 'p',
-            text: 'The lab library lists ready-made labs for each unit of the course. Each lab has a short description of what it covers and a list of tasks. Open starts the lab in Hopwise, Copy link copies a share link for it, and Save as .clc downloads the file. Labs that need devices from a later version are listed too, and they say what they need.',
+            text: 'The lab library lists ready-made labs for each unit of the course. Each lab has a short description of what it covers and a list of tasks. Open starts the lab in Hopwise, Copy link copies a share link for it, and Save as .clc downloads the file. Every lab in the library opens.',
           },
         ],
       },
