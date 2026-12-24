@@ -31,7 +31,7 @@ export interface Chapter {
   summary: string[];
 }
 
-import { builtIn, joinWords, plannedFeatures } from './features';
+import { joinWords, plannedFeatures } from './features';
 import { SHARE_EXAMPLE, SHARE_STEPS } from './navigation';
 
 export const chapters: Chapter[] = [
@@ -47,7 +47,19 @@ export const chapters: Chapter[] = [
         blocks: [
           {
             t: 'p',
-            text: `Hopwise is a network simulator that runs in a web browser. A simulator models the behaviour of network devices in software, so that a network can be built and tested without physical equipment. This version models ${joinWords(builtIn('Devices'))}. It implements ${joinWords(builtIn('Protocols'))}.`,
+            text: 'Hopwise is a network simulator that runs in a web browser. A simulator models the behaviour of network devices in software, so that a network can be built and tested without physical equipment. Table 1.1 lists what this version includes.',
+          },
+          {
+            t: 'table',
+            head: ['Area', 'Included'],
+            rows: [
+              ['Devices', 'PCs, laptops and servers; switches, a bridge and hubs; routers with Gigabit and serial ports; access points and wireless routers; the Internet cloud'],
+              ['Cables', 'Straight-through, cross-over and serial, with a length on the Physical view'],
+              ['Link layer', 'Ethernet, a learning switch with aging, VLANs with trunks, spanning tree, Wi-Fi with WPA2'],
+              ['Network layer', 'ARP, IPv4 with static routes, RIP version 2, OSPF in one area, ICMP, NAT, access lists'],
+              ['Transport and application', 'TCP, DHCP, DNS, HTTP, SMTP and POP3'],
+              ['Tools', 'Realtime and Simulation modes, a capture on a cable, guided labs, .clc files and share links'],
+            ],
           },
           {
             t: 'p',
