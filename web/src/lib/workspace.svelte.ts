@@ -57,6 +57,8 @@ export interface PortPrompt {
 export interface CanvasApi {
   setZoom(zoom: number): void;
   fit(): void;
+  /** Fits only when a device is out of sight, so a zoom or pan the person chose stays. */
+  fitIfClipped(): void;
   centre(): { x: number; y: number };
   exportPng(): Promise<Blob | null>;
 }

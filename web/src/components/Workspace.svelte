@@ -193,6 +193,12 @@
   const nameOf = (id: number | null) => (id === null ? 'none' : (ws.lab.device(id)?.name ?? `device ${id}`));
   /** The canvas starts to the right of the left panel, so the panel never covers a device. */
   const labLeft = $derived(ui.labPanel ? (ui.labFolded ? 64 : 344) : 0);
+  let windowWidth = $state(typeof window === 'undefined' ? 1440 : window.innerWidth);
+  /**
+   * The canvas ends where the panel on the right begins, when the window is wide enough, so the panel never covers a
+   * device. The panel is 460 px wide with 16 px around it, and the tools sit 48 px wide beside it.
+   */
+  const labRight = $derived(!floor.on && windowWidth >= 1200 && (ws.panelDevice !== null || sim.mode === 'simulation') ? 544 : 0);
   const empty = $derived(ws.lab.devices.length === 0 && ws.lab.notes.length === 0);
 
   function openPanelConfig(device: number) {
@@ -201,15 +207,15 @@
   }
 </script>
 
-<svelte:window onkeydown={onKey} onclick={onWindowClick} />
+<svelte:window onkeydown={onKey} onclick={onWindowClick} bind:innerWidth={windowWidth} />
 
-<main class="workspace">
+<main class={["workspace", { simulating: sim.mode === 'simulation' }]}>
   {#if floor.on && floor.rack !== null}
     <RackView left={labLeft} />
   {:else if floor.on}
     <FloorPlan left={labLeft} />
   {:else}
-    <Canvas left={labLeft} />
+    <Canvas left={labLeft} right={labRight} />
   {/if}
 
   <div class="menu-island island" bind:this={menu}>

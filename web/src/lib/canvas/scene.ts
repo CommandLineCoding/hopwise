@@ -850,11 +850,14 @@ export class Scene {
     this.handlers.zoomChanged(next);
   }
 
+  /** True while a panel sits beside the drawing, so the tools and the panel are not on top of it. */
+  panelBeside = false;
+
   /** Moves and zooms so every device is visible. */
   fit() {
-    // Keep clear of the tool island and the device panel on the right, and the bars at the bottom.
-    const wide = this.app.screen.width >= 1100;
-    const margin = { top: 90, right: wide ? 440 : 100, bottom: 270, left: 90 };
+    // Keep clear of the tool island on the right and the bars at the bottom. When a panel sits beside the
+    // drawing, the tools are outside it too, so less room is kept on the right.
+    const margin = { top: 90, right: this.panelBeside ? 32 : 100, bottom: 270, left: 56 };
     const devices = this.model?.devices ?? [];
     if (devices.length === 0) {
       this.zoom = 1;
@@ -878,6 +881,20 @@ export class Scene {
     this.world.position.set(margin.left + (availW - (maxX - minX) * zoom) / 2 - minX * zoom, margin.top + (availH - (maxY - minY) * zoom) / 2 - minY * zoom);
     this.updateGrid();
     this.handlers.zoomChanged(zoom);
+  }
+
+  /** Fits again only when a device is out of sight, so a zoom or pan the person chose is kept. */
+  fitIfClipped() {
+    const devices = this.model?.devices ?? [];
+    const { width, height } = this.app.screen;
+    const hidden = devices.some((d) => {
+      const x = this.world.x + d.x * this.zoom;
+      const y = this.world.y + d.y * this.zoom;
+      const halfW = (ICON_W / 2) * this.zoom;
+      return x - halfW < 16 || x + halfW > width - (this.panelBeside ? 16 : 72) || y - ICON_H * this.zoom < 16 || y + ICON_H * this.zoom > height - 240;
+    });
+    if (hidden) this.fit();
+    else this.updateGrid();
   }
 
   /** Where a new device should go when it is placed without a pointer position. */
