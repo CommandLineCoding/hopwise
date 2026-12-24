@@ -11,6 +11,7 @@ export default defineConfig({
   use: {
     baseURL: 'http://localhost:4175',
     viewport: { width: 1440, height: 900 },
+    screenshot: 'only-on-failure',
     launchOptions: {
       executablePath: process.env.HOPWISE_CHROMIUM || undefined,
       // The canvas needs WebGL, which a machine without a graphics card gets from the software renderer.
