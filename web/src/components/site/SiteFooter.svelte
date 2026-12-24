@@ -3,11 +3,16 @@
 
   type Item = { label: string; href: string; external?: boolean };
   let { links }: { links: Item[] } = $props();
+
+  /** For example `Version 0.1.0, build 3f2a9c1`. */
+  function buildLabel() {
+    return `Version ${__APP_VERSION__}${__APP_COMMIT__ ? `, build ${__APP_COMMIT__}` : ''}`;
+  }
 </script>
 
 <footer>
   <div class="inner">
-    <p>Hopwise is a Command Line Coding project.</p>
+    <p>Hopwise is a Command Line Coding project. <span class="version">{buildLabel()}</span></p>
     <nav aria-label="Footer">
       {#each links as item (item.href)}
         {#if item.external}
@@ -43,6 +48,11 @@
   nav {
     display: flex;
     gap: 24px;
+  }
+  .version {
+    margin-left: 8px;
+    font-family: var(--font-mono);
+    font-size: 12.5px;
   }
   a {
     color: var(--text-2);

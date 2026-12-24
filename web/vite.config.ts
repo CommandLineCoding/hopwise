@@ -1,5 +1,7 @@
 import { svelte } from '@sveltejs/vite-plugin-svelte';
 import { createHash } from 'node:crypto';
+import { execSync } from 'node:child_process';
+import { readFileSync } from 'node:fs';
 import { defineConfig } from 'vitest/config';
 import type { Plugin } from 'vite';
 
@@ -10,6 +12,38 @@ import type { Plugin } from 'vite';
  *
  * A new version waits until the person chooses to reload, so a page that is open keeps the files it started with.
  */
+const SITE = 'https://hopwise.commandlinecoding.in'; // The same address is in lib/canonical.ts.
+
+/** The version from package.json and the commit that was built, shown in the footer of the information pages. */
+function buildInfo() {
+  const version = (JSON.parse(readFileSync(new URL('./package.json', import.meta.url), 'utf8')) as { version: string }).version;
+  let commit = process.env.GITHUB_SHA?.slice(0, 7) ?? '';
+  if (!commit) {
+    try {
+      commit = execSync('git rev-parse --short=7 HEAD', { stdio: ['ignore', 'pipe', 'ignore'] }).toString().trim();
+    } catch {
+      commit = '';
+    }
+  }
+  return { version, commit };
+}
+
+/** Writes sitemap.xml with the pages that a search engine can open, and one page for each lab in the library. */
+function sitemap(): Plugin {
+  return {
+    name: 'hopwise-sitemap',
+    apply: 'build',
+    generateBundle() {
+      // A lab page is named by the id in the catalog, which is not always the name of the file.
+      const catalog = readFileSync(new URL('./src/lib/library-catalog.ts', import.meta.url), 'utf8');
+      const labs = [...catalog.matchAll(/^\s{4}id: '([a-z0-9-]+)'/gm)].map((m) => `/library/${m[1]}`);
+      const pages = ['/', '/about', '/about/project', '/about/changes', '/about/contribute', '/about/privacy', '/guide', '/library', ...labs];
+      const body = pages.map((path) => `  <url><loc>${SITE}${path === '/' ? '/' : path}</loc></url>`).join('\n');
+      this.emitFile({ type: 'asset', fileName: 'sitemap.xml', source: `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${body}\n</urlset>\n` });
+    },
+  };
+}
+
 const OPTIONAL = /^\/assets\/(fig|hero)-/;
 
 function offline(): Plugin {
@@ -82,7 +116,11 @@ self.addEventListener('fetch', (event) => {
 }
 
 export default defineConfig({
-  plugins: [svelte(), offline()],
+  plugins: [svelte(), offline(), sitemap()],
+  define: {
+    __APP_VERSION__: JSON.stringify(buildInfo().version),
+    __APP_COMMIT__: JSON.stringify(buildInfo().commit),
+  },
   worker: { format: 'es' },
   // The example labs live in ../labs, outside this folder.
   server: { fs: { allow: ['..'] } },

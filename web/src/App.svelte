@@ -19,6 +19,7 @@
   import { router } from './lib/router.svelte';
   import { focusHeading } from './lib/focus';
   import { pageTitle } from './lib/titles';
+  import { setCanonical } from './lib/canonical';
 
   // The workspace (with the drawing library and the terminal) and the pages that most visits never open are
   // loaded when they are first needed, so the front page and the library start from a smaller download.
@@ -40,6 +41,9 @@
   // Every page has its own title, and a new page puts the focus on its heading.
   $effect(() => {
     document.title = pageTitle(route, { labName: ws.lab.name, inWorkspace: ui.view === 'workspace' });
+  });
+  $effect(() => {
+    setCanonical(router.path);
   });
   let firstPage = true;
   $effect(() => {
