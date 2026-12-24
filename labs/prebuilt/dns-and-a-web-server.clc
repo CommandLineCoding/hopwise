@@ -122,7 +122,7 @@
   ],
   "nextId": 9,
   "guide": {
-    "title": "DNS and a web server",
+    "title": "Fetching a web page by name",
     "steps": [
       {
         "text": "Fetch the page by name",

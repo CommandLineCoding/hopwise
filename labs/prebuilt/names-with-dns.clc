@@ -122,7 +122,7 @@
   ],
   "nextId": 9,
   "guide": {
-    "title": "Names with DNS",
+    "title": "Looking up a name with DNS",
     "steps": [
       {
         "text": "Look up www.lab.local from PC0",

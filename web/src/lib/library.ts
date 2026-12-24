@@ -655,13 +655,13 @@ const catalog: LibraryLab[] = [
   },
   {
     id: 'names-with-dns',
-    title: 'Names with DNS',
+    title: 'Looking up a name with DNS',
     unit: 5,
     file: 'names-with-dns.clc',
     devices: 4,
     preview: ['pc', 'switch', 'server'],
     covers:
-      'Only the lookup, with no web page. A DNS server has three records, and two PCs use it with nslookup and ping by name. A name is looked up first, and the packet to the address follows. A record can send a name to an address where nobody answers. The next lab, DNS and a web server, builds on this one and adds the page.',
+      'Turn a name into an address. A DNS server has three records, and two PCs use it with nslookup and ping by name. The name is looked up first, and the packet to the address follows. A record can send a name to an address where nobody answers, and the server can be turned off. There is no web page in this lab. The next lab, Fetching a web page by name, adds one.',
     tasks: [
       'Open the terminal of PC0 and run nslookup www.lab.local. The answer comes from 192.168.1.2.',
       'Ping www.lab.local. The first line shows the name and the address it resolved to.',
@@ -675,13 +675,13 @@ const catalog: LibraryLab[] = [
   },
   {
     id: 'dns-and-a-web-server',
-    title: 'DNS and a web server',
+    title: 'Fetching a web page by name',
     unit: 5,
     file: 'dns-and-a-web-server.clc',
     devices: 4,
     preview: ['pc', 'switch', 'server'],
     covers:
-      'The step after Names with DNS: use the name to get a page. One server is both the DNS server and a web server. The PCs look the name up, and then a TCP connection opens on port 80 and an HTTP request follows. The lab shows the lookup and the page request together, in the terminal, the Browser tab and Simulation mode.',
+      'Get a web page with a name instead of an address. One server is both the DNS server and a web server. The PCs look the name up, and then a TCP connection opens on port 80 and an HTTP request follows. The lab shows the lookup and the page request together, in the terminal, the Browser tab and Simulation mode. Do Looking up a name with DNS first if the lookup is new to you.',
     tasks: [
       'Open the terminal of PC0 and run curl http://www.lab.local. The page text comes back.',
       'Open the Browser tab of PC1, enter www.lab.local and press Go. The page shows with its heading.',
