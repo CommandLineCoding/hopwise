@@ -8,6 +8,9 @@ export class EngineClient {
   private nextId = 1;
   private waiting = new Map<number, (reply: Reply) => void>();
   private updateListeners = new Set<(update: Update) => void>();
+  private crashListeners = new Set<(message: string) => void>();
+  private started = false;
+  private stopped = false;
   readonly ready: Promise<void>;
 
   constructor() {
@@ -15,8 +18,11 @@ export class EngineClient {
     this.ready = new Promise((resolve, reject) => {
       this.worker.onmessage = (event: MessageEvent<FromWorker>) => {
         const message = event.data;
-        if (message.kind === 'ready') resolve();
-        else if (message.kind === 'error') reject(new EngineError(message.message));
+        if (message.kind === 'ready') {
+          this.started = true;
+          resolve();
+        } else if (message.kind === 'error') reject(new EngineError(message.message));
+        else if (message.kind === 'crashed') this.crash(message.message);
         else if (message.kind === 'reply') {
           const done = this.waiting.get(message.id);
           this.waiting.delete(message.id);
@@ -26,8 +32,32 @@ export class EngineClient {
           for (const listener of this.updateListeners) listener(update);
         }
       };
-      this.worker.onerror = (event) => reject(new EngineError(event.message || 'The engine could not start.'));
+      this.worker.onerror = (event) => {
+        if (this.started) this.crash(event.message || 'The engine stopped.');
+        else reject(new EngineError(event.message || 'The engine could not start.'));
+      };
     });
+  }
+
+  /** The engine stopped after it had started. Every call that is waiting is answered, and listeners are told once. */
+  private crash(message: string) {
+    if (this.stopped) return;
+    this.stop();
+    for (const done of this.waiting.values()) done({ ok: false, error: 'The engine stopped.' });
+    this.waiting.clear();
+    for (const listener of this.crashListeners) listener(message);
+  }
+
+  /** Calls `listener` once if the engine stops by itself. */
+  onCrash(listener: (message: string) => void): () => void {
+    this.crashListeners.add(listener);
+    return () => this.crashListeners.delete(listener);
+  }
+
+  /** Ends the worker. The client cannot be used afterwards. */
+  stop() {
+    this.stopped = true;
+    this.worker.terminate();
   }
 
   onUpdate(listener: (update: Update) => void): () => void {
@@ -38,6 +68,7 @@ export class EngineClient {
   /** Sends one command and resolves with the reply. Rejects with the engine's message when it refuses. */
   async call<T extends Record<string, unknown> = Record<string, unknown>>(command: Record<string, unknown>): Promise<T> {
     await this.ready;
+    if (this.stopped) throw new EngineError('The engine stopped.');
     const id = this.nextId++;
     const reply = await new Promise<Reply>((resolve) => {
       this.waiting.set(id, resolve);

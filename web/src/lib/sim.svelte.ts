@@ -138,9 +138,11 @@ export class SimStore {
       return false;
     }
     try {
-      this.client = new EngineClient();
-      this.client.onUpdate((update) => this.apply(update));
-      await this.client.ready;
+      const client = new EngineClient();
+      this.client = client;
+      client.onUpdate((update) => this.apply(update));
+      client.onCrash(() => void this.recover());
+      await client.ready;
       this.client.setSpeed(SPEED_FACTOR[settings.speed]);
       this.status = 'ready';
       return true;
@@ -148,6 +150,37 @@ export class SimStore {
       this.status = 'failed';
       this.failure = error instanceof Error ? error.message : String(error);
       return false;
+    }
+  }
+
+  /** Set by the page. Called after the engine was started again, so the page can load the lab into it. */
+  onRestarted: () => Promise<void> = async () => {};
+  private restarts: number[] = [];
+  private recovering = false;
+
+  /** The engine stopped by itself. Start a new one and load the lab again, unless it keeps stopping. */
+  private async recover() {
+    if (this.recovering) return;
+    this.recovering = true;
+    try {
+      this.client?.stop();
+      this.client = null;
+      const now = Date.now();
+      this.restarts = this.restarts.filter((t) => now - t < 60_000);
+      this.restarts.push(now);
+      this.playing = false;
+      this.paused = false;
+      this.mode = 'realtime';
+      this.busy = false;
+      if (this.restarts.length > 3) {
+        this.status = 'failed';
+        this.failure = 'The engine keeps stopping. Save your lab as a file and reload the page.';
+        return;
+      }
+      this.notice = { id: ++this.noticeId, text: 'The engine stopped, so Hopwise started it again and loaded your lab. Anything that was in flight is gone. If this keeps happening, save the lab as a file and report it.', kind: 'error' };
+      if (await this.start()) await this.onRestarted();
+    } finally {
+      this.recovering = false;
     }
   }
 
