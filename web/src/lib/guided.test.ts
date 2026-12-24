@@ -302,3 +302,35 @@ describe('help in three steps', () => {
     expect(parsed.ok && parsed.lab.guide!.steps.map((s) => s.answer)).toEqual(['Drag a PC onto the canvas.', undefined]);
   });
 });
+
+describe('how often the checks run', () => {
+  it('runs a command check only for the current step while watching, and for every step when asked', async () => {
+    const guide: Guide = {
+      title: 'Cost',
+      steps: [
+        { text: 'one', checks: [{ kind: 'devices', deviceKind: 'pc', min: 1, label: 'a PC' }] },
+        { text: 'two', checks: [{ kind: 'command', device: 'PC0', lines: ['ip addr'], expect: '10.0.0.1', label: 'has address' }] },
+        { text: 'three', checks: [{ kind: 'command', device: 'PC0', lines: ['ip route'], expect: 'default', label: 'has route' }] },
+      ],
+    };
+    const lab = labWith(['pc']);
+    lab.guide = guide;
+    const calls: string[] = [];
+    const real = sim.probe.bind(sim);
+    sim.probe = async (_device: number, lines: string[]) => {
+      calls.push(lines[0]);
+      return '';
+    };
+    try {
+      const store = new GuidedStore();
+      store.begin();
+      await store.run(lab, true);
+      expect(calls).toEqual(['ip addr', 'ip route']);
+      calls.length = 0;
+      await store.run(lab, false);
+      expect(calls).toEqual(['ip addr']);
+    } finally {
+      sim.probe = real;
+    }
+  });
+});

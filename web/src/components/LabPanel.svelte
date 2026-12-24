@@ -36,8 +36,11 @@
   $effect(() => {
     if (!guide || tab !== 'guide') return;
     void JSON.stringify([ws.lab.devices, ws.lab.links, sim.mode]);
-    const soon = setTimeout(() => void untrack(() => guided.run(ws.lab)), 700);
-    const every = setInterval(() => void untrack(() => guided.run(ws.lab)), 4000);
+    const watch = () => {
+      if (!document.hidden) void untrack(() => guided.run(ws.lab, false));
+    };
+    const soon = setTimeout(watch, 700);
+    const every = setInterval(watch, 4000);
     return () => {
       clearTimeout(soon);
       clearInterval(every);
