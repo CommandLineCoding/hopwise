@@ -148,6 +148,11 @@
   .tabs {
     overflow-x: auto;
     scrollbar-width: none;
+    /* A row that scrolls sideways can also be squeezed from above. Keep it, and the header, at their own height. */
+    flex-shrink: 0;
+  }
+  header {
+    flex-shrink: 0;
   }
   .tabs button {
     flex: 1 0 auto;
