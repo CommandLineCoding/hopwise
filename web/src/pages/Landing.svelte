@@ -61,6 +61,7 @@
 <div class="page">
   <SiteHeader />
 
+  <main>
   <section class="hero">
     <h1>A network lab that runs in your browser</h1>
     <p class="lead">
@@ -121,6 +122,8 @@
     <p class="intro">Hopwise is open source and part of the Command Line Coding community. The code is on GitHub, and bug reports and pull requests are welcome.</p>
     <a class="repo" href={REPO_URL} rel="noopener">github.com/commandlinecoding/hopwise</a>
   </section>
+
+  </main>
 
   <SiteFooter links={[
     { label: 'Contribute', href: '/about/contribute' },

@@ -3,6 +3,7 @@ import type { FederatedPointerEvent } from 'pixi.js';
 import { iconSvg, kindIcon, themedSvg } from '../kinds';
 import {
   distanceToPath,
+  GRID,
   ICON_H,
   ICON_W,
   insideIcon,
@@ -19,7 +20,7 @@ import type { Caption, Transit } from '../sim.svelte';
 import type { Grid } from '../settings.svelte';
 import type { LabDevice, LabLink, LabNote } from '../types';
 
-export const GRID = 24;
+export { GRID };
 const MIN_ZOOM = 0.25;
 const MAX_ZOOM = 3;
 const DRAG_THRESHOLD = 4;
@@ -518,12 +519,20 @@ export class Scene {
         for (const p of path.slice(1)) g.lineTo(p.x, p.y);
       }
       g.stroke({ width, color });
+      // A cable that is down also has a cross on it, so it is not only red and dashed.
+      if (!up) {
+        const mid = pointAlong(path, 0.5);
+        g.moveTo(mid.x - 6, mid.y - 6).lineTo(mid.x + 6, mid.y + 6).moveTo(mid.x - 6, mid.y + 6).lineTo(mid.x + 6, mid.y - 6).stroke({ width: 2.25, color: this.colors.bad });
+      }
       for (const [index, atStart] of [[0, true], [path.length - 1, false]] as const) {
         const p = path[index];
         const end = atStart ? link.a : link.b;
         const state = model.portStates[`${end.device}:${end.port}`];
         const dot = !up ? this.colors.bad : state === 'blocking' ? '#e8590c' : state ? '#f59f00' : this.colors.good;
-        g.circle(p.x, p.y, state ? 5 : 3.5).fill(dot).stroke({ width: 1, color: this.colors.text });
+        // The state of a port is a shape as well as a colour: a square for blocking, a triangle while it learns, a circle otherwise.
+        if (state === 'blocking') g.rect(p.x - 5, p.y - 5, 10, 10).fill(dot).stroke({ width: 1, color: this.colors.text });
+        else if (state) g.poly([p.x, p.y - 6, p.x + 6, p.y + 5, p.x - 6, p.y + 5]).fill(dot).stroke({ width: 1, color: this.colors.text });
+        else g.circle(p.x, p.y, 3.5).fill(dot).stroke({ width: 1, color: this.colors.text });
         const at = portSpots?.get(portKey(link.id, atStart));
         if (model.showPortNames && at) {
           const label = makeText(end.port, 12, 400, this.colors.text2);

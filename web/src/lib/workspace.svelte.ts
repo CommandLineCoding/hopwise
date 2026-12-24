@@ -601,7 +601,27 @@ export class Workspace {
     }
     const from = this.cableFrom;
     this.cableFrom = null;
-    const choice: CableKind | 'auto' = this.connection === 'none' ? 'auto' : this.connection;
+    await this.makeCable(from, { device, port }, this.connection === 'none' ? 'auto' : this.connection);
+  }
+
+  /**
+   * Joins two ports with a cable, chosen in lists and not by clicking on the canvas. Returns a message when the
+   * cable cannot be made, and null when it was made.
+   */
+  async connectPorts(from: { device: number; port: string }, to: { device: number; port: string }, choice: CableKind | 'auto' = 'auto'): Promise<string | null> {
+    if (this.lab.readOnly) return 'This lab is read only.';
+    if (from.device === to.device) return 'Pick a different device for the other end of the cable.';
+    for (const end of [from, to]) {
+      const d = this.lab.device(end.device);
+      if (!d) return 'That device is not in the lab.';
+      if (!this.lab.freePorts(d).includes(end.port)) return `${d.name} ${end.port} is not free.`;
+    }
+    await this.makeCable(from, to, choice);
+    return null;
+  }
+
+  private async makeCable(from: { device: number; port: string }, to: { device: number; port: string }, choice: CableKind | 'auto') {
+    const { device, port } = to;
     this.lab.checkpoint();
     const made = this.lab.addLink({ a: from, b: { device, port }, cable: choice === 'auto' ? 'straight' : choice });
     const reply = await this.guard(() => sim.connect(made.id, from, { device, port }, choice));

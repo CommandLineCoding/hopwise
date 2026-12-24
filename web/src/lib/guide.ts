@@ -111,6 +111,10 @@ export const chapters: Chapter[] = [
             t: 'p',
             text: 'The device picker and the packet list at the bottom each have a Fold button. Folded, they shrink to a bar and the canvas gets the room, and Hopwise remembers the choice. Click the name of the lab in the top left corner to rename it. Next to it, the state of the lab says Not changed for a lab that has no changes, Kept in this browser once it has edits that are not in a file, and Saved to file after it was saved or when it was opened from a file. The tools on the right show their name and key as soon as the pointer is on them, and Settings can show the names beside them all the time. Undo and redo say what they took back, for example "Undone: moved PC0".',
           },
+          {
+            t: 'p',
+            text: 'Everything can be done with the keyboard. The canvas is a picture, so Hopwise also keeps a list of the devices that the keyboard and a screen reader can reach. Press Tab until you are in the list, and each device is read as its name, what it is, its address, its cables and whether a cable is down. Enter opens the device. The arrow keys move it, and Shift with an arrow moves it further. C connects it, with a window that has a list of devices and a list of ports at each end, the same window as Connect two devices in the main menu. The menu key or Shift F10 opens the menu of the device, and Delete removes it. To add a device, choose it in the picker and press Enter, and it goes on the canvas in a free spot. In a menu, the arrow keys, Home and End move between the items, and Esc closes it and gives the focus back. Every page has its own title, and following a link puts the focus on the heading of the new page. A cable that is down has a cross on it, and a port that blocks is a square, so neither depends on colour.',
+          },
         ],
       },
     ],

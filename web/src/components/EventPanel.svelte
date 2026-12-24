@@ -43,7 +43,11 @@
       <tbody>
         {#each rows as row (row.index)}
           <tr class={{ on: sim.selected === row.index }} onclick={() => sim.clickRow(row.index)}>
-            <td><i class="swatch" style:background="var(--pdu-{row.proto})"></i>{seconds(sim.rel(row.time_us))}</td>
+            <td>
+              <button class="rowbtn" aria-pressed={sim.selected === row.index} aria-label="Event at {seconds(sim.rel(row.time_us))} s, {row.proto.toUpperCase()} from {name(row.last_device)} to {name(row.at_device)}" onclick={(e) => { e.stopPropagation(); sim.clickRow(row.index); }}>
+                <i class="swatch" style:background="var(--pdu-{row.proto})"></i>{seconds(sim.rel(row.time_us))}
+              </button>
+            </td>
             <td>{name(row.last_device)}</td>
             <td>{name(row.at_device)}</td>
             <td>{row.proto.toUpperCase()}</td>
@@ -65,6 +69,20 @@
 </aside>
 
 <style>
+  .rowbtn {
+    display: inline-flex;
+    align-items: center;
+    padding: 0;
+    border: 0;
+    background: transparent;
+    color: inherit;
+    font: inherit;
+    text-align: left;
+  }
+  .rowbtn:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+  }
   .panel {
     position: absolute;
     top: 72px;

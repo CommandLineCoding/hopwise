@@ -1,6 +1,7 @@
 <script lang="ts">
   import { onMount, tick } from 'svelte';
   import { ws } from '../lib/app';
+  import { GRID, nearestFreeSpot } from '../lib/geometry';
   import { settings } from '../lib/settings.svelte';
   import { categories, connections, type ConnectionType, type Model } from '../lib/kinds';
   import DeviceGlyph from './DeviceGlyph.svelte';
@@ -35,8 +36,18 @@
 
   const isPlacing = (model: Model) => !!model.kind && ws.placing?.kind === model.kind && ws.placing.ports === model.ports && ws.placing.serial === model.serial;
 
-  function pick(model: Model) {
+  function pick(model: Model, event?: MouseEvent) {
     if (!model.kind) return;
+    // Enter and Space on a model put it on the canvas at once, in a spot that is free, for anyone who cannot point.
+    if (event && event.detail === 0 && ws.canvas) {
+      ws.choosePlacing(model.kind, model.ports, model.serial);
+      const spot = nearestFreeSpot(ws.canvas.centre(), ws.lab.devices, GRID);
+      void ws.placeChosen(spot.x, spot.y).then(() => {
+        const added = ws.selected === null ? undefined : ws.lab.device(ws.selected);
+        if (added) ws.toast(`${added.name} added to the canvas. Use the arrow keys on it in the device list to move it.`);
+      });
+      return;
+    }
     ws.choosePlacing(isPlacing(model) ? null : model.kind, model.ports, model.serial);
   }
 
@@ -86,7 +97,7 @@
     {#if query.trim()}
       <div class="models">
         {#each found as model (model.label + model.detail)}
-          <button class={["model", { on: isPlacing(model), off: !model.kind }]} disabled={!model.kind} title={model.kind ? '' : 'Not in this version yet'} draggable={model.kind ? 'true' : 'false'} ondragstart={(e) => onDragStart(e, model)} onclick={() => pick(model)}>
+          <button class={["model", { on: isPlacing(model), off: !model.kind }]} disabled={!model.kind} title={model.kind ? '' : 'Not in this version yet'} draggable={model.kind ? 'true' : 'false'} ondragstart={(e) => onDragStart(e, model)} onclick={(e) => pick(model, e)}>
             <DeviceGlyph name={model.icon} width={45} />
             <span class="text"><strong>{model.label}</strong><span>{model.detail}</span></span>
           </button>
@@ -118,7 +129,7 @@
       </div>
       <div class="models">
         {#each activeType?.models ?? [] as model (model.label + model.detail)}
-          <button class={["model", { on: isPlacing(model), off: !model.kind }]} disabled={!model.kind} title={model.kind ? '' : 'Not in this version yet'} draggable={model.kind ? 'true' : 'false'} ondragstart={(e) => onDragStart(e, model)} onclick={() => pick(model)}>
+          <button class={["model", { on: isPlacing(model), off: !model.kind }]} disabled={!model.kind} title={model.kind ? '' : 'Not in this version yet'} draggable={model.kind ? 'true' : 'false'} ondragstart={(e) => onDragStart(e, model)} onclick={(e) => pick(model, e)}>
             <DeviceGlyph name={model.icon} width={45} />
             <span class="text"><strong>{model.label}</strong><span>{model.detail}</span></span>
           </button>

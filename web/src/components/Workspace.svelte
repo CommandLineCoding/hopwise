@@ -1,11 +1,12 @@
 <script lang="ts">
-  import { onMount, untrack } from 'svelte';
+  import { onMount, tick, untrack } from 'svelte';
   import { afterDiscardCheck, chooseAndOpenFile, goToStart, startNewLab } from '../lib/actions';
   import { ws } from '../lib/app';
   import { settings } from '../lib/settings.svelte';
   import { router } from '../lib/router.svelte';
   import { sim } from '../lib/sim.svelte';
   import { isTyping, usesSpace } from '../lib/keys';
+  import { focusFirstItem, menuKey } from '../lib/menukeys';
   import { labNameFromFile } from '../lib/labfile';
   import { saveStatus } from '../lib/savestate';
   import { ui } from '../lib/ui.svelte';
@@ -43,6 +44,20 @@
   ];
 
   let menu: HTMLDivElement;
+  let burger = $state<HTMLButtonElement>();
+  let dropdown = $state<HTMLUListElement>();
+
+  // The menu opens on its first item, and Esc returns the focus to the button that opened it.
+  $effect(() => {
+    if (ui.menuOpen) void tick().then(() => focusFirstItem(dropdown));
+  });
+  function onMenuKey(event: KeyboardEvent) {
+    if (!dropdown) return;
+    if (menuKey(event, dropdown) === 'close') {
+      ui.menuOpen = false;
+      if (event.key === 'Escape') burger?.focus();
+    }
+  }
 
   async function copyCanvasPicture() {
     const blob = await ws.canvas?.exportPng();
@@ -235,7 +250,7 @@
   {/if}
 
   <div class="menu-island island" bind:this={menu}>
-    <button class="burger" onclick={() => (ui.menuOpen = !ui.menuOpen)} aria-label="Main menu" aria-expanded={ui.menuOpen} aria-haspopup="menu"><Icon name="menu" /></button>
+    <button class="burger" bind:this={burger} onclick={() => (ui.menuOpen = !ui.menuOpen)} aria-label="Main menu" aria-expanded={ui.menuOpen} aria-haspopup="menu"><Icon name="menu" /></button>
     {#if renamingLab}
       <input class="file-input mono" bind:value={labName} maxlength="80" aria-label="Lab name" onblur={() => finishLabRename(true)} onkeydown={(e) => { if (e.key === 'Enter') { e.preventDefault(); finishLabRename(true); } else if (e.key === 'Escape') { e.stopPropagation(); finishLabRename(false); } }} {@attach focusAndSelect} />
     {:else}
@@ -244,9 +259,10 @@
     <span class={["saved", { unsaved: ws.lab.unsaved }]}>{status}</span>
 
     {#if ui.menuOpen}
-      <ul class="dropdown island" role="menu">
+      <ul class="dropdown island" role="menu" bind:this={dropdown} onkeydown={onMenuKey}>
         <li role="none"><button role="menuitem" onclick={() => { ui.menuOpen = false; afterDiscardCheck(() => void startNewLab()); }}>New lab</button></li>
         <li role="none"><button role="menuitem" onclick={() => { ui.menuOpen = false; afterDiscardCheck(() => void chooseAndOpenFile()); }}>Open file…</button></li>
+        <li role="none"><button role="menuitem" onclick={() => { ui.menuOpen = false; ui.open({ kind: 'connect' }); }} disabled={ws.lab.devices.length < 2 || ws.lab.readOnly}>Connect two devices…</button></li>
         <li role="none"><button role="menuitem" onclick={() => ui.open({ kind: 'save' })}><span>Save or export…</span><span class="hint">Ctrl S</span></button></li>
         <li class="rule" role="separator"></li>
         {#if ws.lab.guide}<li role="none"><button role="menuitem" onclick={() => { ui.menuOpen = false; ui.labPanel = 'guide'; }}>Guided lab</button></li>{/if}
