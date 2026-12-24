@@ -657,6 +657,10 @@ impl Router {
             ctx.terminal("% Invalid input detected.\r\n");
             return;
         }
+        if let Some(problem) = crate::addr::host_address_problem(ip, mask) {
+            ctx.terminal(format!("% {problem}\r\n"));
+            return;
+        }
         let up = self.ifaces[p].admin_up;
         self.set_interface(p, Some((ip, mask)), up);
         self.changed(ctx);

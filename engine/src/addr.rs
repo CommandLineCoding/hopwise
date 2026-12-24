@@ -87,9 +87,80 @@ pub fn parse_cidr(text: &str) -> Option<(Ipv4Addr, Ipv4Addr)> {
     Some((ip, mask))
 }
 
+/// Why no host can have this address on this network, or `None` when a host can. A /31 has two
+/// host addresses and a /32 is one host, so those two have no network or broadcast address to avoid.
+pub fn host_address_problem(ip: Ipv4Addr, mask: Ipv4Addr) -> Option<String> {
+    let o = ip.octets();
+    if ip.is_unspecified() {
+        return Some("0.0.0.0 is not an address that a host can have. It means no address.".to_string());
+    }
+    if ip.is_loopback() {
+        return Some(format!("{ip} is in the loopback range, 127.0.0.0/8. A device uses it to talk to itself, so no interface can have it."));
+    }
+    if ip.is_multicast() {
+        return Some(format!("{ip} is a multicast group address, from 224.0.0.0 to 239.255.255.255. A host cannot have one."));
+    }
+    if o[0] >= 240 {
+        return Some(format!("{ip} is in the reserved range from 240.0.0.0 up. A host cannot have one."));
+    }
+    let len = prefix_len(mask)?;
+    if len >= 31 {
+        return None;
+    }
+    let network = network_address(ip, mask);
+    let broadcast = Ipv4Addr::from(u32::from(network) | !u32::from(mask));
+    if ip == network {
+        return Some(format!(
+            "{ip} is the network address of {network}/{len}. It names the whole network, so no host can have it. Use an address from {} to {}.",
+            Ipv4Addr::from(u32::from(network) + 1),
+            Ipv4Addr::from(u32::from(broadcast) - 1)
+        ));
+    }
+    if ip == broadcast {
+        return Some(format!(
+            "{ip} is the broadcast address of {network}/{len}. It reaches every host on the network, so no host can have it. Use an address from {} to {}.",
+            Ipv4Addr::from(u32::from(network) + 1),
+            Ipv4Addr::from(u32::from(broadcast) - 1)
+        ));
+    }
+    None
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn addresses_that_no_host_can_have() {
+        let mask: Ipv4Addr = "255.255.255.0".parse().unwrap();
+        for bad in ["192.168.1.0", "192.168.1.255", "127.0.0.1", "224.0.0.5", "240.1.1.1", "0.0.0.0", "255.255.255.255"] {
+            assert!(host_address_problem(bad.parse().unwrap(), mask).is_some(), "{bad}");
+        }
+        for good in ["192.168.1.1", "192.168.1.254", "10.0.0.7"] {
+            assert!(host_address_problem(good.parse().unwrap(), mask).is_none(), "{good}");
+        }
+    }
+
+    #[test]
+    fn a_31_and_a_32_have_no_network_or_broadcast_address() {
+        let m31: Ipv4Addr = "255.255.255.254".parse().unwrap();
+        let m32: Ipv4Addr = "255.255.255.255".parse().unwrap();
+        assert!(host_address_problem("10.0.0.0".parse().unwrap(), m31).is_none());
+        assert!(host_address_problem("10.0.0.1".parse().unwrap(), m31).is_none());
+        assert!(host_address_problem("10.0.0.5".parse().unwrap(), m32).is_none());
+        // A /30 keeps them: 10.0.0.0 and 10.0.0.3 are not hosts.
+        let m30: Ipv4Addr = "255.255.255.252".parse().unwrap();
+        assert!(host_address_problem("10.0.0.0".parse().unwrap(), m30).is_some());
+        assert!(host_address_problem("10.0.0.3".parse().unwrap(), m30).is_some());
+        assert!(host_address_problem("10.0.0.1".parse().unwrap(), m30).is_none());
+    }
+
+    #[test]
+    fn the_reason_names_the_address_and_the_range_to_use() {
+        let text = host_address_problem("192.168.1.255".parse().unwrap(), "255.255.255.0".parse().unwrap()).unwrap();
+        assert!(text.contains("broadcast"), "{text}");
+        assert!(text.contains("192.168.1.1 to 192.168.1.254"), "{text}");
+    }
 
     #[test]
     fn prefix_lengths() {

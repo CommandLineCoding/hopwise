@@ -5,7 +5,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use std::net::Ipv4Addr;
 
-use crate::addr::prefix_len;
+use crate::addr::{host_address_problem, prefix_len};
 use crate::device::{Cable, Kind, Wifi};
 use crate::event::{DeviceId, LinkId};
 use crate::network::{Network, ServiceSettings};
@@ -484,6 +484,11 @@ impl Network {
                 if mask.is_none() {
                     mask = ip.map(default_mask);
                 }
+                if let (Some(ip), Some(mask), false) = (ip, mask, dhcp) {
+                    if let Some(problem) = host_address_problem(ip, mask) {
+                        return Err(problem);
+                    }
+                }
                 let cfg = IpConfig {
                     ip,
                     mask,
@@ -800,6 +805,9 @@ impl Network {
                                 "The subnet mask must be a run of 1 bits followed by 0 bits"
                                     .to_string(),
                             );
+                        }
+                        if let Some(problem) = host_address_problem(ip, mask) {
+                            return Err(problem);
                         }
                         Some((ip, mask))
                     }
