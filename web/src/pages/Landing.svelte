@@ -84,7 +84,7 @@
 
   <section class="shot" aria-label="A screenshot of Hopwise">
     <div class="frame">
-      <img class="light" src={heroLight} alt="The Hopwise workspace in the middle of a ping between two PCs on a switch, with the PC terminal open." width="1200" height="750" />
+      <img class="light" src={heroLight} alt="The Hopwise workspace after a ping between two PCs on a switch, with the terminal of PC0 open." width="1200" height="750" />
       <img class="dark" src={heroDark} alt="The same workspace in the dark theme." width="1200" height="750" />
     </div>
   </section>
