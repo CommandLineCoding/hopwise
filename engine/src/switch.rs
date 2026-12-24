@@ -133,6 +133,11 @@ impl Switch {
         }
     }
 
+    /// Whether spanning tree is turned on.
+    pub fn stp_on(&self) -> bool {
+        self.stp.enabled
+    }
+
     pub fn kind(&self) -> Kind {
         self.kind
     }
@@ -183,7 +188,7 @@ impl Switch {
             ctx.event(SimEvent::Notice {
                 time_us: now,
                 text: format!(
-                    "A frame went through {MAX_HOPS} switches without arriving. The cabling probably has a loop."
+                    "A frame went through {MAX_HOPS} switches without arriving. The cabling has a loop. Turn spanning tree on at the switches, or remove one cable of the loop."
                 ),
             });
             return;
