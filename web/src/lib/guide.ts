@@ -838,7 +838,7 @@ export const chapters: Chapter[] = [
         blocks: [
           {
             t: 'p',
-            text: 'Choose Save, then keep the lab file option, to download the lab as a `.clc` file. The file holds every device, cable, address and note. Open it again with Open file on the start page or in the main menu, or drop it onto the start page. The other option in the Save dialog writes a picture of the canvas as a PNG file, which is meant for lab reports. A picture cannot be opened again as a lab. To paste the picture into a document or a chat instead, choose Copy picture of the canvas in the main menu, or press Ctrl Shift C. Print lab report in the same menu makes a page with the picture, the steps of a guided lab and their results, the devices, the cables and your notes, ready to print or save as a PDF.',
+            text: 'Choose Save, then keep the lab file option, to download the lab as a `.clc` file. The file holds every device, cable, address and note. Open it again with Open file on the start page or in the main menu, or drop it onto the start page. The other option in the Save dialog writes a picture of the canvas as a PNG file, which is meant for lab reports. A picture cannot be opened again as a lab. To paste the picture into a document or a chat instead, choose Copy picture of the canvas in the main menu, or press Ctrl Shift C. Print lab report in the same menu first asks for your name, roll number and course, if the report is handed in. They are used for that report only, and Hopwise does not keep them or put them in a lab file or a link. The page then has the picture, the steps of a guided lab and their results, the devices, the cables, the configuration of each router and switch, and your notes, ready to print or save as a PDF.',
           },
           {
             t: 'p',
@@ -876,7 +876,7 @@ export const chapters: Chapter[] = [
         blocks: [
           {
             t: 'p',
-            text: 'The lab library lists ready-made labs for each unit of the course. In each unit the easiest lab comes first. A card shows the level and about how long the lab takes, and a lab whose steps you have all done is marked Finished. The search box on the start page looks at every lab in the library. Each lab has a short description of what it covers and a list of tasks. Open starts the lab in Hopwise, Copy link copies a share link for it, and Save as .clc downloads the file. Every lab in the library opens.',
+            text: 'The lab library lists ready-made labs for each unit of the course. In each unit the easiest lab comes first. A card shows the level and about how long the lab takes, and a lab whose steps you have all done is marked Finished. The search box on the start page looks at every lab in the library. Every lab opens with a guide on the left: its steps, the checks of the step to do now, and Check my work. A check can look at an address, a cable, a ping, a command, a capture on a cable, the Mail tab or a rack. When a step will not go, Give me a hint shows what to look at. Press again for More help, which says what fails, and then for Show the answer, which writes the step out. A step with no answer written stops at the second. Each lab has a short description of what it covers and a list of tasks. Open starts the lab in Hopwise, Copy link copies a share link for it, and Save as .clc downloads the file. Every lab in the library opens.',
           },
         ],
       },

@@ -16,5 +16,42 @@
     { "id": 7, "x": 240, "y": 96, "text": "like ends: cross-over" },
     { "id": 8, "x": 240, "y": 312, "text": "unlike ends: straight-through" }
   ],
-  "nextId": 9
+  "nextId": 9,
+  "guide": {
+    "title": "Straight and cross-over cables",
+    "steps": [
+      {
+        "text": "Ping 10.0.0.2 from PC0. The cable is a cross-over, so it works",
+        "checks": [
+          {
+            "kind": "ping",
+            "from": "PC0",
+            "to": "PC1",
+            "label": "PC0 can reach PC1"
+          }
+        ],
+        "answer": "Open the terminal of PC0 and run ping -c 2 10.0.0.2."
+      },
+      {
+        "text": "Delete the cable between PC0 and PC1, and draw it again with Straight selected. Read the message that appears",
+        "checks": []
+      },
+      {
+        "text": "Ping again from PC0. The terminal says why it cannot send. Mark the step done when you have read it",
+        "checks": []
+      },
+      {
+        "text": "Replace the cable with a cross-over, or choose Auto, and ping once more",
+        "checks": [
+          {
+            "kind": "ping",
+            "from": "PC0",
+            "to": "PC1",
+            "label": "PC0 can reach PC1 again"
+          }
+        ],
+        "answer": "Delete the cable, choose Connections and Auto, click PC0 and then PC1, and run ping -c 2 10.0.0.2 again."
+      }
+    ]
+  }
 }

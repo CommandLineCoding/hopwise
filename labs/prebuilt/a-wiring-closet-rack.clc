@@ -151,7 +151,25 @@
       },
       {
         "text": "Take Switch1 out of the rack with Take out, and drag it into Classroom 2 next to PC1. The cable to PC1 gets short, and the cable from R1 to Switch1 is now measured along the floor",
-        "checks": []
+        "checks": [
+          {
+            "kind": "mounted",
+            "device": "Switch1",
+            "absent": true,
+            "label": "Switch1 is out of the rack",
+            "hint": "In the Physical view select Switch1 and choose Take out, then drag it into Classroom 2."
+          },
+          {
+            "kind": "command",
+            "device": "PC0",
+            "lines": [
+              "ping -c 1 192.168.2.10"
+            ],
+            "expect": "1 received",
+            "label": "PC0 reaches PC1 again",
+            "hint": "The cable from R1 to Switch1 has to be shorter than 100 m."
+          }
+        ]
       }
     ]
   },

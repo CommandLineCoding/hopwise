@@ -92,7 +92,15 @@
     "steps": [
       {
         "text": "Start a capture on the cable between PC0 and Switch0",
-        "checks": []
+        "checks": [
+          {
+            "kind": "capture",
+            "a": "PC0",
+            "b": "Switch0",
+            "label": "A capture ran on the cable between PC0 and Switch0",
+            "hint": "Right-click the cable between PC0 and Switch0 and choose Capture on this cable."
+          }
+        ]
       },
       {
         "text": "Fetch the page",

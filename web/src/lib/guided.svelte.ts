@@ -1,5 +1,6 @@
 import { withLeases } from './addressing';
 import { prefixFromMask } from './cidr';
+import { mountOf } from './physical';
 import { diagnose } from './diagnose';
 import { sim } from './sim.svelte';
 import type { LabStore } from './lab.svelte';
@@ -24,6 +25,18 @@ export class GuidedStore {
   ticked = $state<number[]>([]);
   /** The step whose failures are shown in red, because Check my work was pressed on it. */
   revealed = $state<number | null>(null);
+  /** How much help was asked for on a step: 1 a hint, 2 what fails, 3 the answer. It starts again on the next step. */
+  help = $state<{ step: number; level: number }>({ step: -1, level: 0 });
+
+  helpLevel(step: number): number {
+    return this.help.step === step ? this.help.level : 0;
+  }
+
+  /** The next bit of help for a step. The answer is the third, and only a step that has one goes that far. */
+  moreHelp(guide: Guide, step: number) {
+    const top = guide.steps[step]?.answer ? 3 : 2;
+    this.help = { step, level: Math.min(top, this.helpLevel(step) + 1) };
+  }
 
   /** Ping checks that passed before the page was closed. They count until a ping is sent again. */
   carried = $state<string[]>([]);
@@ -35,6 +48,7 @@ export class GuidedStore {
     this.ticked = progress ? [...progress.ticked] : [];
     this.carried = progress ? [...progress.pinged] : [];
     this.revealed = null;
+    this.help = { step: -1, level: 0 };
     this.pingKeys = new Set();
     sim.echoLog = [];
   }
@@ -181,6 +195,27 @@ export async function evaluate(lab: LabStore, check: GuideCheck): Promise<CheckR
       if (request < 0) return fail(send);
       if (reply > request) return fail(check.hint);
       return (await stillFails(from, toIps[0])) ? pass : fail(check.hint);
+    }
+    case 'capture': {
+      const a = named(lab, check.a);
+      const b = named(lab, check.b);
+      if (!a) return missing(check.a);
+      if (!b) return missing(check.b);
+      const link = lab.links.find((l) => (l.a.device === a.id && l.b.device === b.id) || (l.a.device === b.id && l.b.device === a.id));
+      if (!link) return fail(`There is no cable between ${check.a} and ${check.b}.`);
+      const captured = (sim.captureRows[link.id]?.length ?? 0) > 0 || sim.captureLinks.includes(link.id);
+      return captured ? pass : fail();
+    }
+    case 'mail': {
+      const d = named(lab, check.device);
+      if (!d) return missing(check.device);
+      const result = sim.mail[d.id]?.result;
+      return result && result.ok && result.action === check.action ? pass : fail();
+    }
+    case 'mounted': {
+      const d = named(lab, check.device);
+      if (!d) return missing(check.device);
+      return !!mountOf(lab.physical, d.id) !== (check.absent === true) ? pass : fail();
     }
     case 'command': {
       const d = named(lab, check.device);

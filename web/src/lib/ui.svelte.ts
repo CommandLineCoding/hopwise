@@ -13,6 +13,7 @@ export type DialogState =
   | { kind: 'confirm'; title: string; body: string; confirm: string; run: () => void }
   | { kind: 'link'; url: string }
   | { kind: 'connect'; from?: number }
+  | { kind: 'report' }
   | { kind: 'shared'; lab: LabData; readOnly: boolean }
   | { kind: 'restore'; id: string; lab: LabData; savedAt: number; progress?: Progress };
 

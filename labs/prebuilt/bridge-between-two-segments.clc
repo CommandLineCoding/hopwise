@@ -167,5 +167,50 @@
       "text": "Segment B"
     }
   ],
-  "nextId": 16
+  "nextId": 16,
+  "guide": {
+    "title": "Bridge between two segments",
+    "steps": [
+      {
+        "text": "Ping PC1 from PC0. Both are on the same side of the bridge",
+        "checks": [
+          {
+            "kind": "ping",
+            "from": "PC0",
+            "to": "PC1",
+            "label": "PC0 can reach PC1"
+          }
+        ],
+        "answer": "Open the terminal of PC0 and run ping -c 2 192.168.1.11."
+      },
+      {
+        "text": "Ping PC3 from PC0. This frame has to cross the bridge",
+        "checks": [
+          {
+            "kind": "ping",
+            "from": "PC0",
+            "to": "PC3",
+            "label": "PC0 can reach PC3"
+          }
+        ],
+        "answer": "Open the terminal of PC0 and run ping -c 2 192.168.1.13."
+      },
+      {
+        "text": "Open the Tables tab of Bridge0 and note the side that it lists for each address",
+        "checks": []
+      },
+      {
+        "text": "Switch to Simulation mode, ping PC1 from PC0 once more, and step through the events. Hub1 and PC2 never see the frame",
+        "checks": [
+          {
+            "kind": "mode",
+            "mode": "simulation",
+            "label": "Simulation mode is on",
+            "hint": "Use the Realtime and Simulation switch at the bottom right."
+          }
+        ],
+        "answer": "Press Ctrl+M, or use the Realtime and Simulation switch at the bottom right."
+      }
+    ]
+  }
 }

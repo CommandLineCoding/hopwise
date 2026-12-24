@@ -122,5 +122,91 @@
       "text": "192.168.1.0/24"
     }
   ],
-  "nextId": 11
+  "nextId": 11,
+  "guide": {
+    "title": "Hub or switch: collisions",
+    "steps": [
+      {
+        "text": "Ping PC1 from PC0, and read what PC3 receives in its Traffic tab",
+        "checks": [
+          {
+            "kind": "ping",
+            "from": "PC0",
+            "to": "PC1",
+            "label": "PC0 can reach PC1"
+          }
+        ],
+        "answer": "Open the terminal of PC0 and run ping -c 2 192.168.1.11."
+      },
+      {
+        "text": "Switch to Simulation mode, send a PDU from PC0 to PC2 and another from PC1 to PC3 before you press Next",
+        "checks": [
+          {
+            "kind": "mode",
+            "mode": "simulation",
+            "label": "Simulation mode is on",
+            "hint": "Use the Realtime and Simulation switch at the bottom right."
+          }
+        ],
+        "answer": "Press Ctrl+M, or use the Realtime and Simulation switch at the bottom right."
+      },
+      {
+        "text": "Step through the events, then open the Info tab of Hub0 and read the collision count",
+        "checks": []
+      },
+      {
+        "text": "Replace Hub0 with a switch and cable the four PCs to it",
+        "checks": [
+          {
+            "kind": "devices",
+            "deviceKind": "switch",
+            "min": 1,
+            "label": "A switch is on the canvas",
+            "hint": "Open Network devices, then Switches, and drag one on. Delete Hub0 first."
+          },
+          {
+            "kind": "cabled",
+            "a": "PC0",
+            "b": "Switch0",
+            "label": "PC0 is cabled to Switch0",
+            "hint": "Choose Connections, then click each device in turn."
+          },
+          {
+            "kind": "cabled",
+            "a": "PC1",
+            "b": "Switch0",
+            "label": "PC1 is cabled to Switch0",
+            "hint": "Choose Connections, then click each device in turn."
+          },
+          {
+            "kind": "cabled",
+            "a": "PC2",
+            "b": "Switch0",
+            "label": "PC2 is cabled to Switch0",
+            "hint": "Choose Connections, then click each device in turn."
+          },
+          {
+            "kind": "cabled",
+            "a": "PC3",
+            "b": "Switch0",
+            "label": "PC3 is cabled to Switch0",
+            "hint": "Choose Connections, then click each device in turn."
+          }
+        ],
+        "answer": "Delete Hub0, drag a switch from Network devices onto the canvas, choose Connections and join each PC to a port of Switch0."
+      },
+      {
+        "text": "Ping PC3 from PC0 through the switch",
+        "checks": [
+          {
+            "kind": "ping",
+            "from": "PC0",
+            "to": "PC3",
+            "label": "PC0 can reach PC3"
+          }
+        ],
+        "answer": "Open the terminal of PC0 and run ping -c 2 192.168.1.13."
+      }
+    ]
+  }
 }
