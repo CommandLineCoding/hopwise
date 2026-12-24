@@ -8,7 +8,7 @@
 //! What it leaves out, to keep the packets a student reads short: there is no designated
 //! router, so on a shared cable every pair of routers becomes adjacent. There is no database
 //! description exchange or acknowledgement, because the virtual network does not lose frames.
-//! There is no LSA ageing. Every link costs 1.
+//! There is no LSA ageing. The cost of a link follows its speed: 1 for Ethernet and 64 for a serial line.
 
 use std::cmp::Reverse;
 use std::collections::{BTreeMap, BinaryHeap, HashMap};
@@ -24,7 +24,10 @@ use crate::frame::{IpBody, Ipv4Packet, Lsa, LsaLink, OSPF_GROUP, Ospf, OspfBody}
 
 const HELLO_INTERVAL: Time = 10 * SECOND;
 const DEAD_INTERVAL: Time = 40 * SECOND;
-const LINK_COST: u16 = 1;
+/// OSPF counts 100 Mbit/s divided by the speed of the interface, and never less than 1. A Gigabit port
+/// and a Fast Ethernet port both cost 1. A serial line at the speed of a T1, 1.544 Mbit/s, costs 64.
+const GIGABIT_COST: u16 = 1;
+const SERIAL_COST: u16 = 64;
 
 #[derive(Clone)]
 struct Neighbor {
@@ -231,6 +234,15 @@ impl Router {
         self.ospf.lsdb.get(&id).map(|l| &l.links) != Some(&self.own_links())
     }
 
+    /// The cost of sending out of a port, from the speed of the line it is on.
+    fn ospf_cost(&self, port: usize) -> u16 {
+        if crate::device::is_serial(&self.ifaces[port].name) {
+            SERIAL_COST
+        } else {
+            GIGABIT_COST
+        }
+    }
+
     fn own_links(&self) -> Vec<LsaLink> {
         let mut links = Vec::new();
         for p in self.ospf_ports() {
@@ -238,22 +250,23 @@ impl Router {
                 links.push(LsaLink::Stub {
                     network: network_address(ip, mask),
                     mask,
-                    cost: LINK_COST,
+                    cost: self.ospf_cost(p),
                 });
             }
         }
-        let mut ids: Vec<Ipv4Addr> = self
+        let mut neighbours: Vec<(Ipv4Addr, u16)> = self
             .ospf
             .neighbors
             .iter()
             .filter(|n| n.full)
-            .map(|n| n.id)
+            .map(|n| (n.id, self.ospf_cost(n.port)))
             .collect();
-        ids.sort();
-        links.extend(ids.into_iter().map(|id| LsaLink::Router {
-            id,
-            cost: LINK_COST,
-        }));
+        neighbours.sort();
+        links.extend(
+            neighbours
+                .into_iter()
+                .map(|(id, cost)| LsaLink::Router { id, cost }),
+        );
         links
     }
 
