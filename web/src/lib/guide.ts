@@ -233,7 +233,7 @@ export const chapters: Chapter[] = [
         blocks: [
           {
             t: 'p',
-            text: 'The Terminal tab of a PC is a Linux-style shell. Type `help` to list the commands. Table 3.1 shows them. Press Tab to complete a command name, the up arrow to bring back an earlier command, and Ctrl+C to stop a command that is running.',
+            text: 'The Terminal tab of a PC is a Linux-style shell. Type `help` to list the commands. Table 3.1 shows them. Press Tab to complete the word you are typing, in any position, from the commands the device itself knows. Press Tab twice to list the words that fit. The up arrow brings back an earlier command, and Ctrl+C stops a command that is running. `ipconfig`, `ifconfig` and `tracert` are Windows and old Linux names, and the shell answers with the command to use here.',
           },
           {
             t: 'table',
@@ -364,10 +364,14 @@ export const chapters: Chapter[] = [
               ['show ip ospf neighbor, show ip ospf database, show ip ospf', 'Show the neighbours with their state, the database of router LSAs, and a summary of the process.'],
               ['show ip route', 'Lists the routing table.'],
               ['show ip interface brief', 'Lists the interfaces with their addresses and status.'],
-              ['show running-config', 'Prints the settings as commands.'],
+              ['show running-config, show startup-config', 'Print the settings as commands. Hopwise keeps the configuration with the lab, so the two are the same.'],
+              ['write memory, wr, copy running-config startup-config', 'Accepted. They say that Hopwise saves the lab by itself, so there is nothing more to save.'],
+              ['show version', 'Prints the name, the uptime and the number of interfaces.'],
+              ['show interfaces, show interfaces g0/0', 'Print the state of each interface, its address, and counters of the packets and bytes that went in and out.'],
               ['show arp', 'Lists the ARP table.'],
               ['ping ADDRESS', 'Sends five echo requests. A mark follows each: ! for a reply, . for none, U for unreachable.'],
               ['do COMMAND', 'Runs a privileged command from inside configuration.'],
+              ['enable secret, enable password, banner motd, no ip domain-lookup, service password-encryption, line console 0, line vty 0 4', 'Accepted, and each says that it has no effect, because Hopwise has no login, no banner and no password to store.'],
             ],
           },
           {
@@ -436,6 +440,12 @@ export const chapters: Chapter[] = [
               ['show running-config', 'Prints the host name and the ports that are shut down.'],
               ['clear mac address-table dynamic', 'Forgets every learned address, so the next frames are flooded again.'],
               ['hostname NAME', 'Renames the switch.'],
+              ['write memory, wr, copy running-config startup-config', 'Accepted. They say that Hopwise saves the lab by itself.'],
+              ['show startup-config, show version', 'Print the configuration, and the name, uptime and interfaces.'],
+              ['show ip interface brief', 'Lists the interfaces with their state. A switch has no address on its ports.'],
+              ['interface range fa0/1 - 4', 'Runs the commands that follow, such as switchport mode access or shutdown, for every port named. fa0/1-4, fa0/1 - fa0/4 and fa0/1, fa0/3 work too.'],
+              ['spanning-tree vlan 1 priority 4096', 'Sets the bridge priority. Hopwise has one tree for all VLANs, so it applies to every VLAN.'],
+              ['spanning-tree portfast, enable secret, banner motd, line console 0', 'Accepted, and each says that it has no effect in Hopwise.'],
               ['show vlan brief', 'Lists the VLANs and the access ports in each.'],
               ['show interfaces trunk', 'Lists the trunk ports with their native and allowed VLANs.'],
               ['show spanning-tree', 'Shows the root bridge, and the role and state of each port.'],

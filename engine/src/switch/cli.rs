@@ -319,6 +319,21 @@ impl Switch {
         }
     }
 
+    /// The words that can finish the last word of `typed`, for Tab.
+    pub fn complete(&self, typed: &str) -> Vec<String> {
+        let partial_open = !typed.is_empty() && !typed.ends_with(' ');
+        let mut words: Vec<&str> = typed.split_whitespace().collect();
+        let partial = if partial_open {
+            words.pop().unwrap_or("")
+        } else {
+            ""
+        };
+        crate::cli::next_words(&patterns(self.cli.mode), &words, partial)
+            .into_iter()
+            .filter(|w| !w.starts_with('<'))
+            .collect()
+    }
+
     fn help(&mut self, ctx: &mut Ctx, typed: &str) {
         let partial_open = !typed.is_empty() && !typed.ends_with(' ');
         let mut words: Vec<&str> = typed.split_whitespace().collect();
@@ -470,7 +485,7 @@ impl Switch {
     fn run_one(&mut self, ctx: &mut Ctx, cmd: Cmd, args: &[String]) {
         match cmd {
             Cmd::Save => ctx.terminal(
-                "Building configuration...\r\n[OK]\r\nHopwise keeps the configuration with the lab and saves the lab by itself, so there is nothing more to save.\r\n",
+                "Building configuration...\r\n[OK]\r\nHopwise saves the lab by itself.\r\nThere is nothing more to save.\r\n",
             ),
             Cmd::ShowStartup => {
                 let config = self.show_running();

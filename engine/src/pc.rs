@@ -1380,6 +1380,44 @@ impl Pc {
         }
     }
 
+    /// The commands a PC runs, which Tab completes.
+    const COMMAND_WORDS: [&'static str; 10] = [
+        "arp",
+        "clear",
+        "curl",
+        "dhclient",
+        "help",
+        "hostname",
+        "ip",
+        "nslookup",
+        "ping",
+        "traceroute",
+    ];
+
+    /// The words that can finish the last word of `typed`, for Tab.
+    pub fn complete(&self, typed: &str) -> Vec<String> {
+        let partial_open = !typed.is_empty() && !typed.ends_with(' ');
+        let mut words: Vec<&str> = typed.split_whitespace().collect();
+        let partial = if partial_open {
+            words.pop().unwrap_or("")
+        } else {
+            ""
+        };
+        let candidates: &[&str] = match words.as_slice() {
+            [] => &Self::COMMAND_WORDS,
+            ["ip"] => &["addr", "route", "neigh", "link"],
+            ["ip", "addr" | "address"] => &["show", "add", "del"],
+            ["ip", "route"] => &["show", "add"],
+            ["ip", "link"] => &["show", "set"],
+            _ => &[],
+        };
+        candidates
+            .iter()
+            .filter(|c| c.starts_with(partial))
+            .map(|c| (*c).to_string())
+            .collect()
+    }
+
     fn cmd_ip(&mut self, ctx: &mut Ctx, args: &[&str]) {
         let Some((&object, rest)) = args.split_first() else {
             ctx.terminal("Usage: ip addr | route | neigh | link\r\n");

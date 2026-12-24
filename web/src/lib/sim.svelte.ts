@@ -705,6 +705,17 @@ export class SimStore {
     return this.mailCall(device, { server, user }, 'fetch');
   }
 
+  /** The words that can finish the last word of a line typed at a terminal, from the device's own command list. */
+  async complete(device: number, line: string): Promise<string[]> {
+    const reply = await this.call<{ options: string[] }>({ cmd: 'complete', device, line });
+    return reply.options;
+  }
+
+  /** The text before what is typed at a terminal, such as `R1(config)# `. */
+  async promptOf(device: number): Promise<string> {
+    return (await this.call<{ prompt: string }>({ cmd: 'prompt', device })).prompt;
+  }
+
   async interrupt(device: number) {
     await this.call({ cmd: 'interrupt', device });
   }

@@ -318,6 +318,11 @@ pub enum Command {
     Interrupt {
         device: DeviceId,
     },
+    /// The words that can finish the word at the end of `line`, for Tab.
+    Complete {
+        device: DeviceId,
+        line: String,
+    },
     Prompt {
         device: DeviceId,
     },
@@ -882,6 +887,9 @@ impl Network {
                 Ok(json!({}))
             }
             Command::Prompt { device } => Ok(json!({ "prompt": self.prompt(device)? })),
+            Command::Complete { device, line } => {
+                Ok(json!({ "options": self.complete(device, &line)? }))
+            }
             Command::SendPdu { src, dst } => Ok(json!({ "pdu": self.send_pdu(src, dst)? })),
             Command::Probe { device, lines } => {
                 Ok(json!({ "output": self.probe(device, &lines)? }))
