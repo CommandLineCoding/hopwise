@@ -121,7 +121,7 @@
         </ul>
       {/each}
     </div>
-    <p class="note">Some topics stay on paper, such as CRC, the sliding window protocol and congestion control. Hopwise does not try to simulate them. Topics marked planned are not in this version yet.</p>
+    <p class="note">Some topics stay on paper, such as CRC, the sliding window protocol and congestion control. Hopwise does not try to simulate them.</p>
   </section>
 
   <section class="block last" id="source-code">
