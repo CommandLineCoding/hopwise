@@ -54,7 +54,7 @@ The lab library:
 
 ## Not in this version
 
-Routing protocols other than RIP and OSPF (such as EIGRP and BGP), encrypted connections, and IPv6. The drawing tool and the complex PDU tool are not built, and their buttons are disabled. Some topics stay on paper, such as CRC, the sliding window protocol and congestion control. Hopwise does not try to simulate them.
+Routing protocols other than RIP and OSPF (such as EIGRP and BGP), encrypted connections, and IPv6. Some topics stay on paper, such as CRC, the sliding window protocol and congestion control. Hopwise does not try to simulate them.
 
 ## Running it
 

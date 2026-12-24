@@ -1,5 +1,4 @@
 import figWorkspace from '../../assets/guide/fig-workspace.webp';
-import { joinWords, plannedFeatures } from '../features';
 import type { Chapter } from '../guide';
 
 export const chapter1: Chapter = {
@@ -34,7 +33,7 @@ export const chapter1: Chapter = {
         },
         {
           t: 'p',
-          text: `Some parts of a real network are left out. Other routing protocols such as EIGRP and BGP, encrypted connections and IPv6 are not in this version. The drawing tool and the complex PDU tool are shown as disabled.${plannedFeatures().length > 0 ? ` Planned: ${joinWords(plannedFeatures().map((f) => f.name))}.` : ''}`,
+          text: 'Some parts of a real network are left out. Other routing protocols such as EIGRP and BGP, encrypted connections and IPv6 are not in this version.',
         },
       ],
     },
