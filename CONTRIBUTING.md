@@ -56,7 +56,7 @@ Run the same checks as CI:
 cargo fmt --all --check
 cargo clippy --workspace --all-targets -- -D warnings
 cargo test --workspace
-cd web && pnpm check && pnpm test && pnpm build
+cd web && pnpm check && pnpm test && pnpm build && pnpm size
 ```
 
 Then:
