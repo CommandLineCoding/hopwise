@@ -95,19 +95,29 @@ export class GuidedStore {
 
   /** Check my work: run every check, and show what fails on the step that is current. */
   async press(lab: LabStore) {
-    await this.run(lab);
+    await this.run(lab, true);
     if (lab.guide) this.revealed = this.current(lab.guide);
   }
 
-  async run(lab: LabStore) {
+  /**
+   * Runs the checks. A check that types commands at a device runs on a copy of the network, which costs more than
+   * reading the lab, so while the guide is only watching it runs for the step that is current. Check my work and
+   * the report run every check.
+   */
+  async run(lab: LabStore, all = true) {
     const guide = lab.guide;
     if (!guide || this.running) return;
     this.running = true;
     try {
       const next: Record<string, CheckResult> = {};
+      const now = all ? -1 : this.current(guide);
       for (const [s, step] of guide.steps.entries()) {
         for (const [c, check] of step.checks.entries()) {
           const k = key(s, c);
+          if (!all && check.kind === 'command' && s !== now && this.results[k]) {
+            next[k] = this.results[k];
+            continue;
+          }
           let result = await evaluate(lab, check);
           if (check.kind === 'ping') {
             this.pingKeys.add(k);
