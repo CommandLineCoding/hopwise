@@ -55,3 +55,8 @@ runs:
       shell: bash
       working-directory: web
       run: pnpm build
+
+    - name: Check the size of the build
+      shell: bash
+      working-directory: web
+      run: pnpm size

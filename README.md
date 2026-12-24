@@ -82,7 +82,7 @@ Checks, which CI also runs:
 cargo fmt --all --check
 cargo clippy --workspace --all-targets -- -D warnings
 cargo test --workspace
-cd web && pnpm check && pnpm test && pnpm build
+cd web && pnpm check && pnpm test && pnpm build && pnpm size
 ```
 
 ## How it is put together
