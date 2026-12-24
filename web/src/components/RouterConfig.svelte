@@ -1,5 +1,6 @@
 <script lang="ts">
   import { ws } from '../lib/app';
+  import { hostAddressProblem } from '../lib/addrcheck';
   import { formatAddress, isIpv4, parseAddress, prefixFromMask } from '../lib/cidr';
   import { sim } from '../lib/sim.svelte';
   import type { RouterSettings } from '../lib/types';
@@ -219,6 +220,11 @@
       const parsed = parseAddress(row.address);
       if (typeof parsed === 'string') {
         problem = `${row.port}: ${parsed}`;
+        return;
+      }
+      const unusable = parsed.ip ? hostAddressProblem(parsed.ip, parsed.mask) : null;
+      if (unusable) {
+        problem = `${row.port}: ${unusable}`;
         return;
       }
       settings.interfaces[row.port] = { ip: parsed.ip, mask: parsed.mask, up: row.up };

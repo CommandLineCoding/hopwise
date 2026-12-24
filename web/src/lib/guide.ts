@@ -199,7 +199,7 @@ export const chapters: Chapter[] = [
           },
           {
             t: 'p',
-            text: 'Hopwise checks the entries as you type. An address needs four numbers from 0 to 255. A mask has to be a run of 1 bits followed by 0 bits. If you give an address and leave the mask empty, the classful mask for that address is used. A PC can also take its address from a DHCP server, as section 3.7 describes.',
+            text: 'Hopwise checks the entries as you type. An address needs four numbers from 0 to 255. A mask has to be a run of 1 bits followed by 0 bits. If you give an address and leave the mask empty, the classful mask for that address is used. An address that no host can have is refused with the reason: the network address, the broadcast address, loopback (127.0.0.0/8), multicast, the reserved range from 240.0.0.0 and 0.0.0.0. A /31 and a /32 have no network or broadcast address of their own, so every address in them is allowed. A default gateway that is not on the network of the PC is named, with the network and the addresses that would fit. If another device has the same address, the Config tab names it. That is allowed, because it is a useful thing to see: ARP gets an answer from one of the two, and the other cannot be reached. A PC can also take its address from a DHCP server, as section 3.7 describes.',
           },
         ],
       },
@@ -246,7 +246,8 @@ export const chapters: Chapter[] = [
               ['`ip neigh` or `arp -a`', 'Shows the ARP cache.'],
               ['`arp -d 10.0.0.2`', 'Removes one entry from the ARP cache.'],
               ['`ip link`', 'Shows whether the link is up.'],
-              ['`ping -c 4 10.0.0.2`', 'Sends echo requests. Four are sent when -c is left out. A name works too.'],
+              ['`ip link set eth0 down`, `ip link set eth0 up`', 'Switches the interface off or on. Off, the PC sends nothing and reads nothing, and `ip link` shows state DOWN.'],
+              ['`ping -c 4 10.0.0.2`', 'Sends echo requests. Four are sent when -c is left out. A name works too. `ping 127.0.0.1` is answered by the PC itself, which needs no address and no cable.'],
               ['`nslookup www.lab.local`', 'Asks the DNS server of the PC for the address of a name.'],
               ['`dhclient`', 'Asks a DHCP server for an address, and says when it gets one or gives up.'],
               ['`traceroute 10.0.2.10`', 'Lists the routers on the way, one line for each hop, with the time of the answer. It sends one probe for each hop, with a time to live that grows by one. A hop that does not answer shows *, and the trace stops after five of them in a row. A name works too.'],
