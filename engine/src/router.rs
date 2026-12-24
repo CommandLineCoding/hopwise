@@ -54,6 +54,16 @@ struct Iface {
     vlan: Option<u16>,
     /// The access lists applied here.
     acl: acl::Binding,
+    counters: Counters,
+}
+
+/// What `show interfaces` counts.
+#[derive(Clone, Copy, Default)]
+struct Counters {
+    rx_packets: u64,
+    rx_bytes: u64,
+    tx_packets: u64,
+    tx_bytes: u64,
 }
 
 impl Iface {
@@ -245,6 +255,7 @@ impl Router {
                     parent: None,
                     vlan: None,
                     acl: acl::Binding::default(),
+                    counters: Counters::default(),
                 })
                 .collect(),
             physical: ports + serial,
@@ -310,6 +321,7 @@ impl Router {
                     parent: Some(parent),
                     vlan: None,
                     acl: acl::Binding::default(),
+                    counters: Counters::default(),
                 });
                 self.ifaces.len() - 1
             }
@@ -544,6 +556,8 @@ impl Router {
         };
         let name = self.port_name(port).to_string();
         ctx.note(format!("Layer 1: the frame came in on {name}."));
+        self.ifaces[port].counters.rx_packets += 1;
+        self.ifaces[port].counters.rx_bytes += frame.size();
         let mac = self.ifaces[port].mac;
         let rip_group = frame.dst == Mac::RIP_GROUP && self.rip.enabled;
         let ospf_group = frame.dst == Mac::OSPF_GROUP && self.ospf.enabled;
@@ -906,6 +920,8 @@ impl Router {
     }
 
     fn send_frame(&mut self, ctx: &mut Ctx, port: usize, frame: Frame) {
+        self.ifaces[port].counters.tx_packets += 1;
+        self.ifaces[port].counters.tx_bytes += frame.size();
         self.traffic.push(TrafficRow {
             time_us: ctx.now,
             dir: "out",
