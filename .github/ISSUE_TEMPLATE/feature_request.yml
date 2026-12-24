@@ -1,0 +1,41 @@
+name: Feature request
+description: Suggest an idea or an improvement
+title: "[FEAT]: "
+labels: ["enhancement", "needs triage"]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: What problem would this solve?
+      description: Describe the situation, not the solution. For example, "In the ICS224 lab sheet for VLANs I have to type a command that Hopwise does not accept."
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: What would you like to happen?
+    validations:
+      required: true
+  - type: dropdown
+    id: area
+    attributes:
+      label: Which part of Hopwise?
+      multiple: true
+      options:
+        - Engine (devices and protocols)
+        - Terminal and command lines
+        - Canvas and interface
+        - Physical view
+        - Labs and the library
+        - Guide and docs
+        - Build, CI or deployment
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Alternatives you have considered
+  - type: checkboxes
+    id: contribute
+    attributes:
+      label: Contributing
+      options:
+        - label: I would like to work on this myself

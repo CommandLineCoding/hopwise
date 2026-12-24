@@ -1,0 +1,33 @@
+name: Release
+
+# Runs when a tag such as v0.2.0 is pushed. It builds the site, attaches it to a
+# GitHub release as a zip file, and writes the notes from the commits since the last tag.
+
+on:
+  push:
+    tags:
+      - 'v*'
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    name: Release
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - uses: ./.github/actions/build-web
+      - name: Pack the site
+        run: |
+          cd web/dist
+          zip -r "../../hopwise-${GITHUB_REF_NAME}.zip" .
+      - name: Create the release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" "hopwise-${GITHUB_REF_NAME}.zip" \
+            --title "$GITHUB_REF_NAME" \
+            --generate-notes
