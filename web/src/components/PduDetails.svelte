@@ -105,10 +105,10 @@
   .details {
     position: absolute;
     left: 16px;
-    bottom: 248px;
+    bottom: calc(var(--dock, 232px) + 16px);
     z-index: 6;
     width: 480px;
-    max-height: calc(100% - 140px - 232px);
+    max-height: calc(100% - 140px - var(--dock, 232px));
     padding: 14px 16px 16px;
     overflow: auto;
     box-shadow: var(--shadow-menu);

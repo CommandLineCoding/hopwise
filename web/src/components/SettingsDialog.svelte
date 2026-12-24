@@ -57,6 +57,10 @@
           <button class="toggle" role="switch" aria-checked={settings.snap} aria-labelledby="snap-label" onclick={() => { settings.snap = !settings.snap; changed(); }}></button>
         </div>
         <div class="toggle-row">
+          <span id="labels-label" class="strong">Show names beside the tools</span>
+          <button class="toggle" role="switch" aria-checked={settings.toolLabels} aria-labelledby="labels-label" onclick={() => { settings.toolLabels = !settings.toolLabels; changed(); }}></button>
+        </div>
+        <div class="toggle-row">
           <span id="ports-label" class="strong">Show interface names on cables</span>
           <button class="toggle" role="switch" aria-checked={settings.portNames} aria-labelledby="ports-label" onclick={() => { settings.portNames = !settings.portNames; changed(); }}></button>
         </div>

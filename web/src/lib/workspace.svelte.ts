@@ -1,4 +1,6 @@
-import { enginePosition } from './physical';
+import { floor } from './floor.svelte';
+import { describeChange } from './undo';
+import { enginePosition, mountOf, placeFromLogical } from './physical';
 import { EngineError } from './engine/client';
 import type { PduView, SwitchSnapshot } from './engine/protocol';
 import { diagnose, type Diagnosis } from './diagnose';
@@ -9,7 +11,7 @@ import { guided } from './guided.svelte';
 import { clearAutosave, hasContent, rememberLab, writeAutosave, type Progress } from './storage';
 import { portNames } from './ports';
 import { settingsFromEngine } from './addressing';
-import { hasRadio, isHost, offersWifi, type LabNote, type HomeSettings, type CloudSettings, type WirelessSettings, type ServerServices, type RouterSettings, type CableKind, type DeviceKind, type IpSettings, type LabData, type SwitchSettings, type SwitchPortSetting } from './types';
+import { emptyPhysical, hasRadio, isHost, offersWifi, type LabNote, type HomeSettings, type CloudSettings, type WirelessSettings, type ServerServices, type RouterSettings, type CableKind, type DeviceKind, type IpSettings, type LabData, type SwitchSettings, type SwitchPortSetting } from './types';
 
 export type Tool = 'select' | 'inspect' | 'delete' | 'note' | 'pdu';
 export type PanelTab = 'config' | 'wireless' | 'cli' | 'services' | 'terminal' | 'browser' | 'mail' | 'tables' | 'traffic' | 'info';
@@ -124,7 +126,7 @@ export class Workspace {
 
   // Opening and saving
 
-  async open(data: LabData, options: { unsaved?: boolean; readOnly?: boolean; id?: string; progress?: Progress } = {}) {
+  async open(data: LabData, options: { unsaved?: boolean; readOnly?: boolean; id?: string; progress?: Progress; onDisk?: boolean } = {}) {
     this.lab.load(data, options);
     guided.begin(options.progress);
     this.resetSelection();
@@ -140,7 +142,7 @@ export class Workspace {
     const result = parse(text);
     if (!result.ok) return result;
     result.lab.name = labNameFromFile(fileName);
-    await this.open(result.lab);
+    await this.open(result.lab, { onDisk: true });
     return null;
   }
 
@@ -153,6 +155,7 @@ export class Workspace {
     if (name) this.lab.name = labNameFromFile(name);
     const fileName = fileNameFor(this.lab.name);
     this.lab.unsaved = false;
+    this.lab.onDisk = true;
     this.noteStorage(rememberLab(this.lab.data(), this.lab.id, guided.progress()));
     clearAutosave(this.lab.id);
     return { fileName, text: serialize(this.lab.data()) };
@@ -282,6 +285,30 @@ export class Workspace {
     this.lab.removeLink(id);
     await this.guard(() => sim.disconnect(id));
     if (this.selectedLink === id) this.selectedLink = null;
+  }
+
+  /** The devices that are not on the floor plan yet, because they were added in the Logical view. */
+  get notOnPlan() {
+    return this.lab.devices.filter((d) => !this.lab.physical?.places[d.id] && !mountOf(this.lab.physical, d.id));
+  }
+
+  /** Gives the lab another name. The file is saved under it. */
+  renameLab(name: string) {
+    if (this.blockedByReadOnly()) return;
+    if (!name.trim()) return;
+    const next = labNameFromFile(name).slice(0, 80);
+    if (next === this.lab.name) return;
+    this.lab.name = next;
+    this.lab.unsaved = true;
+  }
+
+  /** Puts every device that is not on the plan where it is in the Logical view. One undo takes it back. */
+  placeAllOnPlan() {
+    if (this.lab.readOnly || this.notOnPlan.length === 0) return;
+    this.lab.checkpoint();
+    const places = placeFromLogical(this.lab, this.lab.physical ?? emptyPhysical());
+    for (const [id, spot] of Object.entries(places)) this.lab.placeOnPlan(Number(id), spot);
+    floor.fitter?.();
   }
 
   private readOnlyExplained = '';
@@ -600,11 +627,11 @@ export class Workspace {
   // Undo and redo
 
   async undo() {
-    await this.stepHistory(() => this.lab.undo());
+    await this.stepHistory(() => this.lab.undo(), true);
   }
 
   async redo() {
-    await this.stepHistory(() => this.lab.redo());
+    await this.stepHistory(() => this.lab.redo(), false);
   }
 
   /**
@@ -612,9 +639,14 @@ export class Workspace {
    * changed, because a rebuild clears the ARP caches, MAC tables, terminals and packet list.
    * Moving a device or editing a note should not throw those away.
    */
-  private async stepHistory(step: () => boolean) {
+  private async stepHistory(step: () => boolean, undoing: boolean) {
     const before = this.lab.structureKey();
+    const was = this.lab.data();
     if (!step()) return;
+    const now = this.lab.data();
+    // Undo says what it took back, redo says what it did again.
+    const what = undoing ? describeChange(now, was) : describeChange(was, now);
+    this.toast(`${undoing ? 'Undone' : 'Redone'}: ${what}`);
     this.resetSelection();
     if (this.panelDevice !== null && !this.lab.device(this.panelDevice)) this.panelDevice = null;
     if (this.lab.structureKey() !== before) await this.guard(() => sim.syncLab(this.lab.data()));

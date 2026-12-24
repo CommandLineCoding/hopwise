@@ -72,7 +72,7 @@
   .capture {
     position: absolute;
     left: 300px;
-    bottom: 248px;
+    bottom: calc(var(--dock, 232px) + 16px);
     z-index: 5;
     width: min(760px, calc(100% - 700px));
     min-width: 520px;

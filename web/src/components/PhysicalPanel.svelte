@@ -175,7 +175,7 @@
     right: 16px;
     z-index: 4;
     width: 356px;
-    max-height: calc(100% - 72px - 232px - 16px);
+    max-height: calc(100% - 72px - var(--dock, 232px) - 16px);
     padding: 14px 16px 16px;
     overflow: auto;
   }

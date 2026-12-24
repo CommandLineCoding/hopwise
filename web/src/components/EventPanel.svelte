@@ -74,14 +74,14 @@
     flex-direction: column;
     width: 460px;
     max-width: calc(100% - 32px);
-    max-height: calc(100% - 72px - 232px - 16px);
+    max-height: calc(100% - 72px - var(--dock, 232px) - 16px);
     padding: 14px 15px 14px;
   }
   /* Below this width the simulation controls wrap onto a second row, and the panel starts under them. */
-  @media (max-width: 1360px) {
+  @media (max-width: 1400px) {
     :global(.workspace.simulating) .panel {
       top: 112px;
-      max-height: calc(100% - 112px - 232px - 16px);
+      max-height: calc(100% - 112px - var(--dock, 232px) - 16px);
     }
   }
   header {
