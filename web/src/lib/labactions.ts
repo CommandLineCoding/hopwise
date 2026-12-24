@@ -22,7 +22,11 @@ export function openLibraryLab(entry: LibraryLab) {
 export async function copyLibraryLink(entry: LibraryLab): Promise<boolean> {
   const lab = labFor(entry);
   if (!lab) return false;
-  return copyText(await shareLinkFor(lab));
+  const url = await shareLinkFor(lab);
+  if (await copyText(url)) return true;
+  // The browser would not copy it. Show the link, so it can be copied by hand.
+  ui.open({ kind: 'link', url });
+  return false;
 }
 
 export async function saveLibraryLab(entry: LibraryLab): Promise<void> {

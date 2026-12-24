@@ -57,6 +57,8 @@ export default defineConfig({
   // The example labs live in ../labs, outside this folder.
   server: { fs: { allow: ['..'] } },
   build: { target: 'es2022', sourcemap: false },
+  // Tests mount components in jsdom, so Svelte has to load its browser build and not the server one.
+  resolve: process.env.VITEST ? { conditions: ['browser'] } : undefined,
   test: {
     environment: 'jsdom',
     include: ['src/**/*.test.ts'],

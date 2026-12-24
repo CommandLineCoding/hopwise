@@ -128,7 +128,7 @@ export const chapters: Chapter[] = [
         blocks: [
           {
             t: 'p',
-            text: 'Open a category in the device picker, then a type. For a PC, choose End devices and PCs. For a switch, choose Network devices and Switches. Drag the model onto the canvas, or click it and then click the place where it should go. Press Esc to cancel a placement that you have started.',
+            text: 'Open a category in the device picker, then a type. For a PC, choose End devices and PCs. For a switch, choose Network devices and Switches. Drag the model onto the canvas, or click it and then click the place where it should go. If you click on a device that is already on the canvas, the new device goes at the pointer, moved to the nearest free spot. A router keeps the ports it was chosen with, for example two Gigabit ports and two serial ports, however it is placed. Press Esc to cancel a placement that you have started.',
           },
           {
             t: 'figure',
@@ -812,7 +812,7 @@ export const chapters: Chapter[] = [
           },
           {
             t: 'p',
-            text: 'A lab stays in the browser until you save it. Hopwise keeps a copy of each lab you work on in the Recent list on the start page, and the copy is updated as you edit. Two labs with the same name are listed separately, and a lab with nothing in it is not listed. A guided lab also remembers the steps you ticked and the pings that passed. If the tab closes before you save, the next visit offers to restore the lab, and each open tab keeps its own copy. Leaving a lab for the start page needs no confirmation, because the lab stays in Recent. Opening another lab or file over unsaved work asks first. If the browser will not store the copies, because its storage is full or blocked, Hopwise says so once. Save the lab as a file then, because a file is the only copy that can be opened on another computer.',
+            text: 'A lab stays in the browser until you save it. Hopwise keeps a copy of each lab you work on in the Recent list on the start page, and the copy is updated as you edit. Two labs with the same name are listed separately, and a lab with nothing in it is not listed. A guided lab also remembers the steps you ticked and the pings that passed. If the tab closes before you save, the next visit offers to restore the lab, and each open tab keeps its own copy. Leaving a lab for the start page needs no confirmation, because the lab stays in Recent. Opening another lab or file over unsaved work asks first. If the browser will not store the copies, because its storage is full or blocked, Hopwise says so once. Save the lab as a file then, because a file is the only copy that can be opened on another computer. If the simulation engine stops by itself, Hopwise starts it again and loads the lab into it, and says so. Anything that was in flight at that moment is lost.',
           },
         ],
       },
@@ -835,7 +835,7 @@ export const chapters: Chapter[] = [
           },
           {
             t: 'p',
-            text: 'Two switches change the link. Include notes adds the notes from the canvas. Open in read-only mode makes the link open a copy that cannot be edited until the reader chooses to. A link that grows past about 8 000 characters is too long for many chat programs. In that case Hopwise suggests saving the lab as a file.',
+            text: 'Two switches change the link. Include notes adds the notes from the canvas. Open in read-only mode makes the link open a copy that cannot be edited until the reader chooses to. A link that grows past about 8 000 characters is too long for many chat programs. In that case Hopwise suggests saving the lab as a file. If the browser does not allow Copy link, Hopwise shows the link so that you can copy it by hand. A link pasted into the address bar of a tab that is already open asks the same question as one that opens a new tab. A lab that opens read-only cannot be changed: notes, names, cables and devices are locked, and Hopwise says so once. Choose Save to keep a copy that can be edited.',
           },
         ],
       },

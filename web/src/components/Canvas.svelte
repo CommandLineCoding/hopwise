@@ -4,13 +4,16 @@
   import { withLeases } from '../lib/addressing';
   import { offersWifi } from '../lib/types';
   import { onMount, tick } from 'svelte';
-  import { Scene, type SceneModel } from '../lib/canvas/scene';
+  import { Scene, GRID, type SceneModel } from '../lib/canvas/scene';
+  import { nearestFreeSpot } from '../lib/geometry';
+  import { outsideMenu } from '../lib/menus';
   import { ws } from '../lib/app';
   import { ui } from '../lib/ui.svelte';
   import { sim } from '../lib/sim.svelte';
   import { settings } from '../lib/settings.svelte';
   import { isHost, type DeviceKind, type LabDevice, type LabLink, type LabNote } from '../lib/types';
 
+  const GRID_STEP = GRID;
   let host: HTMLDivElement;
   let scene = $state<Scene>();
   let menu = $state<{ id: number; x: number; y: number } | null>(null);
@@ -33,7 +36,7 @@
         else if (ws.tool === 'delete') void ws.deleteDevice(id);
         else if (ws.tool === 'pdu') void ws.clickForPdu(id);
         else if (ws.tool === 'inspect') ws.openPanel(id, 'tables');
-        else if (ws.placing) placeAtPointer();
+        else if (ws.placing) placeAtPointer(at);
       },
       deviceClick(id) {
         ws.selectedLink = null;
@@ -74,32 +77,31 @@
         menu = null;
         if (action === 'click') {
           if (ws.tool === 'delete') {
-            ws.lab.checkpoint();
-            ws.lab.removeNote(id);
+            ws.removeNote(id);
             return;
           }
           ws.selectedNote = id;
           ws.selected = null;
           ws.selectedLink = null;
-        } else if (action === 'edit') startEditNote(id);
-        else ws.lab.checkpoint();
+        } else if (action === 'edit') {
+          if (!ws.blockedByReadOnly()) startEditNote(id);
+        } else ws.beginNoteDrag();
       },
       noteMoved(id, x, y) {
-        ws.lab.moveNote(id, x, y);
+        ws.moveNote(id, x, y);
       },
       empty(world, at) {
         menu = null;
         if (ws.placing) {
           const p = s.snap(world);
-          void ws.placeDevice(ws.placing.kind, p.x, p.y, ws.placing.ports);
-          ws.choosePlacing(null);
+          void ws.placeChosen(p.x, p.y);
           return;
         }
         if (ws.tool === 'note') {
-          ws.lab.checkpoint();
-          const note = ws.lab.addNote(world.x, world.y, 'Note');
-          ws.selectedNote = note.id;
+          const note = ws.addNote(world.x, world.y);
           ws.setTool('select');
+          if (!note) return;
+          ws.selectedNote = note.id;
           void tick().then(() => startEditNote(note.id, true));
           return;
         }
@@ -255,11 +257,12 @@
     });
   });
 
-  function placeAtPointer() {
+  /** The click landed on a device. The new one goes where the pointer is, moved to the nearest spot that is free. */
+  function placeAtPointer(at: { x: number; y: number }) {
     if (!ws.placing || !scene) return;
-    const p = scene.centre();
-    void ws.placeDevice(ws.placing.kind, p.x, p.y, ws.placing.ports);
-    ws.choosePlacing(null);
+    const want = scene.snap(scene.hostPoint(at.x, at.y));
+    const p = nearestFreeSpot(want, ws.lab.devices, GRID_STEP);
+    void ws.placeChosen(p.x, p.y);
   }
 
   function onDragOver(event: DragEvent) {
@@ -298,7 +301,7 @@
 
   function startRename(id: number) {
     const device = ws.lab.device(id);
-    if (!device || !scene) return;
+    if (!device || !scene || ws.blockedByReadOnly()) return;
     const page = scene.pageOf({ x: device.x, y: device.y + 34 });
     const off = hostOffset();
     editing = { kind: 'device', id, x: page.x - off.left - 60, y: page.y - off.top, value: device.name, error: '' };
@@ -320,10 +323,7 @@
     const e = editing;
     if (!e) return;
     if (e.kind === 'note') {
-      const text = e.value.trim();
-      ws.lab.checkpoint();
-      if (text) ws.lab.editNote(e.id, text.slice(0, 60));
-      else ws.lab.removeNote(e.id);
+      ws.editNote(e.id, e.value.trim());
       editing = null;
       return;
     }
@@ -343,6 +343,13 @@
       event.stopPropagation();
       editing = null;
     }
+  }
+
+  /** Esc closes an open menu and does nothing else, so a selection is not lost with it. */
+  function closeMenuOnEscape(event: KeyboardEvent) {
+    if (event.key !== 'Escape' || (!menu && !linkMenu)) return;
+    event.stopPropagation();
+    closeMenu();
   }
 
   function closeMenu() {
@@ -368,7 +375,7 @@
   const promptDevice = $derived(portPrompt ? ws.lab.device(portPrompt.device) : undefined);
 </script>
 
-<svelte:window onpointerdown={(e) => { if (e.button !== 2 && menu && !(e.target as HTMLElement).closest('.menu')) closeMenu(); }} />
+<svelte:window onpointerdown={(e) => { if (e.button !== 2 && (menu || linkMenu) && outsideMenu(e.target)) closeMenu(); }} onkeydowncapture={closeMenuOnEscape} />
 
 <div
   class="stage"

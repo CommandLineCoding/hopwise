@@ -5,6 +5,7 @@
   import { settings } from '../lib/settings.svelte';
   import { router } from '../lib/router.svelte';
   import { sim } from '../lib/sim.svelte';
+  import { isTyping, usesSpace } from '../lib/keys';
   import { ui } from '../lib/ui.svelte';
   import type { Tool } from '../lib/workspace.svelte';
   import Canvas from './Canvas.svelte';
@@ -82,19 +83,8 @@
     return () => clearTimeout(timer);
   });
 
-  $effect(() => {
-    const notice = sim.notice;
-    // Adding a toast reads the list of toasts, which this effect must not depend on.
-    if (notice) untrack(() => ws.toast(notice.text, notice.kind));
-  });
-
-  function typing(target: EventTarget | null): boolean {
-    const el = target as HTMLElement | null;
-    return !!el && (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.tagName === 'SELECT' || el.isContentEditable);
-  }
-
   function onKey(event: KeyboardEvent) {
-    if (ui.dialog || typing(event.target)) return;
+    if (ui.dialog || isTyping(event.target)) return;
     const mod = event.ctrlKey || event.metaKey;
     const key = event.key.toLowerCase();
     if (mod && event.shiftKey && key === 'c') {
@@ -103,7 +93,7 @@
     } else if (mod && key === 'm') {
       event.preventDefault();
       void sim.setMode(sim.mode === 'simulation' ? 'realtime' : 'simulation');
-    } else if (sim.mode === 'simulation' && !mod && key === ' ') {
+    } else if (sim.mode === 'simulation' && !mod && key === ' ' && !usesSpace(event.target)) {
       event.preventDefault();
       sim.togglePlay();
     } else if (sim.mode === 'simulation' && !mod && key === 'arrowright') {
@@ -369,15 +359,6 @@
       <DevicePicker />
     {/if}
     <PduPanel />
-  </div>
-
-  <div class="toasts" aria-live="polite">
-    {#each ws.toasts as toast (toast.id)}
-      <div class={["toast island", { error: toast.kind === 'error' }]} role={toast.kind === 'error' ? 'alert' : 'status'}>
-        <span>{toast.text}</span>
-        <button onclick={() => ws.dismissToast(toast.id)} aria-label="Dismiss"><Icon name="close" size={16} /></button>
-      </div>
-    {/each}
   </div>
 </main>
 
@@ -741,37 +722,5 @@
     display: flex;
     gap: 16px;
     height: 216px;
-  }
-  .toasts {
-    position: absolute;
-    top: 66px;
-    left: 50%;
-    z-index: 40;
-    display: flex;
-    flex-direction: column;
-    gap: 8px;
-    align-items: center;
-    transform: translateX(-50%);
-    pointer-events: none;
-  }
-  .toast {
-    display: flex;
-    gap: 12px;
-    align-items: center;
-    max-width: 520px;
-    padding: 8px 8px 8px 14px;
-    font-size: 13.5px;
-    pointer-events: auto;
-    box-shadow: var(--shadow-menu);
-  }
-  .toast.error {
-    border-color: var(--bad);
-  }
-  .toast button {
-    display: inline-flex;
-    padding: 2px;
-    border: 0;
-    background: transparent;
-    color: var(--text-2);
   }
 </style>
