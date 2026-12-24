@@ -68,7 +68,7 @@
       "id": 6,
       "x": 312,
       "y": 312,
-      "text": "Both PCs are on one cable and one switch"
+      "text": "Two PCs on one switch. Can they ping each other?"
     }
   ],
   "nextId": 7,
