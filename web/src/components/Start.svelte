@@ -23,12 +23,12 @@
   }
 
   async function openRecentLab(index: number) {
-    const lab = openRecent(recent[index]);
-    if (!lab) {
+    const opened = openRecent(recent[index]);
+    if (!opened) {
       ui.open({ kind: 'message', title: 'This lab cannot be opened', body: 'The copy kept in this browser is damaged.' });
       return;
     }
-    await ws.open(lab);
+    await ws.open(opened.lab, { id: opened.id, progress: opened.progress });
     ui.view = 'workspace';
   }
 </script>
@@ -74,7 +74,7 @@
         <table>
           <thead><tr><th>Name</th><th>Devices</th><th>Last opened</th></tr></thead>
           <tbody>
-            {#each recent as lab, i (lab.name)}
+            {#each recent as lab, i (lab.id)}
               <tr>
                 <td><button class="link mono" onclick={() => void openRecentLab(i)}>{lab.name}.clc</button></td>
                 <td>{lab.devices}</td>

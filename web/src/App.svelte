@@ -1,6 +1,6 @@
 <script lang="ts">
   import { onMount, untrack } from 'svelte';
-  import { openFileObject } from './lib/actions';
+  import { openDroppedFile } from './lib/actions';
   import { ws } from './lib/app';
   import { settings } from './lib/settings.svelte';
   import { decodeFragment, isShareFragment } from './lib/share';
@@ -53,7 +53,7 @@
       });
     } else {
       const saved = readAutosave();
-      if (saved) ui.open({ kind: 'restore', lab: saved.lab, savedAt: saved.savedAt });
+      if (saved) ui.open({ kind: 'restore', id: saved.id, lab: saved.lab, savedAt: saved.savedAt, progress: saved.progress });
     }
 
     registerOffline();
@@ -104,11 +104,7 @@
     ui.dropping = false;
     const file = event.dataTransfer?.files[0];
     if (!file) return;
-    if (!/\.clc$/i.test(file.name)) {
-      ui.open({ kind: 'message', title: 'Only .clc files open here', body: `${file.name} is not a Hopwise lab file.` });
-      return;
-    }
-    await openFileObject(file);
+    openDroppedFile(file);
   }
 </script>
 

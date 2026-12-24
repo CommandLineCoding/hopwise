@@ -65,12 +65,11 @@
   // A lab with steps opens its guide once, when it is loaded.
   let guideShownFor = '';
   $effect(() => {
-    const name = ws.lab.name;
+    const id = ws.lab.id;
     const has = ws.lab.guide !== undefined;
     untrack(() => {
-      if (name === guideShownFor) return;
-      guideShownFor = name;
-      guided.reset();
+      if (id === guideShownFor) return;
+      guideShownFor = id;
       ui.labPanel = has ? 'guide' : null;
     });
   });
@@ -78,6 +77,7 @@
   // Keep a copy in the browser a moment after the last change.
   $effect(() => {
     void JSON.stringify(ws.lab.data());
+    void JSON.stringify(guided.progress());
     const timer = setTimeout(() => ws.autosave(), 800);
     return () => clearTimeout(timer);
   });

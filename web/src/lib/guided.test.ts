@@ -104,7 +104,7 @@ describe('progress', () => {
   it('is cleared by reset', () => {
     const store = new GuidedStore();
     store.toggleTick(1);
-    store.reset();
+    store.begin();
     expect(store.ticked).toEqual([]);
   });
 });
@@ -131,5 +131,56 @@ describe('guide in a lab file', () => {
     const text = JSON.stringify({ format: 'hopwise-lab', version: 1, devices: [], links: [], notes: [], nextId: 1, guide: { title: 'T', steps: [] } });
     const result = parse(text);
     expect(result.ok && result.lab.guide).toBeUndefined();
+  });
+});
+
+describe('progress kept between visits', () => {
+  const pingGuide: Guide = {
+    title: 'Ping',
+    steps: [
+      { text: 'ping', checks: [{ kind: 'ping', from: 'PC0', to: 'PC1', label: 'PC0 can reach PC1' }] },
+      { text: 'read', checks: [] },
+    ],
+  };
+
+  it('starts a lab with the steps that were ticked before', () => {
+    const store = new GuidedStore();
+    store.begin({ ticked: [1], pinged: [] });
+    expect(store.stepDone(pingGuide, 1)).toBe(true);
+  });
+
+  it('hands back what was ticked, so it can be stored with the local copy', () => {
+    const store = new GuidedStore();
+    store.begin();
+    expect(store.progress()).toBeUndefined();
+    store.toggleTick(1);
+    expect(store.progress()).toEqual({ ticked: [1], pinged: [] });
+  });
+
+  it('counts a ping that passed before a reload, because a ping cannot be worked out again', async () => {
+    const lab = labWith(['pc', 'pc']);
+    lab.guide = pingGuide;
+    const store = new GuidedStore();
+    store.begin({ ticked: [], pinged: ['0.0'] });
+    await store.run(lab);
+    expect(store.stepDone(pingGuide, 0)).toBe(true);
+    expect(store.progress()?.pinged).toEqual(['0.0']);
+  });
+
+  it('does not count a ping that never passed', async () => {
+    const lab = labWith(['pc', 'pc']);
+    lab.guide = pingGuide;
+    const store = new GuidedStore();
+    store.begin();
+    await store.run(lab);
+    expect(store.stepDone(pingGuide, 0)).toBe(false);
+  });
+
+  it('forgets the progress of another lab when a new lab begins', () => {
+    const store = new GuidedStore();
+    store.begin({ ticked: [1], pinged: ['0.0'] });
+    store.begin();
+    expect(store.ticked).toEqual([]);
+    expect(store.progress()).toBeUndefined();
   });
 });

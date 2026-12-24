@@ -812,7 +812,7 @@ export const chapters: Chapter[] = [
           },
           {
             t: 'p',
-            text: 'A lab stays in the browser until you save it. Hopwise also keeps a copy of the lab you are working on. If the tab closes before you save, the next visit offers to restore it.',
+            text: 'A lab stays in the browser until you save it. Hopwise keeps a copy of each lab you work on in the Recent list on the start page, and the copy is updated as you edit. Two labs with the same name are listed separately, and a lab with nothing in it is not listed. A guided lab also remembers the steps you ticked and the pings that passed. If the tab closes before you save, the next visit offers to restore the lab, and each open tab keeps its own copy. Leaving a lab for the start page needs no confirmation, because the lab stays in Recent. Opening another lab or file over unsaved work asks first. If the browser will not store the copies, because its storage is full or blocked, Hopwise says so once. Save the lab as a file then, because a file is the only copy that can be opened on another computer.',
           },
         ],
       },
