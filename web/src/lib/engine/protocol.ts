@@ -224,4 +224,6 @@ export type FromWorker =
   | { kind: 'ready' }
   | { kind: 'reply'; id: number; json: string }
   | { kind: 'update'; json: string }
-  | { kind: 'error'; message: string };
+  | { kind: 'error'; message: string }
+  /** The engine stopped after it had started, for example on a panic. The worker cannot go on. */
+  | { kind: 'crashed'; message: string };
