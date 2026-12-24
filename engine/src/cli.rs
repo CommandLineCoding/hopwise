@@ -19,6 +19,32 @@ pub enum Found<C> {
     /// The command, and the words typed where the pattern has arguments.
     Run(C, Vec<String>),
     Message(String),
+    /// No command starts with what was typed. This is the index of the first word that is wrong.
+    Invalid(usize),
+}
+
+/// What IOS prints for a word it does not know: a line with a ^ under the first wrong word, then the message.
+/// `prompt` is the text before what was typed, and `line` is what was typed.
+pub fn invalid_marker(prompt: &str, line: &str, word: usize) -> String {
+    let mut column = 0;
+    let mut seen = 0;
+    let mut in_word = false;
+    for (i, c) in line.char_indices() {
+        if c.is_whitespace() {
+            in_word = false;
+        } else if !in_word {
+            in_word = true;
+            if seen == word {
+                column = line[..i].chars().count();
+                break;
+            }
+            seen += 1;
+        }
+    }
+    format!(
+        "{}^\r\n% Invalid input detected at '^' marker.",
+        " ".repeat(prompt.chars().count() + column)
+    )
 }
 
 pub fn find<C: Copy + PartialEq>(all: &[Pattern<C>], words: &[&str]) -> Found<C> {
@@ -29,7 +55,15 @@ pub fn find<C: Copy + PartialEq>(all: &[Pattern<C>], words: &[&str]) -> Found<C>
         })
         .collect();
     if matching.is_empty() {
-        return Found::Message("% Invalid input detected.".to_string());
+        // The first word after which no command is left.
+        let wrong = (1..=words.len())
+            .find(|n| {
+                !all.iter().any(|(_, toks)| {
+                    toks.len() >= *n && words[..*n].iter().zip(toks.iter()).all(|(w, t)| fits(t, w))
+                })
+            })
+            .map_or(0, |n| n - 1);
+        return Found::Invalid(wrong);
     }
     let exact: Vec<&&Pattern<C>> = matching
         .iter()

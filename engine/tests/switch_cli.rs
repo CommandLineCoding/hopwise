@@ -242,17 +242,17 @@ fn the_name_changes_in_the_snapshot_and_a_config_event_is_sent() {
 #[test]
 fn mistakes_get_the_usual_messages() {
     let mut net = lab();
-    assert!(cli(&mut net, 3, "frobnicate").contains("% Invalid input detected."));
+    assert!(cli(&mut net, 3, "frobnicate").contains("% Invalid input detected at '^' marker."));
     assert!(cli(&mut net, 3, "show mac").contains("% Incomplete command."));
     assert!(
-        cli(&mut net, 3, "configure terminal").contains("% Invalid input detected."),
+        cli(&mut net, 3, "configure terminal").contains("% Invalid input detected at '^' marker."),
         "not in user mode"
     );
     cli(&mut net, 3, "enable");
     cli(&mut net, 3, "conf t");
     assert!(cli(&mut net, 3, "interface fa0/99").contains("% Invalid interface"));
     assert!(
-        cli(&mut net, 3, "shutdown").contains("% Invalid input detected."),
+        cli(&mut net, 3, "shutdown").contains("% Invalid input detected at '^' marker."),
         "not in an interface"
     );
 }
@@ -326,4 +326,21 @@ fn the_set_port_command_matches_the_command_line() {
     ))
     .unwrap();
     assert_eq!(err["ok"], json!(false));
+}
+
+#[test]
+fn a_word_that_is_not_a_command_gets_a_marker_under_it() {
+    let mut net = Network::new();
+    add(&mut net, 1, "switch", "Switch0");
+    cli(&mut net, 1, "enable");
+    let out = cli(&mut net, 1, "show mac adress-table");
+    // The prompt is "Switch0# ", 9 characters, and "adress-table" starts 9 characters into the line.
+    assert!(
+        out.starts_with(&format!("{}^", " ".repeat(9 + 9))),
+        "{out:?}"
+    );
+    assert!(
+        out.contains("% Invalid input detected at '^' marker."),
+        "{out:?}"
+    );
 }

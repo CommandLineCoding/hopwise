@@ -45,6 +45,11 @@ pub(super) struct Cli {
     pub(super) dirty: bool,
     /// The named access list that is being written.
     acl_name: String,
+    /// What was typed, and how many words in front of the command were taken off (the `do` of `do show`).
+    line: String,
+    /// The prompt in front of it, as it was before `do` changed the mode for a moment.
+    prompt: String,
+    shift: usize,
 }
 
 impl Cli {
@@ -55,6 +60,9 @@ impl Cli {
             ident: (id as u16).wrapping_mul(131).wrapping_add(7),
             dirty: false,
             acl_name: String::new(),
+            line: String::new(),
+            prompt: String::new(),
+            shift: 0,
         }
     }
 }
@@ -296,6 +304,9 @@ impl Router {
             return;
         }
         let words: Vec<&str> = line.split_whitespace().collect();
+        self.cli.line = line.to_string();
+        self.cli.prompt = self.prompt_text();
+        self.cli.shift = 0;
         let waiting = self.run_words(ctx, &words);
         if !waiting {
             self.prompt(ctx);
@@ -314,7 +325,9 @@ impl Router {
             }
             let saved = self.cli.mode;
             self.cli.mode = Mode::Privileged;
+            self.cli.shift += 1;
             let waiting = self.run_words(ctx, &words[1..]);
+            self.cli.shift -= 1;
             if !waiting {
                 self.cli.mode = saved;
             }
@@ -340,6 +353,15 @@ impl Router {
         match find(self.cli.mode, words) {
             Found::Message(m) => {
                 ctx.terminal(format!("{m}\r\n"));
+                false
+            }
+            Found::Invalid(word) => {
+                let text = crate::cli::invalid_marker(
+                    &self.cli.prompt,
+                    &self.cli.line,
+                    word + self.cli.shift,
+                );
+                ctx.terminal(format!("{text}\r\n"));
                 false
             }
             Found::Run(cmd, args) => self.run(ctx, cmd, &args),
@@ -645,16 +667,28 @@ impl Router {
         false
     }
 
+    /// Prints the ^ marker under the word of the line that was typed, counted from the first word.
+    fn invalid_at(&self, ctx: &mut Ctx, word: usize) {
+        let text =
+            crate::cli::invalid_marker(&self.cli.prompt, &self.cli.line, word + self.cli.shift);
+        ctx.terminal(format!("{text}\r\n"));
+    }
+
     fn cmd_ip_address(&mut self, ctx: &mut Ctx, args: &[String]) {
         let Mode::Interface(p) = self.cli.mode else {
             return;
         };
         let (Ok(ip), Ok(mask)) = (args[0].parse::<Ipv4Addr>(), args[1].parse::<Ipv4Addr>()) else {
-            ctx.terminal("% Invalid input detected.\r\n");
+            let word = if args[0].parse::<Ipv4Addr>().is_err() {
+                2
+            } else {
+                3
+            };
+            self.invalid_at(ctx, word);
             return;
         };
         if prefix_len(mask).is_none() {
-            ctx.terminal("% Invalid input detected.\r\n");
+            self.invalid_at(ctx, 3);
             return;
         }
         if let Some(problem) = crate::addr::host_address_problem(ip, mask) {
@@ -669,7 +703,8 @@ impl Router {
     fn cmd_ip_route(&mut self, ctx: &mut Ctx, add: bool, args: &[String]) {
         let parsed: Vec<Option<Ipv4Addr>> = args.iter().map(|a| a.parse().ok()).collect();
         let [Some(net), Some(mask), Some(hop)] = parsed.as_slice() else {
-            ctx.terminal("% Invalid input detected.\r\n");
+            let word = parsed.iter().position(Option::is_none).unwrap_or(0) + 2;
+            self.invalid_at(ctx, word);
             return;
         };
         if add {
@@ -693,19 +728,24 @@ impl Router {
     // show commands
 
     fn show_route(&self) -> String {
-        let mut out = String::from("Codes: C - connected, S - static, R - RIP, O - OSPF\r\n\r\n");
+        let mut out = String::from(
+            "Codes: C - connected, S - static, R - RIP, O - OSPF, * - candidate default\r\n\r\n",
+        );
         let routes = self.routing_rows();
         if routes.is_empty() {
             out.push_str("Gateway of last resort is not set\r\n");
             return out;
         }
-        let default = routes.iter().any(|r| r.network == "0.0.0.0/0");
-        out.push_str(if default {
-            "Gateway of last resort is set\r\n\r\n"
-        } else {
-            "Gateway of last resort is not set\r\n\r\n"
-        });
+        // The gateway of last resort is the next hop of the default route, as IOS prints it.
+        match routes.iter().find(|r| r.network == "0.0.0.0/0") {
+            Some(r) => out.push_str(&format!(
+                "Gateway of last resort is {} to network 0.0.0.0\r\n\r\n",
+                r.next_hop
+            )),
+            None => out.push_str("Gateway of last resort is not set\r\n\r\n"),
+        }
         for r in routes {
+            let star = if r.network == "0.0.0.0/0" { "*" } else { " " };
             let port = self
                 .ifaces
                 .iter()
@@ -714,16 +754,19 @@ impl Router {
                 .unwrap_or(r.port.clone());
             match r.kind {
                 "C" => out.push_str(&format!(
-                    "C    {} is directly connected, {port}\r\n",
+                    "C{star}   {} is directly connected, {port}\r\n",
                     r.network
                 )),
-                "S" => out.push_str(&format!("S    {} [1/0] via {}\r\n", r.network, r.next_hop)),
+                "S" => out.push_str(&format!(
+                    "S{star}   {} [1/0] via {}\r\n",
+                    r.network, r.next_hop
+                )),
                 "O" => out.push_str(&format!(
-                    "O    {} [110/{}] via {}, {port}\r\n",
+                    "O{star}   {} [110/{}] via {}, {port}\r\n",
                     r.network, r.cost, r.next_hop
                 )),
                 _ => out.push_str(&format!(
-                    "R    {} [120/{}] via {}, {port}\r\n",
+                    "R{star}   {} [120/{}] via {}, {port}\r\n",
                     r.network, r.cost, r.next_hop
                 )),
             }

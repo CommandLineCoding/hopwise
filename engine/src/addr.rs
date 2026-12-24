@@ -92,16 +92,24 @@ pub fn parse_cidr(text: &str) -> Option<(Ipv4Addr, Ipv4Addr)> {
 pub fn host_address_problem(ip: Ipv4Addr, mask: Ipv4Addr) -> Option<String> {
     let o = ip.octets();
     if ip.is_unspecified() {
-        return Some("0.0.0.0 is not an address that a host can have. It means no address.".to_string());
+        return Some(
+            "0.0.0.0 is not an address that a host can have. It means no address.".to_string(),
+        );
     }
     if ip.is_loopback() {
-        return Some(format!("{ip} is in the loopback range, 127.0.0.0/8. A device uses it to talk to itself, so no interface can have it."));
+        return Some(format!(
+            "{ip} is in the loopback range, 127.0.0.0/8. A device uses it to talk to itself, so no interface can have it."
+        ));
     }
     if ip.is_multicast() {
-        return Some(format!("{ip} is a multicast group address, from 224.0.0.0 to 239.255.255.255. A host cannot have one."));
+        return Some(format!(
+            "{ip} is a multicast group address, from 224.0.0.0 to 239.255.255.255. A host cannot have one."
+        ));
     }
     if o[0] >= 240 {
-        return Some(format!("{ip} is in the reserved range from 240.0.0.0 up. A host cannot have one."));
+        return Some(format!(
+            "{ip} is in the reserved range from 240.0.0.0 up. A host cannot have one."
+        ));
     }
     let len = prefix_len(mask)?;
     if len >= 31 {
@@ -133,11 +141,25 @@ mod tests {
     #[test]
     fn addresses_that_no_host_can_have() {
         let mask: Ipv4Addr = "255.255.255.0".parse().unwrap();
-        for bad in ["192.168.1.0", "192.168.1.255", "127.0.0.1", "224.0.0.5", "240.1.1.1", "0.0.0.0", "255.255.255.255"] {
-            assert!(host_address_problem(bad.parse().unwrap(), mask).is_some(), "{bad}");
+        for bad in [
+            "192.168.1.0",
+            "192.168.1.255",
+            "127.0.0.1",
+            "224.0.0.5",
+            "240.1.1.1",
+            "0.0.0.0",
+            "255.255.255.255",
+        ] {
+            assert!(
+                host_address_problem(bad.parse().unwrap(), mask).is_some(),
+                "{bad}"
+            );
         }
         for good in ["192.168.1.1", "192.168.1.254", "10.0.0.7"] {
-            assert!(host_address_problem(good.parse().unwrap(), mask).is_none(), "{good}");
+            assert!(
+                host_address_problem(good.parse().unwrap(), mask).is_none(),
+                "{good}"
+            );
         }
     }
 
@@ -157,7 +179,11 @@ mod tests {
 
     #[test]
     fn the_reason_names_the_address_and_the_range_to_use() {
-        let text = host_address_problem("192.168.1.255".parse().unwrap(), "255.255.255.0".parse().unwrap()).unwrap();
+        let text = host_address_problem(
+            "192.168.1.255".parse().unwrap(),
+            "255.255.255.0".parse().unwrap(),
+        )
+        .unwrap();
         assert!(text.contains("broadcast"), "{text}");
         assert!(text.contains("192.168.1.1 to 192.168.1.254"), "{text}");
     }

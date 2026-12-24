@@ -261,7 +261,9 @@ impl Pc {
 
     /// The interface that carries traffic: the first one with a link, Ethernet before Wi-Fi.
     fn active_port(&self) -> usize {
-        (0..self.link_ups.len()).position(|p| self.usable(p)).unwrap_or(0)
+        (0..self.link_ups.len())
+            .position(|p| self.usable(p))
+            .unwrap_or(0)
     }
 
     /// An interface that has a link and was not switched off.
@@ -491,7 +493,9 @@ impl Pc {
     pub fn receive(&mut self, ctx: &mut Ctx, port: usize, frame: Frame) {
         let iface = self.ifaces[port].clone();
         if self.admin_down.contains(&iface) {
-            ctx.note(format!("Layer 1: {iface} was switched off with ip link, so the frame is not read."));
+            ctx.note(format!(
+                "Layer 1: {iface} was switched off with ip link, so the frame is not read."
+            ));
             return;
         }
         ctx.note(format!("Layer 1: the frame came in on {iface}."));
@@ -612,7 +616,10 @@ impl Pc {
             self.on_dhcp(ctx, d);
             return;
         }
-        if Some(packet.dst) != self.cfg.ip && !self.aliases.contains(&packet.dst) && !packet.dst.is_loopback() {
+        if Some(packet.dst) != self.cfg.ip
+            && !self.aliases.contains(&packet.dst)
+            && !packet.dst.is_loopback()
+        {
             ctx.note(format!(
                 "Layer 3: the destination {} is not the address of this PC, and a host does not forward packets, so it is dropped.",
                 packet.dst
@@ -923,8 +930,16 @@ impl Pc {
     // Ping
 
     fn ping_send(&mut self, ctx: &mut Ctx) {
-        let Some(wanted) = self.ping.as_ref().map(|j| j.target) else { return };
-        let Some(src) = (if wanted.is_loopback() { Some(wanted) } else { self.cfg.ip }) else { return };
+        let Some(wanted) = self.ping.as_ref().map(|j| j.target) else {
+            return;
+        };
+        let Some(src) = (if wanted.is_loopback() {
+            Some(wanted)
+        } else {
+            self.cfg.ip
+        }) else {
+            return;
+        };
         let (job, target, seq, more) = {
             let Some(j) = self.ping.as_mut() else { return };
             j.sent += 1;
@@ -1383,7 +1398,9 @@ impl Pc {
             }
             "link" | "l" => match rest {
                 [] | ["show"] => ctx.terminal(self.link_lines()),
-                ["set", dev, state] | ["set", "dev", dev, state] if matches!(*state, "up" | "down") => {
+                ["set", dev, state] | ["set", "dev", dev, state]
+                    if matches!(*state, "up" | "down") =>
+                {
                     if self.is_iface(dev) {
                         self.set_admin(ctx, dev, *state == "up");
                     } else {

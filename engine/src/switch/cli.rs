@@ -21,6 +21,11 @@ pub(super) struct Cli {
     mode: Mode,
     /// Set when a command changed a name or a port, so the network can update links.
     dirty: bool,
+    /// What was typed, and how many words in front of the command were taken off (the `do` of `do show`).
+    line: String,
+    /// The prompt in front of it, as it was before `do` changed the mode for a moment.
+    prompt: String,
+    shift: usize,
 }
 
 impl Cli {
@@ -28,6 +33,9 @@ impl Cli {
         Cli {
             mode: Mode::User,
             dirty: false,
+            line: String::new(),
+            prompt: String::new(),
+            shift: 0,
         }
     }
 }
@@ -204,6 +212,9 @@ impl Switch {
             return;
         }
         let words: Vec<&str> = line.split_whitespace().collect();
+        self.cli.line = line.to_string();
+        self.cli.prompt = self.prompt_text();
+        self.cli.shift = 0;
         self.run_words(ctx, &words);
         self.prompt(ctx);
     }
@@ -219,12 +230,22 @@ impl Switch {
             }
             let saved = self.cli.mode;
             self.cli.mode = Mode::Privileged;
+            self.cli.shift += 1;
             self.run_words(ctx, &words[1..]);
+            self.cli.shift -= 1;
             self.cli.mode = saved;
             return;
         }
         match crate::cli::find(&patterns(self.cli.mode), words) {
             Found::Message(m) => ctx.terminal(format!("{m}\r\n")),
+            Found::Invalid(word) => {
+                let text = crate::cli::invalid_marker(
+                    &self.cli.prompt,
+                    &self.cli.line,
+                    word + self.cli.shift,
+                );
+                ctx.terminal(format!("{text}\r\n"));
+            }
             Found::Run(cmd, args) => self.run(ctx, cmd, &args),
         }
     }
