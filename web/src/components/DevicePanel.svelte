@@ -98,7 +98,8 @@
     z-index: 4;
     display: flex;
     flex-direction: column;
-    width: 380px;
+    width: 460px;
+    max-width: calc(100% - 32px);
     max-height: calc(100% - 72px - 232px - 16px);
     min-height: 120px;
     padding: 14px 15px 15px;

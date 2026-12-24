@@ -568,7 +568,7 @@
   }
   /* With a device panel open, the tools move to its left edge instead of sitting under it. */
   .tools.beside {
-    right: 408px;
+    right: 488px;
   }
   .tool {
     display: flex;
