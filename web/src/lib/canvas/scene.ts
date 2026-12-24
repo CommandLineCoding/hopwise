@@ -1,3 +1,5 @@
+// The shader code is built without eval, so the page can forbid eval in its content security policy.
+import 'pixi.js/unsafe-eval';
 import { Application, Container, Graphics, Rectangle, Sprite, Text, Texture, TilingSprite } from 'pixi.js';
 import type { FederatedPointerEvent } from 'pixi.js';
 import { iconSvg, kindIcon, themedSvg } from '../kinds';
