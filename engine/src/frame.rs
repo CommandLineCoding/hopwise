@@ -557,6 +557,24 @@ pub struct IcmpInfo {
 }
 
 impl Frame {
+    /// About how many bytes the frame takes on the cable, for the counters that `show interfaces` prints.
+    pub fn size(&self) -> u64 {
+        14 + match &self.payload {
+            Payload::Arp(_) => 28,
+            Payload::Bpdu(_) => 35,
+            Payload::Ipv4(p) => {
+                20 + match &p.body {
+                    IpBody::Icmp(_) => 64,
+                    IpBody::Rip(_) => 24,
+                    IpBody::Dhcp(_) => 300,
+                    IpBody::Dns(_) => 60,
+                    IpBody::Tcp(t) => 20 + if t.data.is_some() { 100 } else { 0 },
+                    IpBody::Ospf(_) => 64,
+                }
+            }
+        }
+    }
+
     pub fn info(&self) -> FrameInfo {
         let ethertype = match self.payload {
             Payload::Arp(_) => "0x0806 (ARP)",

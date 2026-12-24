@@ -1076,6 +1076,11 @@ impl Pc {
                     return; // the prompt comes back when the trace ends
                 }
             }
+            "ipconfig" | "ifconfig" => ctx.terminal(format!(
+                "bash: {cmd}: command not found\r\nThis is a Linux shell. Use `ip addr` to see the address, `ip addr add A.B.C.D/N dev {}` to set it, and `ip route` for the gateway.\r\n",
+                self.ifaces[0]
+            )),
+            "tracert" => ctx.terminal("bash: tracert: command not found\r\nThis is a Linux shell. Use `traceroute ADDRESS`.\r\n"),
             other => ctx.terminal(format!("bash: {other}: command not found\r\n")),
         }
         self.prompt(ctx);

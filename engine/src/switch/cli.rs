@@ -14,6 +14,8 @@ pub(super) enum Mode {
     Config,
     Interface(usize),
     Vlan(u16),
+    /// Inside `line console 0` or `line vty 0 15`.
+    Line,
 }
 
 #[derive(Clone)]
@@ -21,6 +23,8 @@ pub(super) struct Cli {
     mode: Mode,
     /// Set when a command changed a name or a port, so the network can update links.
     dirty: bool,
+    /// The ports of `interface range`. Empty when one port is being configured.
+    range: Vec<usize>,
     /// What was typed, and how many words in front of the command were taken off (the `do` of `do show`).
     line: String,
     /// The prompt in front of it, as it was before `do` changed the mode for a moment.
@@ -33,6 +37,7 @@ impl Cli {
         Cli {
             mode: Mode::User,
             dirty: false,
+            range: Vec::new(),
             line: String::new(),
             prompt: String::new(),
             shift: 0,
@@ -68,6 +73,14 @@ enum Cmd {
     StpOff,
     StpPriority,
     ShowStp,
+    StpVlanPriority,
+    Save,
+    ShowStartup,
+    ShowVersion,
+    ShowIpBrief,
+    /// A command that is accepted and does nothing here, such as `enable secret`.
+    NoEffect,
+    LineMode,
 }
 
 const SHOWS: &[Pattern<Cmd>] = &[
@@ -77,6 +90,8 @@ const SHOWS: &[Pattern<Cmd>] = &[
     (Cmd::ShowVlan, &["show", "vlan"]),
     (Cmd::ShowTrunk, &["show", "interfaces", "trunk"]),
     (Cmd::ShowStp, &["show", "spanning-tree"]),
+    (Cmd::ShowVersion, &["show", "version"]),
+    (Cmd::ShowIpBrief, &["show", "ip", "interface", "brief"]),
 ];
 
 fn patterns(mode: Mode) -> Vec<Pattern<Cmd>> {
@@ -93,6 +108,10 @@ fn patterns(mode: Mode) -> Vec<Pattern<Cmd>> {
             p.push((Cmd::ConfigTerminal, &["configure", "terminal"]));
             p.push((Cmd::ShowRun, &["show", "running-config"]));
             p.push((Cmd::ClearMac, &["clear", "mac", "address-table", "dynamic"]));
+            p.push((Cmd::Save, &["write", "memory"]));
+            p.push((Cmd::Save, &["write"]));
+            p.push((Cmd::Save, &["copy", "running-config", "startup-config"]));
+            p.push((Cmd::ShowStartup, &["show", "startup-config"]));
             p.extend_from_slice(SHOWS);
         }
         Mode::Config => {
@@ -101,6 +120,17 @@ fn patterns(mode: Mode) -> Vec<Pattern<Cmd>> {
             p.push((Cmd::StpOn, &["spanning-tree"]));
             p.push((Cmd::StpOff, &["no", "spanning-tree"]));
             p.push((Cmd::StpPriority, &["spanning-tree", "priority", "<number>"]));
+            p.push((
+                Cmd::StpVlanPriority,
+                &["spanning-tree", "vlan", "<number>", "priority", "<number>"],
+            ));
+            p.push((Cmd::NoEffect, &["spanning-tree", "mode", "<mode>"]));
+            p.push((Cmd::NoEffect, &["enable", "secret", "<password>"]));
+            p.push((Cmd::NoEffect, &["enable", "password", "<password>"]));
+            p.push((Cmd::NoEffect, &["no", "ip", "domain-lookup"]));
+            p.push((Cmd::NoEffect, &["service", "password-encryption"]));
+            p.push((Cmd::LineMode, &["line", "<kind>", "<number>"]));
+            p.push((Cmd::LineMode, &["line", "<kind>", "<number>", "<number>"]));
             p.push((Cmd::VlanDef, &["vlan", "<number>"]));
             p.push((Cmd::NoVlanDef, &["no", "vlan", "<number>"]));
             p.push((Cmd::Exit, &["exit"]));
@@ -108,6 +138,16 @@ fn patterns(mode: Mode) -> Vec<Pattern<Cmd>> {
         }
         Mode::Vlan(_) => {
             p.push((Cmd::VlanName, &["name", "<name>"]));
+            p.push((Cmd::Exit, &["exit"]));
+            p.push((Cmd::End, &["end"]));
+        }
+        Mode::Line => {
+            p.push((Cmd::NoEffect, &["password", "<password>"]));
+            p.push((Cmd::NoEffect, &["login"]));
+            p.push((Cmd::NoEffect, &["login", "local"]));
+            p.push((Cmd::NoEffect, &["logging", "synchronous"]));
+            p.push((Cmd::NoEffect, &["exec-timeout", "<number>", "<number>"]));
+            p.push((Cmd::NoEffect, &["transport", "input", "<kind>"]));
             p.push((Cmd::Exit, &["exit"]));
             p.push((Cmd::End, &["end"]));
         }
@@ -127,6 +167,8 @@ fn patterns(mode: Mode) -> Vec<Pattern<Cmd>> {
             ));
             p.push((Cmd::Shutdown, &["shutdown"]));
             p.push((Cmd::NoShutdown, &["no", "shutdown"]));
+            p.push((Cmd::NoEffect, &["spanning-tree", "portfast"]));
+            p.push((Cmd::NoEffect, &["no", "spanning-tree", "portfast"]));
             p.push((Cmd::Interface, &["interface", "<interface>"]));
             p.push((Cmd::Exit, &["exit"]));
             p.push((Cmd::End, &["end"]));
@@ -146,8 +188,10 @@ impl Switch {
             Mode::User => ">",
             Mode::Privileged => "#",
             Mode::Config => "(config)#",
+            Mode::Interface(_) if !self.cli.range.is_empty() => "(config-if-range)#",
             Mode::Interface(_) => "(config-if)#",
             Mode::Vlan(_) => "(config-vlan)#",
+            Mode::Line => "(config-line)#",
         };
         format!("{}{suffix} ", self.name)
     }
@@ -236,6 +280,31 @@ impl Switch {
             self.cli.mode = saved;
             return;
         }
+        if self.cli.mode == Mode::Config
+            && words[0].eq_ignore_ascii_case("banner")
+            && words.len() > 1
+        {
+            ctx.terminal(
+                "% Accepted. A banner is not shown, because there is no login in Hopwise.\r\n",
+            );
+            return;
+        }
+        if matches!(self.cli.mode, Mode::Config | Mode::Interface(_))
+            && words.len() > 2
+            && words[0].len() >= 3
+            && "interface".starts_with(&words[0].to_lowercase())
+            && !words[1].is_empty()
+            && "range".starts_with(&words[1].to_lowercase())
+        {
+            match self.parse_range(&words[2..].join(" ")) {
+                Ok(ports) => {
+                    self.cli.mode = Mode::Interface(ports[0]);
+                    self.cli.range = ports;
+                }
+                Err(e) => ctx.terminal(format!("{e}\r\n")),
+            }
+            return;
+        }
         match crate::cli::find(&patterns(self.cli.mode), words) {
             Found::Message(m) => ctx.terminal(format!("{m}\r\n")),
             Found::Invalid(word) => {
@@ -275,18 +344,169 @@ impl Switch {
         ctx.event(SimEvent::ConfigChanged { device: ctx.device });
     }
 
+    /// Runs a command. In `interface range`, a command about a port is run for every port of the range.
     fn run(&mut self, ctx: &mut Ctx, cmd: Cmd, args: &[String]) {
+        let per_port = matches!(
+            cmd,
+            Cmd::SwitchportMode
+                | Cmd::AccessVlan
+                | Cmd::TrunkAllowed
+                | Cmd::TrunkNative
+                | Cmd::Shutdown
+                | Cmd::NoShutdown
+        );
+        if per_port && !self.cli.range.is_empty() && matches!(self.cli.mode, Mode::Interface(_)) {
+            let first = self.cli.mode;
+            for p in self.cli.range.clone() {
+                self.cli.mode = Mode::Interface(p);
+                self.run_one(ctx, cmd, args);
+            }
+            self.cli.mode = first;
+            return;
+        }
+        self.run_one(ctx, cmd, args);
+    }
+
+    /// The ports named by `interface range`: `fa0/1 - 4`, `fa0/1-4`, `fa0/1 - fa0/4` or a list with commas.
+    fn parse_range(&self, text: &str) -> Result<Vec<usize>, String> {
+        let bad = || {
+            "% Invalid range. Write it as fa0/1 - 4, or fa0/1 - fa0/4, or a list such as fa0/1, fa0/3.".to_string()
+        };
+        let mut ports: Vec<usize> = Vec::new();
+        for part in text.split(',') {
+            let part = part.trim();
+            if part.is_empty() {
+                return Err(bad());
+            }
+            let Some((from, to)) = part.split_once('-') else {
+                ports.push(self.parse_iface(part).ok_or_else(bad)?);
+                continue;
+            };
+            let (from, to) = (from.trim(), to.trim());
+            let first = self.parse_iface(from).ok_or_else(bad)?;
+            let last = match to.parse::<usize>() {
+                Ok(n) => {
+                    // A bare number is the last number of the same module: fa0/1 - 4 is fa0/1 to fa0/4.
+                    let base = self.ports[first]
+                        .rsplit_once('/')
+                        .map(|(a, _)| a.to_string())
+                        .ok_or_else(bad)?;
+                    self.ports
+                        .iter()
+                        .position(|p| *p == format!("{base}/{n}"))
+                        .ok_or_else(bad)?
+                }
+                Err(_) => self.parse_iface(to).ok_or_else(bad)?,
+            };
+            if last < first {
+                return Err(bad());
+            }
+            ports.extend(first..=last);
+        }
+        ports.dedup();
+        Ok(ports)
+    }
+
+    /// Why an accepted command does nothing, from the line that was typed.
+    fn no_effect_reason(&self) -> &'static str {
+        let lower = self.cli.line.to_lowercase();
+        let line = lower.strip_prefix("do ").unwrap_or(&lower);
+        if line.starts_with("enable") {
+            "Hopwise has no login, so the enable password is never asked for."
+        } else if line.contains("domain-lookup") {
+            "Hopwise does not look up names typed at the switch prompt, so there is nothing to turn off."
+        } else if line.contains("password-encryption") {
+            "Passwords are not stored, so there is nothing to encrypt."
+        } else if line.contains("portfast") {
+            "The spanning tree timers in Hopwise are already short, so a port does not wait long to forward."
+        } else if line.contains("spanning-tree mode") {
+            "Hopwise has one kind of spanning tree for all VLANs, so the mode cannot be changed."
+        } else {
+            "The console and virtual lines have no login or timeout in Hopwise, so this has no effect."
+        }
+    }
+
+    fn show_version(&self, now: Time) -> String {
+        let seconds = now / SECOND;
+        let fast = self.ports.iter().filter(|p| p.starts_with("fa")).count();
+        let gig = self.ports.iter().filter(|p| p.starts_with('g')).count();
+        format!(
+            "Hopwise switch, a simulation in the style of Cisco IOS\r\n{} uptime is {} minutes, {} seconds\r\n{fast} FastEthernet interfaces\r\n{gig} Gigabit Ethernet interfaces\r\nConfiguration register is 0xF\r\n",
+            self.name,
+            seconds / 60,
+            seconds % 60
+        )
+    }
+
+    fn show_ip_brief(&self) -> String {
+        let mut out = String::from(
+            "Interface              IP-Address      OK? Method Status                Protocol\r\n",
+        );
+        out.push_str(
+            "Vlan1                  unassigned      YES unset  administratively down down\r\n",
+        );
+        for p in 0..self.ports.len() {
+            let status = if !self.admin_up[p] {
+                "administratively down"
+            } else if self.up[p] {
+                "up"
+            } else {
+                "down"
+            };
+            let protocol = if self.admin_up[p] && self.up[p] {
+                "up"
+            } else {
+                "down"
+            };
+            out.push_str(&format!(
+                "{:<22} unassigned      YES unset  {:<21} {protocol}\r\n",
+                self.long_name(p),
+                status
+            ));
+        }
+        out
+    }
+
+    fn run_one(&mut self, ctx: &mut Ctx, cmd: Cmd, args: &[String]) {
         match cmd {
+            Cmd::Save => ctx.terminal(
+                "Building configuration...\r\n[OK]\r\nHopwise keeps the configuration with the lab and saves the lab by itself, so there is nothing more to save.\r\n",
+            ),
+            Cmd::ShowStartup => {
+                let config = self.show_running();
+                let bytes = config.len();
+                ctx.terminal(format!(
+                    "Using {bytes} bytes\r\n!\r\n{}",
+                    config.trim_start_matches("Building configuration...\r\n\r\nCurrent configuration:\r\n!\r\n")
+                ));
+            }
+            Cmd::ShowVersion => ctx.terminal(self.show_version(ctx.now)),
+            Cmd::ShowIpBrief => ctx.terminal(self.show_ip_brief()),
+            Cmd::NoEffect => ctx.terminal(format!("% Accepted. {}\r\n", self.no_effect_reason())),
+            Cmd::LineMode => {
+                self.cli.mode = Mode::Line;
+                ctx.terminal("% Accepted. The console and virtual lines have no login or timeout in Hopwise, so what you set here has no effect.\r\n");
+            }
+            Cmd::StpVlanPriority => {
+                if args[0] != "1" {
+                    ctx.terminal("% Hopwise has one spanning tree for all VLANs, so only VLAN 1 can be named. Its priority applies to every VLAN.\r\n");
+                }
+                self.run_one(ctx, Cmd::StpPriority, &args[1..]);
+            }
             Cmd::Enable => self.cli.mode = Mode::Privileged,
             Cmd::Disable => self.cli.mode = Mode::User,
             Cmd::Exit => {
+                self.cli.range.clear();
                 self.cli.mode = match self.cli.mode {
-                    Mode::Interface(_) | Mode::Vlan(_) => Mode::Config,
+                    Mode::Interface(_) | Mode::Vlan(_) | Mode::Line => Mode::Config,
                     Mode::Config => Mode::Privileged,
                     Mode::Privileged | Mode::User => Mode::User,
                 };
             }
-            Cmd::End => self.cli.mode = Mode::Privileged,
+            Cmd::End => {
+                self.cli.range.clear();
+                self.cli.mode = Mode::Privileged;
+            }
             Cmd::ConfigTerminal => {
                 ctx.terminal(
                     "Enter configuration commands, one per line.  End with the end command.\r\n",
@@ -448,7 +668,10 @@ impl Switch {
                 }
             }
             Cmd::Interface => match self.parse_iface(&args[0]) {
-                Some(p) => self.cli.mode = Mode::Interface(p),
+                Some(p) => {
+                    self.cli.range.clear();
+                    self.cli.mode = Mode::Interface(p);
+                }
                 None => ctx.terminal("% Invalid interface. Use a name such as fa0/1 or g0/1.\r\n"),
             },
             Cmd::Shutdown | Cmd::NoShutdown => {

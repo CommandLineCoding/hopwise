@@ -24,6 +24,8 @@ pub(super) enum Mode {
     RouterOspf,
     /// Inside a named access list. True for an extended one.
     Acl(bool),
+    /// Inside `line console 0` or `line vty 0 4`.
+    Line,
 }
 
 #[derive(Clone)]
@@ -110,6 +112,14 @@ enum Cmd {
     Version,
     AutoSummary,
     NoAutoSummary,
+    /// `write memory` and `copy running-config startup-config`.
+    Save,
+    ShowStartup,
+    ShowVersion,
+    ShowInterfaces,
+    /// A command that is accepted and does nothing here, such as `enable secret`.
+    NoEffect,
+    LineMode,
 }
 
 type Pattern = crate::cli::Pattern<Cmd>;
@@ -126,6 +136,9 @@ const SHOWS: &[Pattern] = &[
     (Cmd::ShowOspfNeighbor, &["show", "ip", "ospf", "neighbor"]),
     (Cmd::ShowOspfDatabase, &["show", "ip", "ospf", "database"]),
     (Cmd::Ping, &["ping", "<address>"]),
+    (Cmd::ShowVersion, &["show", "version"]),
+    (Cmd::ShowInterfaces, &["show", "interfaces"]),
+    (Cmd::ShowInterfaces, &["show", "interfaces", "<interface>"]),
 ];
 
 fn patterns(mode: Mode) -> Vec<Pattern> {
@@ -142,6 +155,10 @@ fn patterns(mode: Mode) -> Vec<Pattern> {
             p.push((Cmd::ConfigTerminal, &["configure", "terminal"]));
             p.push((Cmd::ShowRun, &["show", "running-config"]));
             p.push((Cmd::ClearArp, &["clear", "arp-cache"]));
+            p.push((Cmd::Save, &["write", "memory"]));
+            p.push((Cmd::Save, &["write"]));
+            p.push((Cmd::Save, &["copy", "running-config", "startup-config"]));
+            p.push((Cmd::ShowStartup, &["show", "startup-config"]));
             p.extend_from_slice(SHOWS);
         }
         Mode::Config => {
@@ -157,6 +174,12 @@ fn patterns(mode: Mode) -> Vec<Pattern> {
                 Cmd::NoIpRoute,
                 &["no", "ip", "route", "<network>", "<mask>", "<next-hop>"],
             ));
+            p.push((Cmd::NoEffect, &["enable", "secret", "<password>"]));
+            p.push((Cmd::NoEffect, &["enable", "password", "<password>"]));
+            p.push((Cmd::NoEffect, &["no", "ip", "domain-lookup"]));
+            p.push((Cmd::NoEffect, &["service", "password-encryption"]));
+            p.push((Cmd::LineMode, &["line", "<kind>", "<number>"]));
+            p.push((Cmd::LineMode, &["line", "<kind>", "<number>", "<number>"]));
             p.push((Cmd::RouterRip, &["router", "rip"]));
             p.push((Cmd::NoRouterRip, &["no", "router", "rip"]));
             p.push((Cmd::RouterOspf, &["router", "ospf", "<number>"]));
@@ -186,6 +209,16 @@ fn patterns(mode: Mode) -> Vec<Pattern> {
             p.push((Cmd::End, &["end"]));
         }
         Mode::Acl(_) => {
+            p.push((Cmd::Exit, &["exit"]));
+            p.push((Cmd::End, &["end"]));
+        }
+        Mode::Line => {
+            p.push((Cmd::NoEffect, &["password", "<password>"]));
+            p.push((Cmd::NoEffect, &["login"]));
+            p.push((Cmd::NoEffect, &["login", "local"]));
+            p.push((Cmd::NoEffect, &["logging", "synchronous"]));
+            p.push((Cmd::NoEffect, &["exec-timeout", "<number>", "<number>"]));
+            p.push((Cmd::NoEffect, &["transport", "input", "<kind>"]));
             p.push((Cmd::Exit, &["exit"]));
             p.push((Cmd::End, &["end"]));
         }
@@ -241,6 +274,7 @@ impl Router {
             Mode::RouterRip | Mode::RouterOspf => "(config-router)#",
             Mode::Acl(true) => "(config-ext-nacl)#",
             Mode::Acl(false) => "(config-std-nacl)#",
+            Mode::Line => "(config-line)#",
         };
         format!("{}{suffix} ", self.name)
     }
@@ -333,6 +367,15 @@ impl Router {
             }
             return waiting;
         }
+        if self.cli.mode == Mode::Config
+            && words[0].eq_ignore_ascii_case("banner")
+            && words.len() > 1
+        {
+            ctx.terminal(
+                "% Accepted. A banner is not shown, because there is no login in Hopwise.\r\n",
+            );
+            return false;
+        }
         if self.cli.mode == Mode::Config && words[0] == "access-list" {
             self.cmd_access_list(ctx, &words[1..]);
             return false;
@@ -399,7 +442,7 @@ impl Router {
             Cmd::Disable => self.cli.mode = Mode::User,
             Cmd::Exit => {
                 self.cli.mode = match self.cli.mode {
-                    Mode::Interface(_) | Mode::RouterRip | Mode::RouterOspf | Mode::Acl(_) => {
+                    Mode::Interface(_) | Mode::RouterRip | Mode::RouterOspf | Mode::Acl(_) | Mode::Line => {
                         Mode::Config
                     }
                     Mode::Config => Mode::Privileged,
@@ -413,6 +456,24 @@ impl Router {
                     "Enter configuration commands, one per line.  End with the end command.\r\n",
                 );
                 self.cli.mode = Mode::Config;
+            }
+            Cmd::Save => ctx.terminal(
+                "Building configuration...\r\n[OK]\r\nHopwise keeps the configuration with the lab and saves the lab by itself, so there is nothing more to save.\r\n",
+            ),
+            Cmd::ShowStartup => {
+                let config = self.show_running();
+                let bytes = config.len();
+                ctx.terminal(format!(
+                    "Using {bytes} bytes\r\n!\r\n{}",
+                    config.trim_start_matches("Building configuration...\r\n\r\nCurrent configuration:\r\n!\r\n")
+                ));
+            }
+            Cmd::ShowVersion => ctx.terminal(self.show_version(ctx.now)),
+            Cmd::ShowInterfaces => ctx.terminal(self.show_interfaces(args.first().map(String::as_str))),
+            Cmd::NoEffect => ctx.terminal(format!("% Accepted. {}\r\n", self.no_effect_reason())),
+            Cmd::LineMode => {
+                self.cli.mode = Mode::Line;
+                ctx.terminal("% Accepted. The console and virtual lines have no login or timeout in Hopwise, so what you set here has no effect.\r\n");
             }
             Cmd::ShowRoute => ctx.terminal(self.show_route()),
             Cmd::ShowIpBrief => ctx.terminal(self.show_brief()),
@@ -770,6 +831,93 @@ impl Router {
                     r.network, r.cost, r.next_hop
                 )),
             }
+        }
+        out
+    }
+
+    /// Why an accepted command does nothing, from the line that was typed.
+    fn no_effect_reason(&self) -> &'static str {
+        let lower = self.cli.line.to_lowercase();
+        let first = lower.strip_prefix("do ").unwrap_or(&lower);
+        if first.starts_with("enable") {
+            "Hopwise has no login, so the enable password is never asked for."
+        } else if first.contains("domain-lookup") {
+            "Hopwise does not look up names typed at the router prompt, so there is nothing to turn off."
+        } else if first.contains("password-encryption") {
+            "Passwords are not stored, so there is nothing to encrypt."
+        } else {
+            "The console and virtual lines have no login or timeout in Hopwise, so this has no effect."
+        }
+    }
+
+    fn show_version(&self, now: Time) -> String {
+        let seconds = now / SECOND;
+        let physical: Vec<&Iface> = self.ifaces.iter().filter(|i| i.parent.is_none()).collect();
+        let gigabit = physical.iter().filter(|i| i.name.starts_with('g')).count();
+        let serial = physical.iter().filter(|i| i.name.starts_with('s')).count();
+        let mut out = format!(
+            "Hopwise router, a simulation in the style of Cisco IOS\r\n{} uptime is {} minutes, {} seconds\r\n",
+            self.name,
+            seconds / 60,
+            seconds % 60
+        );
+        out.push_str(&format!("{gigabit} Gigabit Ethernet interfaces\r\n"));
+        if serial > 0 {
+            out.push_str(&format!("{serial} Serial interfaces\r\n"));
+        }
+        out.push_str("Configuration register is 0x2102\r\n");
+        out
+    }
+
+    fn show_interfaces(&self, only: Option<&str>) -> String {
+        let want = only.and_then(|n| self.parse_iface(n));
+        if only.is_some() && want.is_none() {
+            return "% Invalid interface.\r\n".to_string();
+        }
+        let mut out = String::new();
+        for (p, i) in self.ifaces.iter().enumerate() {
+            if want.is_some_and(|w| w != p) {
+                continue;
+            }
+            let state = if !i.admin_up {
+                "administratively down"
+            } else if i.link_up {
+                "up"
+            } else {
+                "down"
+            };
+            let protocol = if i.up() { "up" } else { "down" };
+            out.push_str(&format!(
+                "{} is {state}, line protocol is {protocol}\r\n",
+                self.long_name(p)
+            ));
+            if i.name.starts_with('s') {
+                out.push_str("  Hardware is a serial line\r\n");
+            } else {
+                out.push_str(&format!(
+                    "  Hardware is Gigabit Ethernet, address is {}\r\n",
+                    i.mac.cisco()
+                ));
+            }
+            match i.addr {
+                Some((ip, mask)) => out.push_str(&format!(
+                    "  Internet address is {ip}/{}\r\n",
+                    crate::addr::prefix_len(mask).unwrap_or(32)
+                )),
+                None => out.push_str("  Internet protocol processing disabled\r\n"),
+            }
+            if i.name.starts_with('s') {
+                out.push_str("  MTU 1500 bytes, BW 1544 Kbit/sec\r\n  Encapsulation HDLC\r\n");
+            } else {
+                out.push_str("  MTU 1500 bytes, BW 1000000 Kbit/sec\r\n  Encapsulation ARPA\r\n");
+            }
+            out.push_str(&format!(
+                "     {} packets input, {} bytes\r\n     {} packets output, {} bytes\r\n",
+                i.counters.rx_packets,
+                i.counters.rx_bytes,
+                i.counters.tx_packets,
+                i.counters.tx_bytes
+            ));
         }
         out
     }
