@@ -24,13 +24,11 @@ export interface LibraryLab {
   id: string;
   title: string;
   unit: number;
-  /** The lab file name, when this version of Hopwise can run it. */
-  file?: string;
-  /** What is missing, when it cannot be opened yet. */
-  needs?: string;
-  /** Device count, for labs that cannot be opened and so have no file to count. */
+  /** The lab file name, without its folder. */
+  file: string;
+  /** How many devices the lab has. */
   devices: number;
-  /** Icons for the preview of a lab that cannot be opened. */
+  /** Icons for the preview of a lab on the start page. */
   preview: IconName[];
   covers: string;
   tasks: string[];
@@ -120,8 +118,11 @@ export function tasksFor(name: string): string[] {
   return entry ? tasksOfEntry(entry) : [];
 }
 
+/** The labs that the start page shows before anything is searched for. */
+const FEATURED = ['first-ping-and-arp', 'two-routers-with-rip', 'subnetting-practice', 'names-with-dns'];
+export const featuredLabs = (): LibraryLab[] => FEATURED.map((id) => prebuilt.find((l) => l.id === id)).filter((l): l is LibraryLab => !!l);
+
 export function labFor(entry: Pick<LibraryLab, 'file' | 'source'>): LabData | null {
-  if (!entry.file) return null;
   const folder = entry.source === 'community' ? '/labs/community/' : '/labs/prebuilt/';
   const found = Object.entries(labFiles).find(([path]) => path.endsWith(folder + entry.file));
   if (!found) return null;

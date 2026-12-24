@@ -2,7 +2,7 @@ import { hostAddressProblem } from './addrcheck';
 import { baseName } from './kinds';
 import { describe, expect, it } from 'vitest';
 import { parse } from './labfile';
-import { deviceCount, parseCommunityToml, prebuilt, labFor } from './library';
+import { deviceCount, featuredLabs, parseCommunityToml, prebuilt, labFor } from './library';
 
 const files = import.meta.glob('../../../labs/**/*.clc', { query: '?raw', import: 'default', eager: true }) as Record<string, string>;
 const tomls = import.meta.glob('../../../labs/community/labs.toml', { query: '?raw', import: 'default', eager: true }) as Record<string, string>;
@@ -19,11 +19,12 @@ describe('lab files', () => {
 });
 
 describe('pre-built catalog', () => {
-  it('has a lab file for every lab that is marked as openable, and none for the rest', () => {
-    for (const lab of prebuilt) {
-      if (lab.file) expect(labFor(lab), `${lab.id} points at a missing or damaged file`).not.toBeNull();
-      else expect(lab.needs, `${lab.id} has no file and no reason`).toBeTruthy();
-    }
+  it('has a lab file that opens for every lab', () => {
+    for (const lab of prebuilt) expect(labFor(lab), `${lab.id} points at a missing or damaged file`).not.toBeNull();
+  });
+
+  it('has the labs that the start page offers', () => {
+    expect(featuredLabs().map((l) => l.id)).toEqual(['first-ping-and-arp', 'two-routers-with-rip', 'subnetting-practice', 'names-with-dns']);
   });
 
   it('counts devices correctly for the labs that open', () => {
