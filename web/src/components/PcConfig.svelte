@@ -1,5 +1,7 @@
 <script lang="ts">
   import { ws } from '../lib/app';
+  import { duplicateNote, gatewayProblem, hostAddressProblem } from '../lib/addrcheck';
+  import { withLeases } from '../lib/addressing';
   import { isIPv4, prefixOf } from '../lib/format';
   import { sim } from '../lib/sim.svelte';
   import type { IpSettings } from '../lib/types';
@@ -56,12 +58,15 @@
   }
 
   const errors = $derived(dhcpOn ? { ip: '', mask: '', gateway: '', dns: '' } : {
-    ip: draft.ip !== '' && !isIPv4(draft.ip) ? 'Enter four numbers from 0 to 255 separated by dots.' : '',
+    ip: draft.ip !== '' && !isIPv4(draft.ip) ? 'Enter four numbers from 0 to 255 separated by dots.' : (hostAddressProblem(draft.ip, draft.mask) ?? ''),
     mask: draft.mask !== '' && prefixOf(draft.mask) === null ? 'A mask is a run of 1 bits followed by 0 bits, such as 255.255.255.0.' : '',
     gateway: draft.gateway !== '' && !isIPv4(draft.gateway) ? 'Enter four numbers from 0 to 255 separated by dots.' : '',
     dns: draft.dns !== '' && !isIPv4(draft.dns) ? 'Enter four numbers from 0 to 255 separated by dots.' : '',
   });
   const hasErrors = $derived(Object.values(errors).some(Boolean));
+  // These do not stop Apply. The lab can still be run, and two devices with one address make a good lesson.
+  const gatewayNote = $derived(dhcpOn ? '' : (gatewayProblem(draft.ip, draft.mask, draft.gateway) ?? ''));
+  const duplicate = $derived(duplicateNote(withLeases(ws.lab.devices, (d) => sim.pcSnapshot(d)), id, shown('ip')));
   const prefix = $derived(prefixOf(shown('mask')));
 
   function edit() {
@@ -101,7 +106,7 @@
   <div class="group">
     <label class="label" for="ip">IPv4 address</label>
     <input class={["field", { invalid: errors.ip }]} id="ip" value={shown('ip')} oninput={(e) => setField('ip', e.currentTarget.value)} readonly={dhcpOn} placeholder="192.168.1.10" autocomplete="off" spellcheck="false" aria-invalid={errors.ip !== ''} />
-    {#if errors.ip}<p class="problem">{errors.ip}</p>{/if}
+    {#if errors.ip}<p class="problem">{errors.ip}</p>{:else if duplicate}<p class="problem" role="status">{duplicate}</p>{/if}
   </div>
 
   <div class="group">
@@ -116,7 +121,7 @@
   <div class="group">
     <label class="label" for="gw">Default gateway</label>
     <input class={["field", { invalid: errors.gateway }]} id="gw" value={shown('gateway')} oninput={(e) => setField('gateway', e.currentTarget.value)} readonly={dhcpOn} placeholder="192.168.1.1" autocomplete="off" spellcheck="false" aria-invalid={errors.gateway !== ''} />
-    {#if errors.gateway}<p class="problem">{errors.gateway}</p>{/if}
+    {#if errors.gateway}<p class="problem">{errors.gateway}</p>{:else if gatewayNote}<p class="problem" role="status">{gatewayNote}</p>{/if}
   </div>
 
   <div class="group">
@@ -133,7 +138,7 @@
   {#if dhcpOn}
     <p class="help" role="status">{dhcpNote}</p>
   {/if}
-  <p class="help">The default gateway has to be in the same subnet as the PC, or traffic to other networks has nowhere to go.</p>
+  {#if !gatewayNote}<p class="help">The default gateway has to be in the same subnet as the PC, or traffic to other networks has nowhere to go.</p>{/if}
 
   <div class="actions">
     {#if message}<span class={["note", { bad: message !== 'Applied.' }]} role="status">{message}</span>{/if}

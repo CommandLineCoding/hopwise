@@ -1,3 +1,4 @@
+import { hostAddressProblem } from './addrcheck';
 import { baseName } from './kinds';
 import { describe, expect, it } from 'vitest';
 import { parse } from './labfile';
@@ -41,6 +42,17 @@ describe('pre-built catalog', () => {
   it('has unique ids and a unit from 1 to 5', () => {
     expect(new Set(prebuilt.map((l) => l.id)).size).toBe(prebuilt.length);
     for (const lab of prebuilt) expect(lab.unit >= 1 && lab.unit <= 5).toBe(true);
+  });
+});
+
+describe('addresses in the shipped labs', () => {
+  it.each(Object.entries(files))('%s uses only addresses that a host can have', (_path, text) => {
+    const result = parse(text);
+    if (!result.ok) return;
+    for (const d of result.lab.devices) {
+      if (d.config?.ip && !d.config.dhcp) expect(hostAddressProblem(d.config.ip, d.config.mask), `${d.name}: ${d.config.ip}`).toBeNull();
+      for (const [port, i] of Object.entries(d.router?.interfaces ?? {})) if (i.ip) expect(hostAddressProblem(i.ip, i.mask), `${d.name} ${port}: ${i.ip}`).toBeNull();
+    }
   });
 });
 
