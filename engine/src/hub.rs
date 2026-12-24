@@ -84,7 +84,7 @@ impl Hub {
             ctx.event(SimEvent::Notice {
                 time_us: now,
                 text: format!(
-                    "A frame was repeated {MAX_HOPS} times without arriving. The cabling probably has a loop."
+                    "A frame was repeated {MAX_HOPS} times without arriving. The cabling has a loop. Remove one cable of the loop, because a hub cannot block a port."
                 ),
             });
             return;

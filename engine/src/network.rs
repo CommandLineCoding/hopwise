@@ -20,6 +20,9 @@ use crate::wireless_router::WirelessRouter;
 pub const LINK_DELAY_US: Time = 500;
 /// More frames than this on cables at once means a loop. The simulation stops them.
 const STORM_LIMIT: usize = 5000;
+/// How many frames on cables go to the page in one update. When more are moving, as in a storm,
+/// the rest still move but are not sent, so the page gets a sample and stays quick.
+const MAX_TRANSITS_PER_UPDATE: usize = 120;
 /// How many background ticks Next will run through looking for something to show.
 const BACKGROUND_STEP_LIMIT: u32 = 4000;
 
@@ -134,6 +137,9 @@ pub struct Network {
     /// Set when the storm guard fired. Frames are dropped until a device acts on its own again,
     /// otherwise the rest of the flood that tripped the guard would start the loop over.
     storming: bool,
+    /// Frames on cables that were reported since the last update, and whether some were left out.
+    transits_sent: usize,
+    sampling: bool,
     last_notice: Option<(String, Time)>,
     /// Every frame that was made or received, in order. It is not part of a snapshot,
     /// so going back only cuts it short.
@@ -671,21 +677,30 @@ impl Network {
             return;
         }
         let end = self.now + LINK_DELAY_US + extra;
-        let from_port_name = self.devices[&from].port_names().swap_remove(port);
-        let to_port_name = self.devices[&to_device].port_names().swap_remove(to_port);
-        self.events.push(SimEvent::Transit {
-            link: link_id,
-            from_device: from,
-            from_port: from_port_name,
-            to_device,
-            to_port: to_port_name,
-            start_us: self.now,
-            end_us: end,
-            proto: frame.proto(),
-            summary: frame.summary(),
-            frame: Box::new(frame.info()),
-            lost,
-        });
+        if self.transits_sent < MAX_TRANSITS_PER_UPDATE {
+            self.transits_sent += 1;
+            let from_port_name = self.devices[&from].port_names().swap_remove(port);
+            let to_port_name = self.devices[&to_device].port_names().swap_remove(to_port);
+            self.events.push(SimEvent::Transit {
+                link: link_id,
+                from_device: from,
+                from_port: from_port_name,
+                to_device,
+                to_port: to_port_name,
+                start_us: self.now,
+                end_us: end,
+                proto: frame.proto(),
+                summary: frame.summary(),
+                frame: Box::new(frame.info()),
+                lost,
+            });
+        } else if !self.sampling {
+            self.sampling = true;
+            self.push_event(SimEvent::Notice {
+                time_us: self.now,
+                text: "Frames are moving faster than they can be drawn, so the canvas shows a sample of them.".to_string(),
+            });
+        }
         if lost {
             return;
         }
@@ -702,6 +717,36 @@ impl Network {
     }
 
     fn stop_storm(&mut self) {
+        // The switches, bridges and hubs that most of the waiting frames were going to are in the loop.
+        let mut waiting: BTreeMap<DeviceId, usize> = BTreeMap::new();
+        for e in self.queue.iter() {
+            if let Task::Deliver { device, .. } = e.task {
+                *waiting.entry(device).or_default() += 1;
+            }
+        }
+        let total: usize = waiting.values().sum();
+        let mut looped: Vec<(String, bool)> = waiting
+            .iter()
+            .filter(|(_, n)| **n * 12 >= total)
+            .filter_map(|(id, _)| match self.devices.get(id) {
+                Some(Device::Switch(s)) => Some((s.name.clone(), s.stp_on())),
+                Some(Device::Hub(h)) => Some((h.name.clone(), false)),
+                _ => None,
+            })
+            .collect();
+        looped.sort();
+        let names: Vec<&str> = looped.iter().map(|(n, _)| n.as_str()).collect();
+        let who = match names.as_slice() {
+            [] => String::new(),
+            [one] => format!(" through {one}"),
+            [rest @ .., last] => format!(" through {} and {last}", rest.join(", ")),
+        };
+        let advice = if !looped.is_empty() && looped.iter().all(|(_, on)| *on) {
+            "Spanning tree is on, but it takes about 30 seconds to block a port, so give it time, or remove a cable of the loop."
+        } else {
+            "Turn spanning tree on at the switches (the Config tab, or the spanning-tree command), or remove one cable of the loop."
+        };
+        let text = format!("Too many frames on the cables at once, so the frames were dropped. The cabling has a loop{who}. {advice}");
         let kept: Vec<Entry> = std::mem::take(&mut self.queue)
             .into_vec()
             .into_iter()
@@ -713,8 +758,7 @@ impl Network {
         self.storming = true;
         self.push_event(SimEvent::Notice {
             time_us: self.now,
-            text: "Too many frames on the cables at once. The cabling has a loop, so the frames were dropped."
-                .to_string(),
+            text,
         });
     }
 
@@ -971,6 +1015,10 @@ impl Network {
     }
 
     pub fn take_update(&mut self) -> Update {
+        if self.transits_sent < MAX_TRANSITS_PER_UPDATE {
+            self.sampling = false;
+        }
+        self.transits_sent = 0;
         Update {
             time_us: self.now,
             events: std::mem::take(&mut self.events),
