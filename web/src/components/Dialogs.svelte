@@ -1,6 +1,6 @@
 <script lang="ts">
   import { ws } from '../lib/app';
-  import { describeTime, clearAutosave } from '../lib/storage';
+  import { describeTime, clearAutosave, LEGACY_ID } from '../lib/storage';
   import { ui } from '../lib/ui.svelte';
   import CableDialog from './CableDialog.svelte';
   import Dialog from './Dialog.svelte';
@@ -73,13 +73,15 @@
     width={480}
   >
     {#snippet actions()}
-      <button class="btn" onclick={() => { clearAutosave(); ui.close(); }}>Discard it</button>
+      <button class="btn" onclick={() => { clearAutosave(restore.id); ui.close(); }}>Discard it</button>
       <button
         class="btn primary"
         onclick={async () => {
-          const lab = restore.lab;
+          const { lab, id, progress } = restore;
           ui.close();
-          await ws.open(lab, { unsaved: true });
+          // The copy that older versions kept has no id of its own. It gets one, and the old entry is removed.
+          if (id === LEGACY_ID) clearAutosave(LEGACY_ID);
+          await ws.open(lab, { unsaved: true, id: id === LEGACY_ID ? undefined : id, progress });
           ui.view = 'workspace';
         }}
       >Restore</button>

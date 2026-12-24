@@ -1,3 +1,4 @@
+import type { Progress } from './storage';
 import type { LabData } from './types';
 
 export type View = 'start' | 'workspace' | 'unsupported' | 'notfound';
@@ -11,7 +12,7 @@ export type DialogState =
   | { kind: 'message'; title: string; body: string }
   | { kind: 'confirm'; title: string; body: string; confirm: string; run: () => void }
   | { kind: 'shared'; lab: LabData; readOnly: boolean }
-  | { kind: 'restore'; lab: LabData; savedAt: number };
+  | { kind: 'restore'; id: string; lab: LabData; savedAt: number; progress?: Progress };
 
 /** Which page is showing, and which dialog is open on it. */
 class Ui {

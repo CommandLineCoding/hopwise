@@ -5,7 +5,8 @@ import { diagnose, type Diagnosis } from './diagnose';
 import { LabStore } from './lab.svelte';
 import { fileNameFor, labNameFromFile, parse, serialize } from './labfile';
 import { sim } from './sim.svelte';
-import { clearAutosave, rememberLab, writeAutosave } from './storage';
+import { guided } from './guided.svelte';
+import { clearAutosave, hasContent, rememberLab, writeAutosave, type Progress } from './storage';
 import { portNames } from './ports';
 import { settingsFromEngine } from './addressing';
 import { hasRadio, isHost, offersWifi, type HomeSettings, type CloudSettings, type WirelessSettings, type ServerServices, type RouterSettings, type CableKind, type DeviceKind, type IpSettings, type LabData, type SwitchSettings, type SwitchPortSetting } from './types';
@@ -120,15 +121,16 @@ export class Workspace {
 
   // Opening and saving
 
-  async open(data: LabData, options: { unsaved?: boolean; readOnly?: boolean } = {}) {
+  async open(data: LabData, options: { unsaved?: boolean; readOnly?: boolean; id?: string; progress?: Progress } = {}) {
     this.lab.load(data, options);
+    guided.begin(options.progress);
     this.resetSelection();
     this.panelDevice = null;
     this.diagnosis = null;
     this.watchedPdus.clear();
     await this.guard(() => sim.syncLab(data));
     this.fitRequest++;
-    if (!options.readOnly) rememberLab(data);
+    if (!options.readOnly) this.noteStorage(rememberLab(data, this.lab.id, guided.progress()));
   }
 
   async openText(text: string, fileName: string): Promise<{ title: string; detail: string } | null> {
@@ -148,15 +150,41 @@ export class Workspace {
     if (name) this.lab.name = labNameFromFile(name);
     const fileName = fileNameFor(this.lab.name);
     this.lab.unsaved = false;
-    rememberLab(this.lab.data());
-    clearAutosave();
+    this.noteStorage(rememberLab(this.lab.data(), this.lab.id, guided.progress()));
+    clearAutosave(this.lab.id);
     return { fileName, text: serialize(this.lab.data()) };
   }
 
-  /** Keeps a copy in this browser so a closed tab does not lose work. */
+  private storageWarned = false;
+
+  /** Tells the person once when the browser will not keep the lab. */
+  private noteStorage(kept: boolean) {
+    if (kept || this.storageWarned) return;
+    this.storageWarned = true;
+    this.toast('This browser is not keeping a copy of your lab, because its storage is full or blocked. Save the lab as a file so you do not lose it.', 'error');
+  }
+
+  /**
+   * Keeps a copy in this browser so a closed tab does not lose work. The copy for restoring after a crash is
+   * written only while there are changes that are not in a file. The Recent list is kept up to date as well.
+   */
   autosave() {
-    if (this.lab.devices.length === 0 && !this.lab.unsaved) return;
-    writeAutosave(this.lab.data(), this.lab.unsaved);
+    const data = this.lab.data();
+    if (!hasContent(data) && !this.lab.unsaved) return;
+    const progress = guided.progress();
+    let kept = true;
+    if (this.lab.unsaved) kept = writeAutosave(this.lab.id, data, true, progress);
+    else clearAutosave(this.lab.id);
+    if (!this.lab.readOnly) kept = rememberLab(data, this.lab.id, progress) && kept;
+    this.noteStorage(kept);
+  }
+
+  /** The person leaves this lab for another page or lab. A copy stays in Recent, so nothing is lost. */
+  leave() {
+    const data = this.lab.data();
+    if (this.lab.readOnly || !hasContent(data)) return;
+    if (rememberLab(data, this.lab.id, guided.progress())) clearAutosave(this.lab.id);
+    else this.noteStorage(false);
   }
 
   // Selection

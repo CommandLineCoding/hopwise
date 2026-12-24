@@ -1,5 +1,6 @@
 import { baseName } from './kinds';
 import { portNames } from './ports';
+import { newLabId } from './storage';
 import { isHost, type Guide, type DeviceKind, type IpSettings, type LabData, type LabDevice, type LabLink, type LabNote, type RouterSettings, type ServerServices, type SwitchSettings, type WirelessSettings, type HomeSettings, type CloudSettings, type MailAccount, type Physical, type Rack, type Room, type Spot } from './types';
 import { emptyPhysical, switchIsEmpty, emptyCloud, emptyHome, emptyIp, emptyRouter, emptyServices, emptyWireless } from './types';
 
@@ -7,6 +8,8 @@ const HISTORY_LIMIT = 100;
 
 /** The lab being edited, with undo and redo. It holds no engine state. */
 export class LabStore {
+  /** Names this lab in this browser. It is not saved in the file, so two labs with one name stay apart. */
+  id = $state('');
   name = $state('untitled');
   devices = $state<LabDevice[]>([]);
   links = $state<LabLink[]>([]);
@@ -38,7 +41,8 @@ export class LabStore {
     }) as LabData;
   }
 
-  load(data: LabData, options: { unsaved?: boolean; readOnly?: boolean } = {}) {
+  load(data: LabData, options: { unsaved?: boolean; readOnly?: boolean; id?: string } = {}) {
+    this.id = options.id ?? newLabId();
     this.name = data.name;
     this.devices = data.devices;
     this.links = data.links;

@@ -3,6 +3,7 @@ import { prefixFromMask } from './cidr';
 import { diagnose } from './diagnose';
 import { sim } from './sim.svelte';
 import type { LabStore } from './lab.svelte';
+import type { Progress } from './storage';
 import type { Guide, GuideCheck, LabDevice } from './types';
 
 export interface CheckResult {
@@ -24,13 +25,29 @@ export class GuidedStore {
   /** The step whose failures are shown in red, because Check my work was pressed on it. */
   revealed = $state<number | null>(null);
 
-  reset() {
+  /** Ping checks that passed before the page was closed. They count until a ping is sent again. */
+  carried = $state<string[]>([]);
+
+  /** Starts a lab, empty or with what the student had done in it before. */
+  begin(progress?: Progress) {
     this.results = {};
     this.checked = false;
-    this.ticked = [];
+    this.ticked = progress ? [...progress.ticked] : [];
+    this.carried = progress ? [...progress.pinged] : [];
     this.revealed = null;
+    this.pingKeys = new Set();
     sim.echoLog = [];
   }
+
+  /** What is worth keeping for the next visit. It goes with the local copy of the lab and not in the file. */
+  progress(): Progress | undefined {
+    const pinged = [...this.carried];
+    for (const [k, r] of Object.entries(this.results)) if (r.ok && this.pingKeys.has(k) && !pinged.includes(k)) pinged.push(k);
+    return this.ticked.length > 0 || pinged.length > 0 ? { ticked: [...this.ticked], pinged } : undefined;
+  }
+
+  /** Keys of the checks that are pings, for the lab that ran last. */
+  private pingKeys = new Set<string>();
 
   result(step: number, check: number): CheckResult | undefined {
     return this.results[key(step, check)];
@@ -76,7 +93,14 @@ export class GuidedStore {
       const next: Record<string, CheckResult> = {};
       for (const [s, step] of guide.steps.entries()) {
         for (const [c, check] of step.checks.entries()) {
-          next[key(s, c)] = await evaluate(lab, check);
+          const k = key(s, c);
+          let result = await evaluate(lab, check);
+          if (check.kind === 'ping') {
+            this.pingKeys.add(k);
+            if (result.ok) this.carried = this.carried.filter((x) => x !== k);
+            else if (this.carried.includes(k)) result = { ok: true, detail: '' };
+          }
+          next[k] = result;
         }
       }
       this.results = next;

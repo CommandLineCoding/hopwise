@@ -4,7 +4,7 @@
   import heroLight from '../assets/site/hero-light.webp';
   import SiteFooter from '../components/site/SiteFooter.svelte';
   import SiteHeader from '../components/site/SiteHeader.svelte';
-  import { startNewLab } from '../lib/actions';
+  import { startNewLabAfterCheck } from '../lib/actions';
   import { REPO_URL, ISSUES_URL } from '../lib/navigation';
   import { router } from '../lib/router.svelte';
   import { settings } from '../lib/settings.svelte';
@@ -49,11 +49,12 @@
     'Watch the ping. ARP goes out first, and the switch learns both addresses.',
   ];
 
-  async function tryLab() {
-    settings.tips = true;
-    settings.save();
-    router.go('/');
-    await startNewLab();
+  function tryLab() {
+    startNewLabAfterCheck(() => {
+      settings.tips = true;
+      settings.save();
+      router.go('/');
+    });
   }
 
 
@@ -76,7 +77,7 @@
     </p>
     <div class="buttons">
       <a class="primary" href="/" onclick={(e) => { e.preventDefault(); router.go('/'); }}>Open Hopwise</a>
-      <button onclick={() => void tryLab()}>Try the guided lab</button>
+      <button onclick={tryLab}>Try the guided lab</button>
     </div>
     <p class="small">Works best on a laptop or desktop screen.</p>
   </section>

@@ -10,9 +10,12 @@ export function afterDiscardCheck(next: () => void) {
     ui.open({
       kind: 'confirm',
       title: 'Leave this lab?',
-      body: `${ws.lab.name} has changes that are not saved to a file. Leaving now throws them away.`,
-      confirm: 'Leave without saving',
-      run: next,
+      body: `${ws.lab.name} has changes that are not saved to a file. A copy stays in Recent in this browser. Only a saved file can be opened on another computer.`,
+      confirm: 'Leave',
+      run: () => {
+        ws.leave();
+        next();
+      },
     });
   } else {
     next();
@@ -34,14 +37,30 @@ export async function openFileObject(file: File) {
   else ui.view = 'workspace';
 }
 
+/** A file dropped on the page. It replaces the lab in front of the person, so it asks first when that lab has unsaved changes. */
+export function openDroppedFile(file: File) {
+  if (!/\.clc$/i.test(file.name)) {
+    ui.open({ kind: 'message', title: 'Only .clc files open here', body: `${file.name} is not a Hopwise lab file.` });
+    return;
+  }
+  afterDiscardCheck(() => void openFileObject(file));
+}
+
+/** Starts an empty lab, after asking when the lab in front of the person has unsaved changes. */
+export function startNewLabAfterCheck(before?: () => void) {
+  afterDiscardCheck(() => {
+    before?.();
+    void startNewLab();
+  });
+}
+
 export async function chooseAndOpenFile() {
   const file = await chooseFile('.clc,application/json');
   if (file) await openFileObject(file);
 }
 
+/** Goes to the start page. The lab stays in Recent, so there is nothing to confirm. */
 export function goToStart() {
-  afterDiscardCheck(() => {
-    ws.autosave();
-    ui.view = 'start';
-  });
+  ws.leave();
+  ui.view = 'start';
 }
