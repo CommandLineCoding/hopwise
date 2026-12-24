@@ -41,12 +41,14 @@
 
   <main class="main">
     <h1>Lab library</h1>
-    <p class="lead">Ready-made labs for each part of the course, and labs shared by other students. Every lab opens in Hopwise with its devices and settings in place.</p>
+    <p class="lead">Ready-made labs for each part of the course{community.length > 0 ? ', and labs shared by other students' : ''}. Every lab opens in Hopwise with its devices and settings in place.</p>
 
     <div class="controls">
       <div class="seg" role="tablist" aria-label="Library">
         <a role="tab" aria-selected={tab === 'prebuilt'} href="/library" {@attach link}>Pre-built <span class="count">{prebuilt.length}</span></a>
-        <a role="tab" aria-selected={tab === 'community'} href="/library/community" {@attach link}>Community <span class="count">{community.length}</span></a>
+        {#if community.length > 0 || tab === 'community'}
+          <a role="tab" aria-selected={tab === 'community'} href="/library/community" {@attach link}>Community <span class="count">{community.length}</span></a>
+        {/if}
       </div>
       <label class="search">
         <svg width="16" height="16" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><circle cx="9" cy="9" r="5.5" /><path d="M13.5 13.5 17 17" /></svg>
