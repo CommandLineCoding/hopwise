@@ -72,8 +72,8 @@ See [LAB_FORMAT.md](LAB_FORMAT.md). A lab is JSON. A share link is the same JSON
 
 ### Offline use
 
-`web/vite.config.ts` has a plugin that writes `sw.js` next to the build. On the first visit the service worker stores every built file. After that the app starts without a network. `web/public/_headers` has the cache rules for Cloudflare Pages.
+`web/vite.config.ts` has a plugin that writes `sw.js` next to the build. On the first visit the service worker stores the files that the app needs to start. The pictures of the guide and the front page are stored a little later, one by one, and a failure there does not stop the app from being kept. After that the app starts without a network. A new version is downloaded in the background and waits: the page shows a notice, and the new version takes over when the person chooses Reload. A page that is open keeps the files it started with, which matters because the workspace and most pages are loaded when they are first opened. `web/public/_headers` has the cache rules for Cloudflare Pages.
 
 ## 5. Build and deploy
 
-`.github/workflows/ci.yml` runs `cargo fmt`, `clippy` and `cargo test`, then builds the engine and runs `pnpm check`, `pnpm test` and `pnpm build`. `deploy.yml` builds the same way on a push to `main` and publishes `web/dist` to Cloudflare Pages. `release.yml` runs when a tag such as `v0.2.0` is pushed and attaches the built site to a GitHub release. The steps that build the site are shared in `.github/actions/build-web`.
+`.github/workflows/ci.yml` runs `cargo fmt`, `clippy` and `cargo test`, then builds the engine and runs `pnpm check`, `pnpm test`, `pnpm build` and `pnpm size`, which fails when the first script, the workspace script, the engine or the whole offline copy grows past its limit (`web/scripts/check-size.mjs`). `deploy.yml` builds the same way on a push to `main` and publishes `web/dist` to Cloudflare Pages. `release.yml` runs when a tag such as `v0.2.0` is pushed and attaches the built site to a GitHub release. The steps that build the site are shared in `.github/actions/build-web`.

@@ -5,25 +5,30 @@
   import { settings } from './lib/settings.svelte';
   import { decodeFragment, isShareFragment } from './lib/share';
   import { sim } from './lib/sim.svelte';
+  import { offline } from './lib/offline.svelte';
   import { readAutosave } from './lib/storage';
   import { ui } from './lib/ui.svelte';
   import Dialogs from './components/Dialogs.svelte';
   import Notice from './components/Notice.svelte';
   import Toasts from './components/Toasts.svelte';
+  import UpdateNotice from './components/UpdateNotice.svelte';
   import Loading from './components/Loading.svelte';
   import Start from './components/Start.svelte';
-  import Workspace from './components/Workspace.svelte';
-  import Changes from './pages/Changes.svelte';
-  import Contribute from './pages/Contribute.svelte';
-  import Guide from './pages/Guide.svelte';
-  import LabDetails from './pages/LabDetails.svelte';
   import Landing from './pages/Landing.svelte';
   import Library from './pages/Library.svelte';
-  import Privacy from './pages/Privacy.svelte';
-  import Project from './pages/Project.svelte';
   import { router } from './lib/router.svelte';
   import { focusHeading } from './lib/focus';
   import { pageTitle } from './lib/titles';
+
+  // The workspace (with the drawing library and the terminal) and the pages that most visits never open are
+  // loaded when they are first needed, so the front page and the library start from a smaller download.
+  const workspace = () => import('./components/Workspace.svelte');
+  const guidePage = () => import('./pages/Guide.svelte');
+  const labDetails = () => import('./pages/LabDetails.svelte');
+  const changesPage = () => import('./pages/Changes.svelte');
+  const contributePage = () => import('./pages/Contribute.svelte');
+  const privacyPage = () => import('./pages/Privacy.svelte');
+  const projectPage = () => import('./pages/Project.svelte');
 
   const MIN_WIDTH = 900;
   let width = $state(window.innerWidth);
@@ -93,23 +98,7 @@
   }
 
   function registerOffline() {
-    if (import.meta.env.PROD && 'serviceWorker' in navigator) {
-      const first = !navigator.serviceWorker.controller;
-      navigator.serviceWorker
-        .register('/sw.js')
-        .then(() => navigator.serviceWorker.ready)
-        .then(() => {
-          let seen = false;
-          try {
-            seen = localStorage.getItem('hopwise:offline') === '1';
-            localStorage.setItem('hopwise:offline', '1');
-          } catch {
-            // Without storage the message just shows each time.
-          }
-          if (first && !seen) ws.toast('Hopwise is ready to work offline.');
-        })
-        .catch(() => undefined);
-    }
+    offline.register(() => ws.toast('Hopwise is ready to work offline.'));
   }
 
   let dragDepth = 0;
@@ -152,20 +141,20 @@
   <Landing />
   <Dialogs />
 {:else if route.name === 'project'}
-  <Project />
+  {#await projectPage() then { default: Project }}<Project />{/await}
 {:else if route.name === 'changes'}
-  <Changes />
+  {#await changesPage() then { default: Changes }}<Changes />{/await}
 {:else if route.name === 'privacy'}
-  <Privacy />
+  {#await privacyPage() then { default: Privacy }}<Privacy />{/await}
 {:else if route.name === 'contribute'}
-  <Contribute />
+  {#await contributePage() then { default: Contribute }}<Contribute />{/await}
 {:else if route.name === 'guide'}
-  <Guide chapter={route.chapter} part={route.part} />
+  {#await guidePage() then { default: Guide }}<Guide chapter={route.chapter} part={route.part} />{/await}
 {:else if route.name === 'library'}
   <Library tab={route.tab} share={route.share ?? false} />
   <Dialogs />
 {:else if route.name === 'lab'}
-  <LabDetails id={route.id} />
+  {#await labDetails() then { default: LabDetails }}<LabDetails id={route.id} />{/await}
   <Dialogs />
 {:else if route.name === 'notfound'}
   <Notice title="Page not found">
@@ -194,13 +183,21 @@
     {/snippet}
   </Notice>
 {:else if ui.view === 'workspace'}
-  <Workspace />
+  {#await workspace() then { default: Workspace }}<Workspace />{:catch}
+    <Notice title="Hopwise could not load">
+      <p>Part of the page did not download. Check the connection and load the page again.</p>
+      {#snippet actions()}
+        <button class="btn primary" onclick={() => location.reload()}>Reload the page</button>
+      {/snippet}
+    </Notice>
+  {/await}
 {:else}
   <Start />
   <Dialogs />
 {/if}
 
 <Toasts />
+<UpdateNotice />
 
 {#if ui.dropping}
   <div class="drop" aria-hidden="true">
