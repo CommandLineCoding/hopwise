@@ -143,7 +143,7 @@
 {:else if route.name === 'contribute'}
   <Contribute />
 {:else if route.name === 'guide'}
-  <Guide chapter={route.chapter} />
+  <Guide chapter={route.chapter} part={route.part} />
 {:else if route.name === 'library'}
   <Library tab={route.tab} share={route.share ?? false} />
   <Dialogs />

@@ -21,6 +21,12 @@ export const changes: Change[] = [
       'The explanation of a failed ping tells apart a wrong cable, a cable that is too long and a port that is switched off.',
       'Port names no longer sit on each other, on an icon or on the text under a device.',
       'The guide, the start page and the terminal hint match what Hopwise does now.',
+      'An address that no host can have, such as a network or broadcast address, is refused with the reason. The Config tab names a gateway that is off the network and a duplicate address. ping 127.0.0.1 works, and ip link set eth0 down switches a PC off.',
+      'OSPF costs follow the speed of the link, and a loop of switches sends the page a sample of the frames and says which switches are in the loop.',
+      'Routers and switches take more commands from lab sheets: write memory, show version, show interfaces, interface range, spanning-tree vlan priority and others. A word that is not a command gets a ^ under it, and Tab completes any word.',
+      'The device picker and the packet list fold, a packet can be sent again from the list, and a guided lab shows ticks and crosses and only the step to do now in full.',
+      'The start page searches all the labs. Try the guided lab opens Your first ping. The library lists the easiest lab of each unit first, with a level and a time, and marks the labs you finished.',
+      'The guide has one header on every page, and chapter 3 is three pages. The old addresses still work.',
     ],
   },
   {

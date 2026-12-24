@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { chapters, searchGuide } from './guide';
+import { chapters, guideAddress, guideParts, searchGuide, sectionsOnPage } from './guide';
 
 describe('guide', () => {
   it('has five chapters numbered in order, each with sections and a summary', () => {
@@ -31,5 +31,42 @@ describe('guide', () => {
 
   it('finds the share link section from a plain question', () => {
     expect(searchGuide('share link').some((h) => h.section === '5.2')).toBe(true);
+  });
+});
+
+describe('the parts of chapter 3', () => {
+  const three = chapters.find((c) => c.n === 3)!;
+
+  it('cover every section once, in order', () => {
+    const seen = guideParts.flatMap((p) => sectionsOnPage(three, p.slug).map((s) => s.id));
+    expect(seen).toEqual(three.sections.map((s) => s.id));
+    expect(new Set(seen).size).toBe(three.sections.length);
+  });
+
+  it('keep the section numbers', () => {
+    expect(sectionsOnPage(three, 'protocols').map((s) => s.id)).toContain('3.17');
+    expect(sectionsOnPage(three, 'devices').map((s) => s.id)).not.toContain('3.17');
+    expect(sectionsOnPage(three, 'physical').map((s) => s.id)).toEqual(['3.19', '3.20']);
+  });
+
+  it('are shorter than the chapter was', () => {
+    for (const p of guideParts) expect(sectionsOnPage(three, p.slug).length).toBeLessThan(three.sections.length);
+  });
+
+  it('send an old address to the page that has the section', () => {
+    expect(guideAddress(3, '3.17')).toBe('/guide/3/protocols#s3.17');
+    expect(guideAddress(3, '3.2')).toBe('/guide/3#s3.2');
+    expect(guideAddress(3, '3.20')).toBe('/guide/3/physical#s3.20');
+    expect(guideAddress(2, '2.1')).toBe('/guide/2#s2.1');
+    expect(guideAddress(3)).toBe('/guide/3');
+  });
+
+  it('give a page without a part the first part', () => {
+    expect(sectionsOnPage(three).map((s) => s.id)).toEqual(sectionsOnPage(three, 'devices').map((s) => s.id));
+  });
+
+  it('leave a chapter of one page alone', () => {
+    const two = chapters.find((c) => c.n === 2)!;
+    expect(sectionsOnPage(two)).toEqual(two.sections);
   });
 });

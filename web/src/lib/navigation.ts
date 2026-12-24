@@ -25,3 +25,10 @@ export function showStart() {
   ui.view = 'start';
   router.go('/');
 }
+
+/** The links at the top of every page, in this order. */
+export const SITE_LINKS = [
+  { label: 'Guide', href: '/guide' },
+  { label: 'Lab library', href: '/library' },
+  { label: 'About', href: '/about/project' },
+];

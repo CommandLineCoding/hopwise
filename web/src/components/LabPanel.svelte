@@ -1,6 +1,7 @@
 <script lang="ts">
   import { untrack } from 'svelte';
   import { ws } from '../lib/app';
+  import { markFinished } from '../lib/finished';
   import { guided } from '../lib/guided.svelte';
   import { tasksFor } from '../lib/library';
   import { sim } from '../lib/sim.svelte';
@@ -41,6 +42,11 @@
       clearTimeout(soon);
       clearInterval(every);
     };
+  });
+
+  // A lab with every step done is remembered as finished, and the library marks it.
+  $effect(() => {
+    if (guide && total > 0 && done === total) untrack(() => markFinished(ws.lab.name));
   });
 
   // A red mark is for the step the student asked about. It goes when another step becomes current.

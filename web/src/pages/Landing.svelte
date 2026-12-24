@@ -4,10 +4,9 @@
   import heroLight from '../assets/site/hero-light.webp';
   import SiteFooter from '../components/site/SiteFooter.svelte';
   import SiteHeader from '../components/site/SiteHeader.svelte';
-  import { startNewLabAfterCheck } from '../lib/actions';
+  import { openFirstPing } from '../lib/labactions';
   import { REPO_URL, ISSUES_URL } from '../lib/navigation';
   import { router } from '../lib/router.svelte';
-  import { settings } from '../lib/settings.svelte';
   import { topics } from '../lib/features';
 
   const features = [
@@ -50,11 +49,7 @@
   ];
 
   function tryLab() {
-    startNewLabAfterCheck(() => {
-      settings.tips = true;
-      settings.save();
-      router.go('/');
-    });
+    openFirstPing();
   }
 
 
@@ -64,11 +59,7 @@
 </script>
 
 <div class="page">
-  <SiteHeader nav={[
-    { label: 'How to start', href: '#how-to-start' },
-    { label: 'Course topics', href: '#course-topics' },
-    { label: 'Source code', href: '#source-code' },
-  ]} />
+  <SiteHeader />
 
   <section class="hero">
     <h1>A network lab that runs in your browser</h1>
@@ -309,9 +300,10 @@
   .note {
     max-width: 720px;
   }
+  /* The text starts where the heading above it starts. The heading sits in a column 992 px wide, centred. */
   .block > .intro,
   .block > .note {
-    margin-left: auto;
+    margin-left: max(0px, calc((100% - 992px) / 2));
     margin-right: auto;
   }
   .topics {

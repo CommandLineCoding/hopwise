@@ -7,7 +7,7 @@
 </script>
 
 <div class="page">
-  <SiteHeader crumb="About" nav={[{ label: 'Guide', href: '/guide' }, { label: 'Lab library', href: '/library' }]} />
+  <SiteHeader crumb="About" />
   <Prose>
     <h1>Contribute to Hopwise</h1>
     <p>Hopwise is built in the open. There are three ways to help, and none of them needs permission first.</p>

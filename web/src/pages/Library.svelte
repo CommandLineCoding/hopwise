@@ -1,5 +1,6 @@
 <script lang="ts">
   import LabCard from '../components/site/LabCard.svelte';
+  import SiteHeader from '../components/site/SiteHeader.svelte';
   import ShareLabDialog from '../components/site/ShareLabDialog.svelte';
   import { communityLabs, prebuilt, UNITS, unitLabel } from '../lib/library';
   import { link, router } from '../lib/router.svelte';
@@ -32,17 +33,11 @@
 </script>
 
 <div class="page">
-  <header class="bar">
-    <div class="brand">
-      <a href="/about" {@attach link} class="name">Hopwise</a>
-      <span class="slash" aria-hidden="true">/</span>
-      <span class="crumb">Lab library</span>
-    </div>
-    <div class="right">
-      <a href="/" class="mine" onclick={(e) => { e.preventDefault(); router.go('/'); }}>My labs</a>
+  <SiteHeader crumb="Lab library">
+    {#snippet actions()}
       <button class="btn" onclick={() => (opened = true)}>Share your lab</button>
-    </div>
-  </header>
+    {/snippet}
+  </SiteHeader>
 
   <main class="main">
     <h1>Lab library</h1>
@@ -123,44 +118,7 @@
     min-height: 100%;
     background: var(--canvas);
   }
-  .bar {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    height: 64px;
-    padding: 0 32px;
-    border-bottom: 1px solid var(--border);
-    background: var(--surface);
-  }
-  .brand {
-    display: flex;
-    align-items: baseline;
-    gap: 10px;
-  }
-  .name {
-    color: var(--text);
-    font-size: 17px;
-    font-weight: 700;
-    text-decoration: none;
-  }
-  .slash,
-  .crumb {
-    color: var(--text-2);
-    font-size: 15px;
-  }
-  .right {
-    display: flex;
-    align-items: center;
-    gap: 20px;
-  }
-  .mine {
-    color: var(--text-2);
-    font-size: 15px;
-    text-decoration: none;
-  }
-  .mine:hover {
-    color: var(--text);
-  }
+
   .main {
     max-width: 1104px;
     margin: 0 auto;
@@ -351,9 +309,6 @@
   @media (max-width: 800px) {
     .how-grid {
       grid-template-columns: 1fr;
-    }
-    .bar {
-      padding: 0 16px;
     }
     .main {
       padding: 28px 16px 64px;

@@ -5,7 +5,7 @@
 </script>
 
 <div class="page">
-  <SiteHeader crumb="About" nav={[{ label: 'Guide', href: '/guide' }, { label: 'Lab library', href: '/library' }]} />
+  <SiteHeader crumb="About" />
   <Prose>
     <h1>Privacy</h1>
     <p>Hopwise has no accounts and no server that stores labs. This page explains where your data goes.</p>
