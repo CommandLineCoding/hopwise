@@ -1,7 +1,7 @@
 import { baseName } from './kinds';
 import { describe, expect, it } from 'vitest';
 import { parse } from './labfile';
-import { parseCommunityToml, prebuilt, labFor } from './library';
+import { deviceCount, parseCommunityToml, prebuilt, labFor } from './library';
 
 const files = import.meta.glob('../../../labs/**/*.clc', { query: '?raw', import: 'default', eager: true }) as Record<string, string>;
 const tomls = import.meta.glob('../../../labs/community/labs.toml', { query: '?raw', import: 'default', eager: true }) as Record<string, string>;
@@ -30,6 +30,12 @@ describe('pre-built catalog', () => {
       const data = labFor(lab);
       if (data) expect(data.devices.length, `${lab.id} lists the wrong device count`).toBe(lab.devices);
     }
+  });
+
+  it('never says a lab that can be opened has no devices', () => {
+    for (const lab of prebuilt) if (lab.file) expect(deviceCount(lab), `${lab.id} shows no devices`).not.toMatch(/^0 /);
+    const first = prebuilt.find((l) => l.id === 'your-first-ping');
+    expect(first && deviceCount(first)).toBe('3 devices to place');
   });
 
   it('has unique ids and a unit from 1 to 5', () => {

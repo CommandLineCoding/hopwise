@@ -739,6 +739,19 @@ export function labFor(entry: Pick<LibraryLab, 'file' | 'source'>): LabData | nu
   return parsed.ok ? parsed.lab : null;
 }
 
+/**
+ * How many devices a lab has, as text. A lab that starts empty has none to count, so
+ * the count is what its guide asks the student to place.
+ */
+export function deviceCount(entry: LibraryLab): string {
+  const plural = (n: number) => `${n} ${n === 1 ? 'device' : 'devices'}`;
+  if (entry.devices > 0) return plural(entry.devices);
+  const steps = labFor(entry)?.guide?.steps ?? [];
+  let toPlace = 0;
+  for (const step of steps) for (const check of step.checks) if (check.kind === 'devices') toPlace += check.min;
+  return toPlace > 0 ? `${plural(toPlace)} to place` : plural(0);
+}
+
 /** One row of the device table on a lab's page. */
 export function deviceRows(lab: LabData): { device: string; address: string }[] {
   return lab.devices.map((d) => {
