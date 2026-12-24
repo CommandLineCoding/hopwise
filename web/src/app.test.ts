@@ -64,8 +64,10 @@ describe('Open in Hopwise on a lab page', () => {
     ws.lab.load(lab('mine'), { unsaved: true });
     ui.view = 'workspace';
     start(App);
-    await settle();
-    const open = [...document.querySelectorAll('button')].find((b) => b.textContent?.trim() === 'Open in Hopwise');
+    // The page of a lab is loaded when it is first opened.
+    const find = () => [...document.querySelectorAll('button')].find((b) => b.textContent?.trim() === 'Open in Hopwise');
+    for (let i = 0; i < 100 && !find(); i++) await settle();
+    const open = find();
     expect(open).toBeTruthy();
     open!.click();
     await settle();

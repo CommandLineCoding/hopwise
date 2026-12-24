@@ -28,6 +28,7 @@ export const changes: Change[] = [
       'The start page searches all the labs. Try the guided lab opens Your first ping. The library lists the easiest lab of each unit first, with a level and a time, and marks the labs you finished.',
       'The guide has one header on every page, and chapter 3 is three pages. The old addresses still work.',
       'Every lab in the library is a guided lab now. Checks can look at a capture, at the Mail tab and at a rack. A step has a hint, then what fails, then the answer, one press at a time.',
+      'The front page and the library start from a smaller download, because the workspace and the other pages are loaded when you first open them. Only Latin fonts are kept. A new version waits until you choose Reload, so a page that is open does not break in the middle of a lab. The guide pictures are stored for offline use after the app is.',
       'The lab report asks for a name, roll number and course, which it does not keep, and prints the configuration of each router and switch.',
     ],
   },

@@ -16,7 +16,7 @@
     <h2>Share links</h2>
     <p>A share link holds the lab after the # character. Browsers do not send that part of a link to the server, so the lab is not seen by the site.</p>
     <h2>Working without a network</h2>
-    <p>After your first visit, the files of the site are stored in your browser so that Hopwise can open without a network. The stored files are the program and its fonts. They do not include your labs.</p>
+    <p>After your first visit, the files of the site are stored in your browser so that Hopwise can open without a network. The stored files are the program, its fonts and the pictures of the guide. They do not include your labs.</p>
     <h2>Hosting</h2>
     <p>
       The site is served as static files by Cloudflare. Cloudflare keeps standard request logs, such as the address and time of each request, for a limited time.
