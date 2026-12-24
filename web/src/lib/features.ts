@@ -1,20 +1,15 @@
 /**
  * What Hopwise can do, in one place. The landing page, the About page, the change list and the
  * first chapter of the guide all read this list, so they cannot disagree about what is built.
- * Change a line here when a feature is added or when one is promised.
+ * Change a line here when a feature is added.
  */
-
-export type Status = 'built' | 'planned';
 
 export interface Feature {
   area: 'Devices' | 'Protocols' | 'Command line' | 'Observing' | 'Simulation mode' | 'Learning' | 'Sharing' | 'Views';
   name: string;
-  status: Status;
 }
 
-const built = (area: Feature['area'], name: string): Feature => ({ area, name, status: 'built' });
-/** For a feature that is listed but not built yet. Nothing is planned just now. */
-export const planned = (area: Feature['area'], name: string): Feature => ({ area, name, status: 'planned' });
+const built = (area: Feature['area'], name: string): Feature => ({ area, name });
 
 export const features: Feature[] = [
   built('Devices', 'PCs, laptops and servers'),
@@ -77,9 +72,7 @@ export const features: Feature[] = [
 ];
 
 /** The names of the features in an area that are built, for a sentence. */
-export const builtIn = (area: Feature['area']): string[] => features.filter((f) => f.area === area && f.status === 'built').map((f) => f.name);
-
-export const plannedFeatures = (): Feature[] => features.filter((f) => f.status === 'planned');
+export const builtIn = (area: Feature['area']): string[] => features.filter((f) => f.area === area).map((f) => f.name);
 
 /** `a, b and c`. */
 export function joinWords(list: string[]): string {
@@ -97,29 +90,28 @@ export { VERSION as LAB_FORMAT_VERSION } from './labfile';
 
 export interface Topic {
   name: string;
-  status: Status;
 }
 
 /** Course topics, in two columns for the landing page. A topic is ready when a lab can show it. */
 export const topics: Topic[][] = [
   [
-    { name: 'OSI and TCP/IP layers', status: 'built' },
-    { name: 'Ethernet, MAC addresses and switching', status: 'built' },
-    { name: 'ARP', status: 'built' },
-    { name: 'VLANs and trunks', status: 'built' },
-    { name: 'Spanning tree', status: 'built' },
-    { name: 'Wi-Fi and access points', status: 'built' },
-    { name: 'IPv4 addressing and subnetting', status: 'built' },
+    { name: 'OSI and TCP/IP layers' },
+    { name: 'Ethernet, MAC addresses and switching' },
+    { name: 'ARP' },
+    { name: 'VLANs and trunks' },
+    { name: 'Spanning tree' },
+    { name: 'Wi-Fi and access points' },
+    { name: 'IPv4 addressing and subnetting' },
   ],
   [
-    { name: 'Routers and static routes', status: 'built' },
-    { name: 'RIP and OSPF', status: 'built' },
-    { name: 'ICMP, ping and traceroute', status: 'built' },
-    { name: 'TCP and UDP', status: 'built' },
-    { name: 'DHCP, DNS and NAT', status: 'built' },
-    { name: 'HTTP and email', status: 'built' },
-    { name: 'Access lists', status: 'built' },
-    { name: 'Hubs, bridges and collision domains', status: 'built' },
-    { name: 'Cable length and the 100 m copper limit', status: 'built' },
+    { name: 'Routers and static routes' },
+    { name: 'RIP and OSPF' },
+    { name: 'ICMP, ping and traceroute' },
+    { name: 'TCP and UDP' },
+    { name: 'DHCP, DNS and NAT' },
+    { name: 'HTTP and email' },
+    { name: 'Access lists' },
+    { name: 'Hubs, bridges and collision domains' },
+    { name: 'Cable length and the 100 m copper limit' },
   ],
 ];
