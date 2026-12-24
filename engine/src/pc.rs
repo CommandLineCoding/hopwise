@@ -168,6 +168,8 @@ pub struct Pc {
     /// One entry for each interface: eth0, wlan0, or both.
     ifaces: Vec<String>,
     link_ups: Vec<bool>,
+    /// Interfaces that were switched off with `ip link set DEV down`.
+    admin_down: Vec<String>,
     /// The Wi-Fi network this device tries to join, and how that stands.
     pub wifi: StationWifi,
     arp: HashMap<Ipv4Addr, ArpEntry>,
@@ -204,6 +206,7 @@ impl Pc {
             cfg: IpConfig::default(),
             ifaces: vec!["eth0".to_string()],
             link_ups: vec![false],
+            admin_down: Vec::new(),
             wifi: StationWifi::default(),
             arp: HashMap::new(),
             resolving: HashMap::new(),
@@ -258,7 +261,12 @@ impl Pc {
 
     /// The interface that carries traffic: the first one with a link, Ethernet before Wi-Fi.
     fn active_port(&self) -> usize {
-        self.link_ups.iter().position(|up| *up).unwrap_or(0)
+        (0..self.link_ups.len()).position(|p| self.usable(p)).unwrap_or(0)
+    }
+
+    /// An interface that has a link and was not switched off.
+    fn usable(&self, port: usize) -> bool {
+        self.link_ups[port] && !self.admin_down.contains(&self.ifaces[port])
     }
 
     fn iface(&self) -> &str {
@@ -291,7 +299,7 @@ impl Pc {
     }
 
     pub fn link_up(&self) -> bool {
-        self.link_ups.iter().any(|up| *up)
+        (0..self.link_ups.len()).any(|p| self.usable(p))
     }
 
     pub fn link_changed(&mut self, ctx: &mut Ctx, port: usize, up: bool) {
@@ -482,6 +490,10 @@ impl Pc {
 
     pub fn receive(&mut self, ctx: &mut Ctx, port: usize, frame: Frame) {
         let iface = self.ifaces[port].clone();
+        if self.admin_down.contains(&iface) {
+            ctx.note(format!("Layer 1: {iface} was switched off with ip link, so the frame is not read."));
+            return;
+        }
         ctx.note(format!("Layer 1: the frame came in on {iface}."));
         if frame.dst != self.mac && !frame.dst.is_broadcast() {
             ctx.note(format!(
@@ -600,7 +612,7 @@ impl Pc {
             self.on_dhcp(ctx, d);
             return;
         }
-        if Some(packet.dst) != self.cfg.ip && !self.aliases.contains(&packet.dst) {
+        if Some(packet.dst) != self.cfg.ip && !self.aliases.contains(&packet.dst) && !packet.dst.is_loopback() {
             ctx.note(format!(
                 "Layer 3: the destination {} is not the address of this PC, and a host does not forward packets, so it is dropped.",
                 packet.dst
@@ -713,6 +725,10 @@ impl Pc {
     // Sending
 
     fn next_hop(&self, dst: Ipv4Addr) -> Result<Ipv4Addr, &'static str> {
+        // 127.0.0.0/8 is the device itself. It needs no address and no link.
+        if dst.is_loopback() {
+            return Ok(dst);
+        }
         let (Some(ip), Some(mask)) = (self.cfg.ip, self.cfg.mask) else {
             return Err("Network is unreachable");
         };
@@ -746,7 +762,7 @@ impl Pc {
         origin: Option<Origin>,
     ) -> Result<(), &'static str> {
         let next_hop = self.next_hop(packet.dst)?;
-        if Some(packet.dst) == self.cfg.ip {
+        if Some(packet.dst) == self.cfg.ip || packet.dst.is_loopback() {
             self.on_ipv4(ctx, packet);
             return Ok(());
         }
@@ -907,7 +923,8 @@ impl Pc {
     // Ping
 
     fn ping_send(&mut self, ctx: &mut Ctx) {
-        let Some(src) = self.cfg.ip else { return };
+        let Some(wanted) = self.ping.as_ref().map(|j| j.target) else { return };
+        let Some(src) = (if wanted.is_loopback() { Some(wanted) } else { self.cfg.ip }) else { return };
         let (job, target, seq, more) = {
             let Some(j) = self.ping.as_mut() else { return };
             j.sent += 1;
@@ -1364,17 +1381,43 @@ impl Pc {
                     ));
                 }
             }
-            "link" | "l" => {
-                ctx.terminal(self.link_lines());
-            }
+            "link" | "l" => match rest {
+                [] | ["show"] => ctx.terminal(self.link_lines()),
+                ["set", dev, state] | ["set", "dev", dev, state] if matches!(*state, "up" | "down") => {
+                    if self.is_iface(dev) {
+                        self.set_admin(ctx, dev, *state == "up");
+                    } else {
+                        ctx.terminal(format!("Cannot find device \"{dev}\"\r\n"));
+                    }
+                }
+                _ => ctx.terminal("Usage: ip link [show] | set DEV up | set DEV down\r\n"),
+            },
             other => ctx.terminal(format!(
                 "Object \"{other}\" is unknown, try \"ip help\".\r\n"
             )),
         }
     }
 
+    /// Switches an interface off or on, as `ip link set DEV down` does. Off, it neither sends nor reads frames.
+    fn set_admin(&mut self, ctx: &mut Ctx, dev: &str, up: bool) {
+        let was = self.link_up();
+        self.admin_down.retain(|d| d != dev);
+        if !up {
+            self.admin_down.push(dev.to_string());
+            self.resolving.clear();
+            self.waiting.clear();
+        }
+        let moved = up && !was && self.link_up();
+        if moved && self.dhcp_mode {
+            self.dhcp_start(ctx);
+        }
+        ctx.event(SimEvent::ConfigChanged { device: ctx.device });
+    }
+
     fn link_lines(&self) -> String {
-        let flags = if self.link_up() {
+        let flags = if self.admin_down.iter().any(|d| d == self.iface()) {
+            "<BROADCAST,MULTICAST> mtu 1500 state DOWN"
+        } else if self.link_up() {
             "<BROADCAST,MULTICAST,UP,LOWER_UP> mtu 1500 state UP"
         } else {
             "<NO-CARRIER,BROADCAST,MULTICAST,UP> mtu 1500 state DOWN"
@@ -1401,6 +1444,10 @@ impl Pc {
                 ctx.terminal(text);
             }
             ["add", cidr, "dev", dev] if self.is_iface(dev) => match parse_cidr(cidr) {
+                Some((ip, mask)) if crate::addr::host_address_problem(ip, mask).is_some() => {
+                    let problem = crate::addr::host_address_problem(ip, mask).unwrap_or_default();
+                    ctx.terminal(format!("Error: {problem}\r\n"));
+                }
                 Some((ip, mask)) => {
                     let mut cfg = self.cfg;
                     cfg.ip = Some(ip);
