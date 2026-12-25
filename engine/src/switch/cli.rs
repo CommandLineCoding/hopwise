@@ -4,6 +4,8 @@
 //! matching and `?` help with the router. It covers what a first course on switching uses:
 //! the MAC address table, the state of the ports and shutting a port down.
 
+use std::net::Ipv4Addr;
+
 use super::*;
 use crate::cli::{Found, Pattern};
 
@@ -14,6 +16,8 @@ pub(super) enum Mode {
     Config,
     Interface(usize),
     Vlan(u16),
+    /// Inside `interface vlan 1`, the switch's own address.
+    Svi,
     /// Inside `line console 0` or `line vty 0 15`.
     Line,
 }
@@ -94,6 +98,12 @@ enum Cmd {
     Description,
     NoDescription,
     ShowDescription,
+    Ping,
+    InterfaceVlan,
+    IpAddress,
+    NoIpAddress,
+    DefaultGateway,
+    NoDefaultGateway,
 }
 
 const SHOWS: &[Pattern<Cmd>] = &[
@@ -106,6 +116,7 @@ const SHOWS: &[Pattern<Cmd>] = &[
     (Cmd::ShowVersion, &["show", "version"]),
     (Cmd::ShowIpBrief, &["show", "ip", "interface", "brief"]),
     (Cmd::ShowDescription, &["show", "interfaces", "description"]),
+    (Cmd::Ping, &["ping", "<address>"]),
 ];
 
 fn patterns(mode: Mode) -> Vec<Pattern<Cmd>> {
@@ -145,6 +156,9 @@ fn patterns(mode: Mode) -> Vec<Pattern<Cmd>> {
             p.push((Cmd::NoEffect, &["service", "password-encryption"]));
             p.push((Cmd::LineMode, &["line", "<kind>", "<number>"]));
             p.push((Cmd::LineMode, &["line", "<kind>", "<number>", "<number>"]));
+            p.push((Cmd::InterfaceVlan, &["interface", "vlan", "<number>"]));
+            p.push((Cmd::DefaultGateway, &["ip", "default-gateway", "<address>"]));
+            p.push((Cmd::NoDefaultGateway, &["no", "ip", "default-gateway"]));
             p.push((Cmd::VlanDef, &["vlan", "<number>"]));
             p.push((Cmd::NoVlanDef, &["no", "vlan", "<number>"]));
             p.push((Cmd::Exit, &["exit"]));
@@ -152,6 +166,16 @@ fn patterns(mode: Mode) -> Vec<Pattern<Cmd>> {
         }
         Mode::Vlan(_) => {
             p.push((Cmd::VlanName, &["name", "<name>"]));
+            p.push((Cmd::Exit, &["exit"]));
+            p.push((Cmd::End, &["end"]));
+        }
+        Mode::Svi => {
+            p.push((Cmd::IpAddress, &["ip", "address", "<address>", "<mask>"]));
+            p.push((Cmd::NoIpAddress, &["no", "ip", "address"]));
+            p.push((Cmd::Shutdown, &["shutdown"]));
+            p.push((Cmd::NoShutdown, &["no", "shutdown"]));
+            p.push((Cmd::Interface, &["interface", "<interface>"]));
+            p.push((Cmd::InterfaceVlan, &["interface", "vlan", "<number>"]));
             p.push((Cmd::Exit, &["exit"]));
             p.push((Cmd::End, &["end"]));
         }
@@ -183,6 +207,7 @@ fn patterns(mode: Mode) -> Vec<Pattern<Cmd>> {
             p.push((Cmd::NoShutdown, &["no", "shutdown"]));
             p.push((Cmd::Description, &["description", "<text>"]));
             p.push((Cmd::NoDescription, &["no", "description"]));
+            p.push((Cmd::InterfaceVlan, &["interface", "vlan", "<number>"]));
             p.push((Cmd::NoEffect, &["spanning-tree", "portfast"]));
             p.push((Cmd::NoEffect, &["no", "spanning-tree", "portfast"]));
             p.push((Cmd::Interface, &["interface", "<interface>"]));
@@ -205,7 +230,7 @@ impl Switch {
             Mode::Privileged => "#",
             Mode::Config => "(config)#",
             Mode::Interface(_) if !self.cli.range.is_empty() => "(config-if-range)#",
-            Mode::Interface(_) => "(config-if)#",
+            Mode::Interface(_) | Mode::Svi => "(config-if)#",
             Mode::Vlan(_) => "(config-vlan)#",
             Mode::Line => "(config-line)#",
         };
@@ -219,6 +244,12 @@ impl Switch {
     /// Stops what is running. A switch command never waits, so this only brings the prompt back.
     pub fn interrupt(&mut self, ctx: &mut Ctx) {
         ctx.terminal("^C\r\n");
+        self.svi_stop();
+        self.prompt(ctx);
+    }
+
+    /// The prompt again, after a command that ran for a while.
+    pub(super) fn prompt_after_job(&self, ctx: &mut Ctx) {
         self.prompt(ctx);
     }
 
@@ -261,6 +292,9 @@ impl Switch {
 
     /// Runs one line typed at the prompt.
     pub fn exec(&mut self, ctx: &mut Ctx, line: &str) {
+        if self.svi_busy() {
+            return;
+        }
         let line = line.trim();
         if line.is_empty() {
             self.prompt(ctx);
@@ -276,7 +310,9 @@ impl Switch {
         self.cli.prompt = self.prompt_text();
         self.cli.shift = 0;
         self.run_words(ctx, &words);
-        self.prompt(ctx);
+        if !self.svi_busy() {
+            self.prompt(ctx);
+        }
     }
 
     /// Runs one configuration line that was kept with the lab.
@@ -489,9 +525,7 @@ impl Switch {
         let mut out = String::from(
             "Interface              IP-Address      OK? Method Status                Protocol\r\n",
         );
-        out.push_str(
-            "Vlan1                  unassigned      YES unset  administratively down down\r\n",
-        );
+        out.push_str(&self.svi_brief_row());
         for p in 0..self.ports.len() {
             let status = if !self.admin_up[p] {
                 "administratively down"
@@ -545,7 +579,7 @@ impl Switch {
             Cmd::Exit => {
                 self.cli.range.clear();
                 self.cli.mode = match self.cli.mode {
-                    Mode::Interface(_) | Mode::Vlan(_) | Mode::Line => Mode::Config,
+                    Mode::Interface(_) | Mode::Vlan(_) | Mode::Line | Mode::Svi => Mode::Config,
                     Mode::Config => Mode::Privileged,
                     Mode::Privileged | Mode::User => Mode::User,
                 };
@@ -704,6 +738,53 @@ impl Switch {
                 }
             }
             Cmd::ShowRun => ctx.terminal(self.show_running()),
+            Cmd::Ping => {
+                self.svi_start_ping(ctx, &args[0]);
+            }
+            Cmd::InterfaceVlan => match args[0].parse::<u16>() {
+                Ok(1) => {
+                    self.cli.range.clear();
+                    self.cli.mode = Mode::Svi;
+                }
+                Ok(v) if (2..=4094).contains(&v) => ctx.terminal(
+                    "% A Hopwise switch has its address in VLAN 1 only. Use interface vlan 1.\r\n",
+                ),
+                _ => ctx.terminal("% A VLAN number is from 1 to 4094.\r\n"),
+            },
+            Cmd::IpAddress => {
+                let (Ok(ip), Ok(mask)) = (args[0].parse::<Ipv4Addr>(), args[1].parse::<Ipv4Addr>())
+                else {
+                    ctx.terminal("% Invalid input detected. Write an address and a mask, such as 192.168.1.2 255.255.255.0.\r\n");
+                    return;
+                };
+                if crate::addr::prefix_len(mask).is_none() {
+                    ctx.terminal("% The subnet mask must be a run of 1 bits followed by 0 bits.\r\n");
+                    return;
+                }
+                if let Some(problem) = crate::addr::host_address_problem(ip, mask) {
+                    ctx.terminal(format!("% {problem}\r\n"));
+                    return;
+                }
+                let up = self.svi.admin_up;
+                self.set_svi(Some((ip, mask)), up);
+                self.changed(ctx);
+            }
+            Cmd::NoIpAddress => {
+                let up = self.svi.admin_up;
+                self.set_svi(None, up);
+                self.changed(ctx);
+            }
+            Cmd::DefaultGateway => match args[0].parse::<Ipv4Addr>() {
+                Ok(gw) => {
+                    self.svi.gateway = Some(gw);
+                    self.changed(ctx);
+                }
+                Err(_) => ctx.terminal("% Invalid input detected. Write an address such as 192.168.1.1.\r\n"),
+            },
+            Cmd::NoDefaultGateway => {
+                self.svi.gateway = None;
+                self.changed(ctx);
+            }
             Cmd::ShowDescription => ctx.terminal(self.show_descriptions()),
             Cmd::Description | Cmd::NoDescription => {
                 if let Mode::Interface(p) = self.cli.mode {
@@ -728,6 +809,19 @@ impl Switch {
                 }
                 None => ctx.terminal("% Invalid interface. Use a name such as fa0/1 or g0/1.\r\n"),
             },
+            Cmd::Shutdown | Cmd::NoShutdown if self.cli.mode == Mode::Svi => {
+                let addr = self.svi.addr;
+                self.set_svi(addr, cmd == Cmd::NoShutdown);
+                self.changed(ctx);
+                let state = if cmd == Cmd::NoShutdown {
+                    "up"
+                } else {
+                    "administratively down"
+                };
+                ctx.terminal(format!(
+                    "%LINK-5-CHANGED: Interface Vlan1, changed state to {state}\r\n"
+                ));
+            }
             Cmd::Shutdown | Cmd::NoShutdown => {
                 if let Mode::Interface(p) = self.cli.mode {
                     self.admin_up[p] = cmd == Cmd::NoShutdown;
@@ -969,6 +1063,10 @@ impl Switch {
                     lines.join("\r\n")
                 ));
             }
+        }
+        let own = self.svi_running_lines();
+        if !own.is_empty() {
+            out.push_str(&format!("{}\r\n!\r\n", own.join("\r\n")));
         }
         out.push_str("end\r\n");
         out

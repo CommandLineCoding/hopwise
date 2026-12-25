@@ -23,6 +23,7 @@ impl Switch {
                 out.push("exit".to_string());
             }
         }
+        out.extend(self.svi_config_lines());
         out
     }
 
@@ -31,6 +32,9 @@ impl Switch {
         for d in &mut self.descriptions {
             d.clear();
         }
+        self.svi.addr = None;
+        self.svi.admin_up = false;
+        self.svi.gateway = None;
     }
 
     /// Types configuration lines back in, without printing anything. A line that would leave

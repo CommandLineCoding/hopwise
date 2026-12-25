@@ -140,6 +140,11 @@ fn port_cost(name: &str) -> u32 {
 }
 
 impl Switch {
+    /// The base MAC address of the switch.
+    pub(super) fn stp_bridge_mac(&self) -> Mac {
+        self.stp.bridge_mac
+    }
+
     pub fn set_bridge_mac(&mut self, mac: Mac) {
         self.stp.bridge_mac = mac;
         self.stp.root = self.stp.me();
@@ -393,6 +398,7 @@ impl Switch {
 
     pub fn timer(&mut self, ctx: &mut Ctx, timer: Timer) {
         if !matches!(timer, Timer::StpTick) {
+            self.svi_timer(ctx, timer);
             return;
         }
         if !self.stp.enabled {
