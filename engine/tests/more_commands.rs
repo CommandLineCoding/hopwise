@@ -734,3 +734,110 @@ fn the_switch_address_is_kept_with_the_lab() {
     assert_eq!(printed, "");
     assert_eq!(config_lines(&mut copy, 1), saved);
 }
+
+// DHCP on a router
+
+fn use_dhcp(net: &mut Network, id: u32) {
+    cmd(
+        net,
+        json!({"cmd": "set_ip", "device": id, "ip": "", "mask": "", "gateway": "", "dns": "", "dhcp": true}),
+    );
+}
+
+fn pc_config(net: &mut Network, id: u32) -> Value {
+    snapshot(net, id)["config"].clone()
+}
+
+/// PC0 (1) and PC2 (6) on S1 (5), which goes to R1 (3) g0/0 192.168.1.1. R1 hands out addresses.
+fn dhcp_lab() -> Network {
+    let mut net = switch_lab();
+    add(&mut net, 6, "pc", "PC2");
+    wire(&mut net, 4, (6, "eth0"), (5, "fa0/3"));
+    lines(
+        &mut net,
+        3,
+        &[
+            "conf t",
+            "ip dhcp excluded-address 192.168.1.1 192.168.1.10",
+            "ip dhcp pool OFFICE",
+            "network 192.168.1.0 255.255.255.0",
+            "default-router 192.168.1.1",
+            "dns-server 192.168.3.10",
+            "end",
+        ],
+    );
+    net
+}
+
+#[test]
+fn a_router_pool_hands_out_addresses_and_skips_the_excluded_ones() {
+    let mut net = dhcp_lab();
+    use_dhcp(&mut net, 1);
+    net.run_for(10_000_000);
+    use_dhcp(&mut net, 6);
+    net.run_for(10_000_000);
+    let first = pc_config(&mut net, 1);
+    assert_eq!(first["ip"], json!("192.168.1.11"), "{first}");
+    assert_eq!(first["mask"], json!("255.255.255.0"));
+    assert_eq!(first["gateway"], json!("192.168.1.1"));
+    assert_eq!(first["dns"], json!("192.168.3.10"));
+    assert_eq!(first["dhcp_state"], json!("bound"));
+    assert_eq!(pc_config(&mut net, 6)["ip"], json!("192.168.1.12"));
+    let table = cli(&mut net, 3, "show ip dhcp binding");
+    assert!(table.contains("192.168.1.11"), "{table}");
+    assert!(table.contains("192.168.1.12"), "{table}");
+    // The address works: PC0 reaches the other network through the gateway it was given.
+    let out = cli_long(&mut net, 1, "ping -c 1 192.168.3.10");
+    assert!(out.contains("1 received"), "{out}");
+}
+
+#[test]
+fn a_router_with_no_pool_for_the_network_gives_nothing() {
+    let mut net = dhcp_lab();
+    lines(
+        &mut net,
+        3,
+        &[
+            "conf t",
+            "ip dhcp pool OFFICE",
+            "network 10.9.0.0 255.255.0.0",
+            "end",
+        ],
+    );
+    use_dhcp(&mut net, 1);
+    net.run_for(20_000_000);
+    assert_ne!(pc_config(&mut net, 1)["dhcp_state"], json!("bound"));
+}
+
+#[test]
+fn router_pools_are_kept_with_the_lab_and_leases_survive_a_reload() {
+    let mut net = dhcp_lab();
+    use_dhcp(&mut net, 1);
+    net.run_for(10_000_000);
+    let saved = config_lines(&mut net, 3);
+    assert_eq!(
+        saved,
+        vec![
+            "ip dhcp excluded-address 192.168.1.1 192.168.1.10",
+            "ip dhcp pool OFFICE",
+            " network 192.168.1.0 255.255.255.0",
+            " default-router 192.168.1.1",
+            " dns-server 192.168.3.10",
+            "exit",
+        ]
+    );
+    let run = cli(&mut net, 3, "show running-config");
+    assert!(
+        run.contains("ip dhcp pool OFFICE\r\n network 192.168.1.0 255.255.255.0\r\n"),
+        "{run}"
+    );
+    cmd(
+        &mut net,
+        json!({"cmd": "set_config_lines", "device": 3, "lines": saved}),
+    );
+    let table = cli(&mut net, 3, "show ip dhcp binding");
+    assert!(table.contains("192.168.1.11"), "{table}");
+    let (mut copy, printed) = restore("router", &saved);
+    assert_eq!(printed, "");
+    assert_eq!(config_lines(&mut copy, 1), saved);
+}

@@ -26,6 +26,7 @@ impl Router {
             }
         }
         out.extend(self.port_route_lines(false));
+        out.extend(self.dhcp_lines(true));
         let options = self.ospf_option_lines();
         if self.ospf_row_enabled() && !options.is_empty() {
             out.push(format!("router ospf {}", self.ospf_settings().0));
@@ -54,6 +55,7 @@ impl Router {
         }
         self.port_routes.clear();
         self.ospf_clear_options();
+        self.dhcp_clear();
     }
 
     /// Types configuration lines back in, without printing anything. A line that would leave
@@ -74,6 +76,7 @@ impl Router {
             }
         }
         self.cli.set_mode(saved);
+        self.dhcp_forget_earlier();
         self.ospf_after_options(ctx);
         let mut index = 0;
         ctx.actions.retain(|a| {
