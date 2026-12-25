@@ -32,6 +32,7 @@ export const changes: Change[] = [
       'The two tools that were switched off, drawing shapes and the complex packet, are gone from the toolbar. The library shows a Community tab only when there is a community lab. The start page lists labs from the library, and the Wrong subnet lab has a clearer note on its canvas.',
       'The lab report asks for a name, roll number and course, which it does not keep, and prints the configuration of each router and switch.',
       'Simulation mode lists only the events that happen after you switch to it, and the Event count starts at 0.',
+      'In a smaller window, where the device picker takes two rows, the guide, the device panel and the zoom buttons stay above it instead of going under it.',
     ],
   },
   {
