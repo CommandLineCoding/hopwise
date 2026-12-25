@@ -11,7 +11,8 @@ import { guided } from './guided.svelte';
 import { clearAutosave, hasContent, rememberLab, writeAutosave, type Progress } from './storage';
 import { portNames } from './ports';
 import { settingsFromEngine } from './addressing';
-import { emptyPhysical, hasRadio, isHost, offersWifi, type LabNote, type HomeSettings, type CloudSettings, type WirelessSettings, type ServerServices, type RouterSettings, type CableKind, type DeviceKind, type IpSettings, type LabData, type SwitchSettings, type SwitchPortSetting } from './types';
+import { GRID, ICON_H, ICON_W } from './geometry';
+import { emptyPhysical, hasRadio, isHost, offersWifi, type LabNote, type HomeSettings, type CloudSettings, type WirelessSettings, type ServerServices, type RouterSettings, type CableKind, type DeviceKind, type IpSettings, type LabData, type SwitchSettings, type SwitchPortSetting, type LabDevice, type LabLink } from './types';
 
 export type Tool = 'select' | 'inspect' | 'delete' | 'note' | 'pdu';
 export type PanelTab = 'config' | 'wireless' | 'cli' | 'services' | 'terminal' | 'browser' | 'mail' | 'tables' | 'traffic' | 'info';
@@ -73,7 +74,9 @@ export class Workspace {
   /** What the picker will place or draw next. */
   connection = $state<ConnectionChoice>('none');
   placing = $state<{ kind: DeviceKind; ports?: number; serial?: number } | null>(null);
-  selected = $state<number | null>(null);
+  #selected = $state<number | null>(null);
+  /** Devices selected together, with Shift and a click or a box. Empty when one device or none is selected. */
+  group = $state<number[]>([]);
   selectedNote = $state<number | null>(null);
   selectedLink = $state<number | null>(null);
   panelDevice = $state<number | null>(null);
@@ -90,6 +93,26 @@ export class Workspace {
   /** A device being renamed on the canvas. */
   renaming = $state<number | null>(null);
   canvas: CanvasApi | null = null;
+
+  /** The one device that is selected. Choosing one this way ends a selection of several. */
+  get selected(): number | null {
+    return this.#selected;
+  }
+
+  set selected(id: number | null) {
+    this.#selected = id;
+    this.group = [];
+  }
+
+  /** Every device that is selected: the group, or the one device. */
+  get selectedDevices(): number[] {
+    return this.group.length > 0 ? this.group : this.#selected !== null ? [this.#selected] : [];
+  }
+
+  /** What Copy took: devices with their settings and the cables between them. */
+  private clipboard: { devices: LabDevice[]; links: LabLink[] } | null = null;
+  /** How many times the clipboard was pasted, so each copy lands a little further along. */
+  private pasted = 0;
 
   private toastId = 0;
   private watchedPdus = new Set<number>();
@@ -197,6 +220,7 @@ export class Workspace {
 
   resetSelection() {
     this.selected = null;
+    this.group = [];
     this.selectedNote = null;
     this.selectedLink = null;
     this.cableFrom = null;
@@ -226,6 +250,44 @@ export class Workspace {
     this.connection = 'none';
     this.cableFrom = null;
     this.placing = kind ? { kind, ports, serial } : null;
+  }
+
+  /**
+   * Selects these devices. Two or more are a group, which moves, is deleted and is copied together, and the
+   * device panel closes while it is selected. One device is selected as a click selects it.
+   */
+  selectDevices(ids: number[]) {
+    const unique = [...new Set(ids)].filter((id) => this.lab.device(id));
+    this.selectedLink = null;
+    this.selectedNote = null;
+    if (unique.length <= 1) {
+      this.selected = unique[0] ?? null;
+      return;
+    }
+    this.#selected = null;
+    this.group = unique;
+    this.panelDevice = null;
+  }
+
+  /** Shift and a click: adds the device to the selection, or takes it out. */
+  toggleSelected(id: number) {
+    const now = this.selectedDevices;
+    this.selectDevices(now.includes(id) ? now.filter((x) => x !== id) : [...now, id]);
+  }
+
+  /** Moves a device that is being dragged. When it is part of the group, the rest of the group moves with it. */
+  moveSelection(id: number, x: number, y: number) {
+    const d = this.lab.device(id);
+    if (!d) return;
+    const ids = this.group.includes(id) ? this.group : [id];
+    const dx = x - d.x;
+    const dy = y - d.y;
+    for (const other of ids) {
+      const o = this.lab.device(other);
+      if (!o) continue;
+      this.lab.moveDevice(other, o.x + dx, o.y + dy);
+      this.deviceMoved(other, o.x, o.y);
+    }
   }
 
   openPanel(device: number, tab?: PanelTab) {
@@ -277,6 +339,77 @@ export class Workspace {
     await this.guard(() => sim.removeDevice(id));
     if (this.panelDevice === id) this.panelDevice = null;
     if (this.selected === id) this.selected = null;
+    if (this.group.includes(id)) this.selectDevices(this.group.filter((x) => x !== id));
+  }
+
+  /** Deletes several devices and their cables, as one step for Undo. */
+  async deleteDevices(ids: number[]) {
+    if (this.lab.readOnly || ids.length === 0) return;
+    this.lab.checkpoint();
+    const gone = [...ids];
+    for (const id of gone) this.lab.removeDevice(id);
+    if (this.panelDevice !== null && gone.includes(this.panelDevice)) this.panelDevice = null;
+    this.selected = null;
+    for (const id of gone) await this.guard(() => sim.removeDevice(id));
+  }
+
+  /** Copy: keeps the selected devices, their settings and the cables between them. Returns how many devices. */
+  copySelection(): number {
+    const ids = this.selectedDevices;
+    if (ids.length === 0) return 0;
+    const data = this.lab.data();
+    this.clipboard = {
+      devices: data.devices.filter((d) => ids.includes(d.id)),
+      links: data.links.filter((l) => ids.includes(l.a.device) && ids.includes(l.b.device)),
+    };
+    this.pasted = 0;
+    return this.clipboard.devices.length;
+  }
+
+  get canPaste(): boolean {
+    return this.clipboard !== null;
+  }
+
+  /**
+   * Paste: adds what was copied, a little below and to the right of it, with new names. The copies are selected,
+   * and one Undo takes them away. They are not on the floor plan until they are placed there.
+   */
+  async paste() {
+    const clip = this.clipboard;
+    if (!clip || this.blockedByReadOnly()) return;
+    // Each paste goes a step further along, to the first spot where no copy sits on a device or its name.
+    const step = GRID * 2;
+    const clear = (k: number) =>
+      clip.devices.every((d) => !this.lab.devices.some((o) => Math.abs(o.x - (d.x + k * step)) < ICON_W + 16 && Math.abs(o.y - (d.y + k * step)) < ICON_H + 40));
+    let k = this.pasted + 1;
+    while (k < 60 && !clear(k)) k++;
+    this.pasted = k;
+    const shift = k * step;
+    this.lab.checkpoint();
+    const ids = new Map<number, number>();
+    const devices: LabDevice[] = [];
+    for (const source of clip.devices) {
+      const d = structuredClone(source);
+      d.id = this.lab.nextId++;
+      d.name = this.lab.suggestName(d.kind);
+      d.x += shift;
+      d.y += shift;
+      ids.set(source.id, d.id);
+      this.lab.devices.push(d);
+      devices.push(d);
+    }
+    const links: LabLink[] = clip.links.map((source) => {
+      const l = structuredClone(source);
+      l.id = this.lab.nextId++;
+      l.a.device = ids.get(source.a.device) as number;
+      l.b.device = ids.get(source.b.device) as number;
+      this.lab.links.push(l);
+      return l;
+    });
+    await this.guard(() => sim.addParts(devices, links, this.lab.physical));
+    this.selectDevices(devices.map((d) => d.id));
+    this.canvas?.fitIfClipped();
+    this.toast(devices.length === 1 ? `Pasted ${devices[0].name}.` : `Pasted ${devices.length} devices.`);
   }
 
   async deleteLink(id: number) {
@@ -356,7 +489,8 @@ export class Workspace {
   }
 
   deleteSelection() {
-    if (this.selected !== null) void this.deleteDevice(this.selected);
+    if (this.group.length > 0) void this.deleteDevices(this.group);
+    else if (this.selected !== null) void this.deleteDevice(this.selected);
     else if (this.selectedLink !== null) void this.deleteLink(this.selectedLink);
     else if (this.selectedNote !== null) this.removeNote(this.selectedNote);
   }
