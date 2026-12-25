@@ -307,6 +307,11 @@ pub enum Command {
     Interrupt {
         device: DeviceId,
     },
+    /// Settings of a router or a switch kept as configuration lines, typed back in silently.
+    SetConfigLines {
+        device: DeviceId,
+        lines: Vec<String>,
+    },
     /// The words that can finish the word at the end of `line`, for Tab.
     Complete {
         device: DeviceId,

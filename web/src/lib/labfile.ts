@@ -140,6 +140,8 @@ function readSwitch(value: unknown): SwitchSettings | undefined {
     const priority = isInt(value.stp.priority) && value.stp.priority <= 61440 && value.stp.priority % 4096 === 0 ? value.stp.priority : 32768;
     settings.stp = { enabled: true, priority };
   }
+  const config = readConfigLines(value.config);
+  if (config) settings.config = config;
   return switchIsEmpty(settings) ? undefined : settings;
 }
 
@@ -358,7 +360,16 @@ function readRouter(value: unknown, ports: string[]): RouterSettings {
       if (isObject(r)) settings.routes.push({ network: text(r.network), mask: text(r.mask), nextHop: text(r.nextHop) });
     }
   }
+  const config = readConfigLines(value.config);
+  if (config) settings.config = config;
   return settings;
+}
+
+/** Configuration lines kept for a router or a switch. Each is typed back in configuration mode, so only text is kept. */
+function readConfigLines(value: unknown): string[] | undefined {
+  if (!Array.isArray(value)) return undefined;
+  const lines = value.filter((l): l is string => typeof l === 'string').map((l) => l.replace(/[\r\n]/g, ' ').slice(0, 260)).slice(0, 256);
+  return lines.length > 0 ? lines : undefined;
 }
 
 export function parse(text: string): ParseResult {

@@ -659,6 +659,7 @@ export class Workspace {
       if (snapshot.ospf.enabled) {
         settings.ospf = { enabled: true, process: snapshot.ospf.process, networks: snapshot.ospf.networks.map((n) => ({ ...n })) };
       }
+      if (snapshot.config_lines?.length) settings.config = [...snapshot.config_lines];
       if (stable(settings) === stable(current.router) && current.name === snapshot.name) return;
       this.lab.checkpoint();
       this.lab.setRouter(device, settings);
@@ -857,5 +858,6 @@ export function switchSettingsFrom(snapshot: SwitchSnapshot): SwitchSettings {
   }
   if (Object.keys(ports).length > 0) settings.ports = ports;
   if (snapshot.stp.enabled) settings.stp = { enabled: true, priority: snapshot.stp.priority };
+  if (snapshot.config_lines?.length) settings.config = [...snapshot.config_lines];
   return settings;
 }

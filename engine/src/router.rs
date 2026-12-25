@@ -20,6 +20,7 @@ use crate::frame::{
 
 pub mod acl;
 mod cli;
+mod config;
 mod home;
 pub mod ospf;
 pub use home::Forward;
@@ -55,6 +56,8 @@ struct Iface {
     /// The access lists applied here.
     acl: acl::Binding,
     counters: Counters,
+    /// What `description` set, shown by `show interfaces`.
+    description: String,
 }
 
 /// What `show interfaces` counts.
@@ -256,6 +259,7 @@ impl Router {
                     vlan: None,
                     acl: acl::Binding::default(),
                     counters: Counters::default(),
+                    description: String::new(),
                 })
                 .collect(),
             physical: ports + serial,
@@ -322,6 +326,7 @@ impl Router {
                     vlan: None,
                     acl: acl::Binding::default(),
                     counters: Counters::default(),
+                    description: String::new(),
                 });
                 self.ifaces.len() - 1
             }

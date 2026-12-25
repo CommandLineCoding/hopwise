@@ -33,6 +33,15 @@ pub(super) struct Cli {
 }
 
 impl Cli {
+    pub(super) fn mode_now(&self) -> Mode {
+        self.mode
+    }
+
+    pub(super) fn set_mode(&mut self, mode: Mode) {
+        self.mode = mode;
+        self.range.clear();
+    }
+
     pub(super) fn new() -> Self {
         Cli {
             mode: Mode::User,
@@ -81,6 +90,10 @@ enum Cmd {
     /// A command that is accepted and does nothing here, such as `enable secret`.
     NoEffect,
     LineMode,
+    /// `description` with its text, which can be several words. The text is taken from the line.
+    Description,
+    NoDescription,
+    ShowDescription,
 }
 
 const SHOWS: &[Pattern<Cmd>] = &[
@@ -92,6 +105,7 @@ const SHOWS: &[Pattern<Cmd>] = &[
     (Cmd::ShowStp, &["show", "spanning-tree"]),
     (Cmd::ShowVersion, &["show", "version"]),
     (Cmd::ShowIpBrief, &["show", "ip", "interface", "brief"]),
+    (Cmd::ShowDescription, &["show", "interfaces", "description"]),
 ];
 
 fn patterns(mode: Mode) -> Vec<Pattern<Cmd>> {
@@ -167,6 +181,8 @@ fn patterns(mode: Mode) -> Vec<Pattern<Cmd>> {
             ));
             p.push((Cmd::Shutdown, &["shutdown"]));
             p.push((Cmd::NoShutdown, &["no", "shutdown"]));
+            p.push((Cmd::Description, &["description", "<text>"]));
+            p.push((Cmd::NoDescription, &["no", "description"]));
             p.push((Cmd::NoEffect, &["spanning-tree", "portfast"]));
             p.push((Cmd::NoEffect, &["no", "spanning-tree", "portfast"]));
             p.push((Cmd::Interface, &["interface", "<interface>"]));
@@ -263,6 +279,14 @@ impl Switch {
         self.prompt(ctx);
     }
 
+    /// Runs one configuration line that was kept with the lab.
+    pub(super) fn run_config_words(&mut self, ctx: &mut Ctx, line: &str, words: &[&str]) {
+        self.cli.line = line.trim().to_string();
+        self.cli.prompt = String::new();
+        self.cli.shift = 0;
+        self.run_words(ctx, words);
+    }
+
     fn run_words(&mut self, ctx: &mut Ctx, words: &[&str]) {
         // `do` runs a privileged command from inside configuration.
         if words[0].eq_ignore_ascii_case("do")
@@ -304,6 +328,12 @@ impl Switch {
                 Err(e) => ctx.terminal(format!("{e}\r\n")),
             }
             return;
+        }
+        if matches!(self.cli.mode, Mode::Interface(_)) {
+            if let Some(text) = crate::cli::trailing_text(words, "description") {
+                self.run(ctx, Cmd::Description, &[text]);
+                return;
+            }
         }
         match crate::cli::find(&patterns(self.cli.mode), words) {
             Found::Message(m) => ctx.terminal(format!("{m}\r\n")),
@@ -369,6 +399,8 @@ impl Switch {
                 | Cmd::TrunkNative
                 | Cmd::Shutdown
                 | Cmd::NoShutdown
+                | Cmd::Description
+                | Cmd::NoDescription
         );
         if per_port && !self.cli.range.is_empty() && matches!(self.cli.mode, Mode::Interface(_)) {
             let first = self.cli.mode;
@@ -672,6 +704,13 @@ impl Switch {
                 }
             }
             Cmd::ShowRun => ctx.terminal(self.show_running()),
+            Cmd::ShowDescription => ctx.terminal(self.show_descriptions()),
+            Cmd::Description | Cmd::NoDescription => {
+                if let Mode::Interface(p) = self.cli.mode {
+                    self.descriptions[p] = args.first().cloned().unwrap_or_default();
+                    self.changed(ctx);
+                }
+            }
             Cmd::ClearMac => self.clear_mac_table(),
             Cmd::Hostname => {
                 let name = args[0].clone();
@@ -860,6 +899,33 @@ impl Switch {
         out
     }
 
+    /// `show interfaces description`: each port, its state and its description.
+    fn show_descriptions(&self) -> String {
+        let mut out = String::from("Interface   Status                Protocol Description\r\n");
+        for p in 0..self.ports.len() {
+            let status = if !self.admin_up[p] {
+                "admin down"
+            } else if self.up[p] {
+                "up"
+            } else {
+                "down"
+            };
+            let protocol = if self.admin_up[p] && self.up[p] {
+                "up"
+            } else {
+                "down"
+            };
+            out.push_str(&format!(
+                "{:<11} {:<21} {:<8} {}\r\n",
+                self.short_name(p),
+                status,
+                protocol,
+                self.descriptions[p]
+            ));
+        }
+        out
+    }
+
     fn show_running(&self) -> String {
         let mut out =
             String::from("Building configuration...\r\n\r\nCurrent configuration:\r\n!\r\n");
@@ -876,6 +942,9 @@ impl Switch {
         }
         for p in 0..self.ports.len() {
             let mut lines = Vec::new();
+            if !self.descriptions[p].is_empty() {
+                lines.push(format!(" description {}", self.descriptions[p]));
+            }
             match &self.modes[p] {
                 PortMode::Access { vlan: 1 } => {}
                 PortMode::Access { vlan } => lines.push(format!(" switchport access vlan {vlan}")),

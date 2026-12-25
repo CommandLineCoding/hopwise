@@ -148,6 +148,8 @@ pub enum Snapshot {
         stp: crate::switch::stp::StpView,
         ports: Vec<PortRow>,
         traffic: Vec<TrafficRow>,
+        /// Settings kept as configuration lines, such as descriptions.
+        config_lines: Vec<String>,
     },
     Router {
         name: String,
@@ -161,6 +163,8 @@ pub enum Snapshot {
         arp: Vec<RouterArpRow>,
         home: Option<HomeView>,
         traffic: Vec<TrafficRow>,
+        /// Settings kept as configuration lines, such as descriptions.
+        config_lines: Vec<String>,
     },
     Hub {
         name: String,
@@ -341,9 +345,11 @@ impl Network {
                     stp: s.stp_view(),
                     ports,
                     traffic: s.traffic(),
+                    config_lines: s.config_lines(),
                 }
             }
             Device::Router(r) => Snapshot::Router {
+                config_lines: r.config_lines(),
                 name: r.name.clone(),
                 interfaces: r.interface_rows(),
                 routes: r.routing_rows(),

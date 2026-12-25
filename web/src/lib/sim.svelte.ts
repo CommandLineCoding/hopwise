@@ -633,6 +633,7 @@ export class SimStore {
     for (const [port, p] of Object.entries(settings.ports ?? {})) {
       await this.call({ cmd: 'set_switchport', device, port, mode: p.mode, vlan: p.vlan, allowed: p.allowed });
     }
+    await this.call({ cmd: 'set_config_lines', device, lines: settings.config ?? [] });
     return this.refresh(device);
   }
 
@@ -670,6 +671,8 @@ export class SimStore {
     await this.call({ cmd: 'set_acls', device, acls: settings.acls ?? [], bindings: settings.aclBindings ?? [] });
     const o = settings.ospf;
     await this.call({ cmd: 'set_ospf', device, enabled: o?.enabled ?? false, process: o?.process ?? 1, networks: o?.networks ?? [] });
+    // Last, because these lines name interfaces, access lists and OSPF set above.
+    await this.call({ cmd: 'set_config_lines', device, lines: settings.config ?? [] });
     return this.refresh(device);
   }
 

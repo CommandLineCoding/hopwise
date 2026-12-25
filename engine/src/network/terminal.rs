@@ -27,6 +27,24 @@ impl Network {
         Ok(())
     }
 
+    /// Types configuration lines kept with the lab back into a router or a switch, silently.
+    pub fn set_config_lines(&mut self, id: DeviceId, lines: &[String]) -> Result<(), String> {
+        match self.devices.get(&id) {
+            Some(Device::Router(_)) => {}
+            Some(Device::Switch(s)) if s.has_cli() => {}
+            Some(_) => {
+                return Err("only a router or a switch takes configuration lines".to_string());
+            }
+            None => return Err(format!("no device {id}")),
+        }
+        self.run(id, |d, ctx| match d {
+            Device::Router(r) => r.apply_config_lines(ctx, lines),
+            Device::Switch(s) => s.apply_config_lines(ctx, lines),
+            _ => {}
+        })?;
+        self.after_router_command(id)
+    }
+
     /// A command line change to a router's ports can take links up or down, and RIP has to hear of it.
     pub(super) fn after_router_command(&mut self, id: DeviceId) -> Result<(), String> {
         let dirty = match self.devices.get_mut(&id) {

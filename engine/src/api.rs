@@ -538,6 +538,10 @@ impl Network {
                 self.terminal_input(device, &line)?;
                 Ok(json!({}))
             }
+            Command::SetConfigLines { device, lines } => {
+                self.set_config_lines(device, &lines)?;
+                self.apply(Command::Snapshot { device })
+            }
             Command::Interrupt { device } => {
                 self.terminal_interrupt(device)?;
                 Ok(json!({}))
