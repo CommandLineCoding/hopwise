@@ -148,6 +148,8 @@ export interface SwitchSnapshot {
   stp: { enabled: boolean; priority: number; bridge_id: string; root_id: string; is_root: boolean; root_cost: number; root_port: string | null; ports: { port: string; role: 'root' | 'designated' | 'alternate' | 'disabled'; state: 'blocking' | 'listening' | 'learning' | 'forwarding'; cost: number }[] };
   ports: { port: string; connected_to: string | null; up: boolean; admin_up: boolean; mode: 'access' | 'trunk'; vlan: number; allowed: number[] }[];
   traffic: TrafficRow[];
+  /** Settings kept as configuration lines, such as descriptions. */
+  config_lines: string[];
 }
 
 export interface HubSnapshot {
@@ -178,6 +180,8 @@ export interface RouterSnapshot {
   acl_bindings: { port: string; inbound: string; outbound: string }[];
   arp: { ip: string; mac: string; port: string; age_s: number }[];
   traffic: TrafficRow[];
+  /** Settings kept as configuration lines, such as descriptions. */
+  config_lines: string[];
 }
 
 export interface WirelessRouterSnapshot {

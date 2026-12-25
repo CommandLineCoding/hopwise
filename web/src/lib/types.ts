@@ -162,6 +162,8 @@ export interface RouterSettings {
   /** Left out until an access list is written. */
   acls?: AclSetting[];
   aclBindings?: AclBinding[];
+  /** Settings kept as the lines show running-config prints for them, such as descriptions. Left out when there are none. */
+  config?: string[];
 }
 
 export interface SwitchPortSetting {
@@ -181,10 +183,12 @@ export interface SwitchSettings {
   ports?: Record<string, SwitchPortSetting>;
   /** Left out until spanning tree is turned on. */
   stp?: { enabled: boolean; priority: number };
+  /** Settings kept as the lines show running-config prints for them, such as descriptions. Left out when there are none. */
+  config?: string[];
 }
 
 /** A switch with nothing set has nothing to store, which keeps files and share links short. */
-export const switchIsEmpty = (s: SwitchSettings): boolean => s.shutdown.length === 0 && !(s.vlans?.length) && Object.keys(s.ports ?? {}).length === 0 && !s.stp?.enabled;
+export const switchIsEmpty = (s: SwitchSettings): boolean => s.shutdown.length === 0 && !(s.vlans?.length) && Object.keys(s.ports ?? {}).length === 0 && !s.stp?.enabled && !(s.config?.length);
 
 /** An access list: a name, whether it looks at the source only or at more, and its lines. */
 export interface AclSetting {

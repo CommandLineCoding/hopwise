@@ -197,6 +197,29 @@ describe('OSPF in lab files', () => {
   });
 });
 
+describe('configuration lines in lab files', () => {
+  const open = (router: unknown, sw: unknown) => {
+    const text = JSON.stringify({ format: 'hopwise-lab', version: 1, devices: [{ id: 1, kind: 'router', name: 'R1', x: 0, y: 0, ports: 2, router }, { id: 2, kind: 'switch', name: 'S1', x: 0, y: 0, switch: sw }], links: [] });
+    const result = parse(text);
+    return result.ok ? result.lab.devices : [];
+  };
+  it('keeps the lines of a router and a switch, and only text', () => {
+    const [r, s] = open({ interfaces: {}, routes: [], rip: { enabled: false, networks: [] }, config: ['interface g0/0', ' description To R2', 7, 'exit'] }, { shutdown: [], config: ['interface fa0/1', ' description PC0', 'exit'] });
+    expect(r.router?.config).toEqual(['interface g0/0', ' description To R2', 'exit']);
+    expect(s.switch).toEqual({ shutdown: [], config: ['interface fa0/1', ' description PC0', 'exit'] });
+  });
+  it('opens a file saved before the lines existed', () => {
+    const [r, s] = open({ interfaces: {}, routes: [], rip: { enabled: false, networks: [] } }, { shutdown: [] });
+    expect(r.router?.config).toBeUndefined();
+    expect(s.switch).toBeUndefined();
+  });
+  it('keeps a line on one line, and caps how many there are', () => {
+    const [r] = open({ config: ['description a\nend', ...Array.from({ length: 400 }, () => 'exit')] }, undefined);
+    expect(r.router?.config?.[0]).toBe('description a end');
+    expect(r.router?.config).toHaveLength(256);
+  });
+});
+
 describe('mail in lab files', () => {
   const read = (services: unknown, mail?: unknown) => {
     const text = JSON.stringify({ format: 'hopwise-lab', version: 1, devices: [{ id: 1, kind: 'server', name: 'Server0', x: 0, y: 0, services, mail }, { id: 2, kind: 'pc', name: 'PC0', x: 0, y: 0, mail }], links: [] });

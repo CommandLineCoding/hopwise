@@ -114,3 +114,24 @@ pub fn next_words<C>(all: &[Pattern<C>], typed: &[&str], partial: &str) -> Vec<S
     out.dedup();
     out
 }
+
+/// The longest text kept after a command such as `description`, as on IOS.
+pub const TEXT_MAX: usize = 240;
+
+/// When the first word starts the keyword (three letters at least) and text follows, the text,
+/// with single spaces. A command such as `description` takes the rest of the line as its text.
+pub fn trailing_text(words: &[&str], keyword: &str) -> Option<String> {
+    let first = words.first()?.to_lowercase();
+    if words.len() < 2 || first.len() < 3 || !keyword.starts_with(&first) {
+        return None;
+    }
+    let mut text = words[1..].join(" ");
+    if text.len() > TEXT_MAX {
+        let mut end = TEXT_MAX;
+        while !text.is_char_boundary(end) {
+            end -= 1;
+        }
+        text.truncate(end);
+    }
+    Some(text)
+}

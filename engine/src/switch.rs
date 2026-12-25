@@ -9,6 +9,7 @@ use serde::Serialize;
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 
 mod cli;
+mod config;
 pub mod stp;
 
 use crate::addr::Mac;
@@ -57,6 +58,8 @@ pub struct Switch {
     up: Vec<bool>,
     /// False for a port that was shut down from the command line.
     admin_up: Vec<bool>,
+    /// What `description` set on each port.
+    descriptions: Vec<String>,
     cli: cli::Cli,
     stp: stp::Stp,
     /// The network this access point offers. Only an access point uses it.
@@ -122,6 +125,7 @@ impl Switch {
             kind,
             up: vec![false; ports.len()],
             admin_up: vec![true; ports.len()],
+            descriptions: vec![String::new(); ports.len()],
             vlans: BTreeMap::from([(1, "default".to_string())]),
             modes: vec![PortMode::default(); ports.len()],
             cli: cli::Cli::new(),

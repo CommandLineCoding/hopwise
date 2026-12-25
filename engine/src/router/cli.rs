@@ -67,6 +67,14 @@ impl Cli {
             shift: 0,
         }
     }
+
+    pub(super) fn mode_now(&self) -> Mode {
+        self.mode
+    }
+
+    pub(super) fn set_mode(&mut self, mode: Mode) {
+        self.mode = mode;
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -120,6 +128,9 @@ enum Cmd {
     /// A command that is accepted and does nothing here, such as `enable secret`.
     NoEffect,
     LineMode,
+    /// `description` with its text, which can be several words. The text is taken from the line.
+    Description,
+    NoDescription,
 }
 
 type Pattern = crate::cli::Pattern<Cmd>;
@@ -204,6 +215,8 @@ fn patterns(mode: Mode) -> Vec<Pattern> {
                 Cmd::NoAccessGroup,
                 &["no", "ip", "access-group", "<name>", "<direction>"],
             ));
+            p.push((Cmd::Description, &["description", "<text>"]));
+            p.push((Cmd::NoDescription, &["no", "description"]));
             p.push((Cmd::Interface, &["interface", "<interface>"]));
             p.push((Cmd::Exit, &["exit"]));
             p.push((Cmd::End, &["end"]));
@@ -262,6 +275,14 @@ fn find(mode: Mode, words: &[&str]) -> Found {
 
 fn next_words(mode: Mode, typed: &[&str], partial: &str) -> Vec<String> {
     crate::cli::next_words(&patterns(mode), typed, partial)
+}
+
+/// The text of `description` when the line is one, inside an interface. The text can have spaces.
+fn description_text(mode: Mode, words: &[&str]) -> Option<String> {
+    if !matches!(mode, Mode::Interface(_)) {
+        return None;
+    }
+    crate::cli::trailing_text(words, "description")
 }
 
 impl Router {
@@ -347,6 +368,14 @@ impl Router {
         }
     }
 
+    /// Runs one configuration line that was kept with the lab.
+    pub(super) fn run_config_words(&mut self, ctx: &mut Ctx, line: &str, words: &[&str]) {
+        self.cli.line = line.trim().to_string();
+        self.cli.prompt = String::new();
+        self.cli.shift = 0;
+        self.run_words(ctx, words);
+    }
+
     /// Returns true when a command is still running and will print the prompt itself.
     fn run_words(&mut self, ctx: &mut Ctx, words: &[&str]) -> bool {
         // `do` runs a privileged command from inside configuration.
@@ -374,6 +403,10 @@ impl Router {
             ctx.terminal(
                 "% Accepted. A banner is not shown, because there is no login in Hopwise.\r\n",
             );
+            return false;
+        }
+        if let Some(text) = description_text(self.cli.mode, words) {
+            self.set_description(ctx, text);
             return false;
         }
         if self.cli.mode == Mode::Config && words[0] == "access-list" {
@@ -486,6 +519,8 @@ impl Router {
             Cmd::ShowVersion => ctx.terminal(self.show_version(ctx.now)),
             Cmd::ShowInterfaces => ctx.terminal(self.show_interfaces(args.first().map(String::as_str))),
             Cmd::NoEffect => ctx.terminal(format!("% Accepted. {}\r\n", self.no_effect_reason())),
+            Cmd::Description => self.set_description(ctx, args[0].clone()),
+            Cmd::NoDescription => self.set_description(ctx, String::new()),
             Cmd::LineMode => {
                 self.cli.mode = Mode::Line;
                 ctx.terminal("% Accepted. The console and virtual lines have no login or timeout in Hopwise, so what you set here has no effect.\r\n");
@@ -743,6 +778,13 @@ impl Router {
         false
     }
 
+    fn set_description(&mut self, ctx: &mut Ctx, text: String) {
+        if let Mode::Interface(p) = self.cli.mode {
+            self.ifaces[p].description = text;
+            self.changed(ctx);
+        }
+    }
+
     /// Prints the ^ marker under the word of the line that was typed, counted from the first word.
     fn invalid_at(&self, ctx: &mut Ctx, word: usize) {
         let text =
@@ -906,6 +948,9 @@ impl Router {
                 "{} is {state}, line protocol is {protocol}\r\n",
                 self.long_name(p)
             ));
+            if !i.description.is_empty() {
+                out.push_str(&format!("  Description: {}\r\n", i.description));
+            }
             if i.name.starts_with('s') {
                 out.push_str("  Hardware is a serial line\r\n");
             } else {
@@ -1020,6 +1065,9 @@ impl Router {
         out.push_str(&format!("hostname {}\r\n!\r\n", self.name));
         for (p, i) in self.ifaces.iter().enumerate() {
             out.push_str(&format!("interface {}\r\n", self.long_name(p)));
+            if !i.description.is_empty() {
+                out.push_str(&format!(" description {}\r\n", i.description));
+            }
             if let Some(v) = i.vlan {
                 out.push_str(&format!(" encapsulation dot1q {v}\r\n"));
             }
