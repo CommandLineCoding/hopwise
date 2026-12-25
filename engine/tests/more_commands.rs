@@ -607,3 +607,130 @@ fn ospf_options_are_kept_with_the_lab() {
     );
     assert_eq!(config_lines(&mut net, 3), saved);
 }
+
+// The address of a switch
+
+/// PC0 (1) - S1 (5) fa0/1, S1 fa0/2 - R1 (3) g0/0 192.168.1.1, R1 g0/1 192.168.3.1 - PC1 (2).
+fn switch_lab() -> Network {
+    let mut net = Network::new();
+    pc(&mut net, 1, "PC0", "192.168.1.10", "192.168.1.1");
+    pc(&mut net, 2, "PC1", "192.168.3.10", "192.168.3.1");
+    add(&mut net, 3, "router", "R1");
+    add(&mut net, 5, "switch", "S1");
+    wire(&mut net, 1, (1, "eth0"), (5, "fa0/1"));
+    wire(&mut net, 2, (5, "fa0/2"), (3, "g0/0"));
+    wire(&mut net, 3, (3, "g0/1"), (2, "eth0"));
+    lines(
+        &mut net,
+        3,
+        &[
+            "en",
+            "conf t",
+            "int g0/0",
+            "ip add 192.168.1.1 255.255.255.0",
+            "int g0/1",
+            "ip add 192.168.3.1 255.255.255.0",
+            "end",
+        ],
+    );
+    net
+}
+
+fn give_switch_address(net: &mut Network) -> String {
+    lines(
+        net,
+        5,
+        &[
+            "enable",
+            "configure terminal",
+            "interface vlan 1",
+            "ip address 192.168.1.2 255.255.255.0",
+            "no shutdown",
+            "exit",
+            "ip default-gateway 192.168.1.1",
+            "end",
+        ],
+    )
+}
+
+#[test]
+fn a_switch_with_an_address_answers_a_ping() {
+    let mut net = switch_lab();
+    // Before it has an address, nothing answers.
+    let out = cli_long(&mut net, 1, "ping -c 1 192.168.1.2");
+    assert!(out.contains("0 received"), "{out}");
+    let typed = give_switch_address(&mut net);
+    assert!(
+        typed.contains("Interface Vlan1, changed state to up"),
+        "{typed}"
+    );
+    let out = cli_long(&mut net, 1, "ping -c 2 192.168.1.2");
+    assert!(out.contains("2 received"), "{out}");
+    let brief = cli(&mut net, 5, "show ip interface brief");
+    assert!(
+        brief.contains("Vlan1                  192.168.1.2"),
+        "{brief}"
+    );
+    assert!(brief.lines().next().is_some());
+}
+
+#[test]
+fn a_switch_pings_its_network_and_through_its_gateway() {
+    let mut net = switch_lab();
+    give_switch_address(&mut net);
+    let out = cli_long(&mut net, 5, "ping 192.168.1.10");
+    assert!(out.contains("Success rate is"), "{out}");
+    assert!(out.contains("!!!!"), "{out}");
+    assert!(out.ends_with("S1# "), "{out}");
+    let out = cli_long(&mut net, 5, "ping 192.168.3.10");
+    assert!(out.contains("!!!!"), "through the gateway: {out}");
+    // Without a gateway, another network cannot be reached.
+    lines(&mut net, 5, &["conf t", "no ip default-gateway", "end"]);
+    let out = cli_long(&mut net, 5, "ping 192.168.3.10");
+    assert!(out.contains("Success rate is 0 percent"), "{out}");
+}
+
+#[test]
+fn the_switch_address_starts_shut_down_as_on_ios() {
+    let mut net = switch_lab();
+    lines(
+        &mut net,
+        5,
+        &[
+            "en",
+            "conf t",
+            "int vlan 1",
+            "ip address 192.168.1.2 255.255.255.0",
+            "end",
+        ],
+    );
+    let out = cli_long(&mut net, 1, "ping -c 1 192.168.1.2");
+    assert!(out.contains("0 received"), "{out}");
+    let other = lines(&mut net, 5, &["conf t", "interface vlan 10"]);
+    assert!(other.contains("VLAN 1 only"), "{other}");
+}
+
+#[test]
+fn the_switch_address_is_kept_with_the_lab() {
+    let mut net = switch_lab();
+    give_switch_address(&mut net);
+    let run = cli(&mut net, 5, "show running-config");
+    assert!(
+        run.contains("interface Vlan1\r\n ip address 192.168.1.2 255.255.255.0\r\nip default-gateway 192.168.1.1\r\n"),
+        "{run}"
+    );
+    let saved = config_lines(&mut net, 5);
+    assert_eq!(
+        saved,
+        vec![
+            "interface vlan 1",
+            " ip address 192.168.1.2 255.255.255.0",
+            " no shutdown",
+            "exit",
+            "ip default-gateway 192.168.1.1",
+        ]
+    );
+    let (mut copy, printed) = restore("switch", &saved);
+    assert_eq!(printed, "");
+    assert_eq!(config_lines(&mut copy, 1), saved);
+}

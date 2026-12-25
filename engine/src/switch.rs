@@ -11,6 +11,7 @@ use std::collections::{BTreeMap, BTreeSet, HashMap};
 mod cli;
 mod config;
 pub mod stp;
+mod svi;
 
 use crate::addr::Mac;
 use crate::device::{Ctx, Kind, TrafficLog};
@@ -60,6 +61,8 @@ pub struct Switch {
     admin_up: Vec<bool>,
     /// What `description` set on each port.
     descriptions: Vec<String>,
+    /// The switch's own address, on VLAN 1.
+    svi: svi::Svi,
     cli: cli::Cli,
     stp: stp::Stp,
     /// The network this access point offers. Only an access point uses it.
@@ -126,6 +129,7 @@ impl Switch {
             up: vec![false; ports.len()],
             admin_up: vec![true; ports.len()],
             descriptions: vec![String::new(); ports.len()],
+            svi: svi::Svi::default(),
             vlans: BTreeMap::from([(1, "default".to_string())]),
             modes: vec![PortMode::default(); ports.len()],
             cli: cli::Cli::new(),
@@ -186,6 +190,13 @@ impl Switch {
             return;
         };
         self.learn(ctx, vlan, frame.src, port);
+        if self.svi_wants(vlan, &frame) {
+            self.svi_receive(ctx, port, &frame);
+            if !frame.dst.is_broadcast() {
+                // A frame for the switch's own MAC address goes no further.
+                return;
+            }
+        }
 
         if frame.hops >= MAX_HOPS {
             ctx.note("The frame has been through 16 switches already, so the switch drops it. The cabling probably has a loop.");
