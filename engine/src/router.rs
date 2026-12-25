@@ -23,6 +23,7 @@ mod cli;
 mod config;
 mod home;
 pub mod ospf;
+mod trace;
 pub use home::Forward;
 pub use home::NatRow;
 pub use ospf::OspfView;
@@ -194,6 +195,8 @@ pub struct Router {
     /// Set on a home router: DHCP on both sides and NAT.
     home: Option<home::Home>,
     traffic: TrafficLog,
+    /// The `traceroute` that is running at the prompt.
+    trace: Option<trace::TraceJob>,
 }
 
 #[derive(Serialize)]
@@ -273,6 +276,7 @@ impl Router {
             cli: cli::Cli::new(id),
             home: None,
             traffic: TrafficLog::default(),
+            trace: None,
         }
     }
 
@@ -765,6 +769,16 @@ impl Router {
                 IpBody::Tcp(_) => ctx.note(
                     "TCP: nothing on this router listens on that port, so the segment is ignored.",
                 ),
+                IpBody::Icmp(Icmp::EchoReply { id, seq }) if self.trace_owns(id) => {
+                    self.trace_answer(ctx, id, seq, trace::Answer::Reply, packet.src)
+                }
+                IpBody::Icmp(Icmp::Unreachable { why, id, seq }) if self.trace_owns(id) => {
+                    let how = trace::Answer::unreachable(why);
+                    self.trace_answer(ctx, id, seq, how, packet.src)
+                }
+                IpBody::Icmp(Icmp::TimeExceeded { id, seq }) if self.trace_owns(id) => {
+                    self.trace_answer(ctx, id, seq, trace::Answer::TimeExceeded, packet.src)
+                }
                 IpBody::Icmp(Icmp::EchoReply { id, seq }) => self.on_ping_reply(ctx, id, seq),
                 IpBody::Icmp(Icmp::Unreachable { id, seq, .. }) => {
                     self.on_ping_error(ctx, id, seq, 'U')

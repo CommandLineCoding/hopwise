@@ -131,6 +131,7 @@ enum Cmd {
     /// `description` with its text, which can be several words. The text is taken from the line.
     Description,
     NoDescription,
+    Traceroute,
 }
 
 type Pattern = crate::cli::Pattern<Cmd>;
@@ -147,6 +148,7 @@ const SHOWS: &[Pattern] = &[
     (Cmd::ShowOspfNeighbor, &["show", "ip", "ospf", "neighbor"]),
     (Cmd::ShowOspfDatabase, &["show", "ip", "ospf", "database"]),
     (Cmd::Ping, &["ping", "<address>"]),
+    (Cmd::Traceroute, &["traceroute", "<address>"]),
     (Cmd::ShowVersion, &["show", "version"]),
     (Cmd::ShowInterfaces, &["show", "interfaces"]),
     (Cmd::ShowInterfaces, &["show", "interfaces", "<interface>"]),
@@ -345,7 +347,7 @@ impl Router {
 
     /// Runs one line typed at the prompt.
     pub fn exec(&mut self, ctx: &mut Ctx, line: &str) {
-        if self.cli.ping.is_some() {
+        if self.cli.ping.is_some() || self.tracing() {
             return;
         }
         let line = line.trim();
@@ -604,6 +606,11 @@ impl Router {
                 self.arp.clear();
             }
             Cmd::Ping => return self.start_ping(ctx, &args[0]),
+            Cmd::Traceroute => {
+                self.cli.ident = self.cli.ident.wrapping_add(1);
+                let id = self.cli.ident;
+                return self.start_trace(ctx, &args[0], id);
+            }
             Cmd::Hostname => {
                 let name = args[0].clone();
                 if name.len() > 24 || name.chars().any(|c| c.is_whitespace()) {
@@ -1214,7 +1221,18 @@ impl Router {
         self.prompt(ctx);
     }
 
+    /// The prompt again, after a command that ran for a while.
+    pub(super) fn prompt_after_job(&self, ctx: &mut Ctx) {
+        self.prompt(ctx);
+    }
+
     pub(super) fn ping_timer(&mut self, ctx: &mut Ctx, timer: Timer) {
+        if let Timer::PingNext(id) | Timer::PingTimeout(id, _) = timer {
+            if self.trace_owns(id) {
+                self.trace_timer(ctx, timer);
+                return;
+            }
+        }
         match timer {
             Timer::PingNext(id) => {
                 if self.cli.ping.as_ref().is_some_and(|j| j.id == id) {
@@ -1238,6 +1256,7 @@ impl Router {
     pub fn interrupt(&mut self, ctx: &mut Ctx) {
         ctx.terminal("\r\n");
         self.cli.ping = None;
+        self.stop_trace();
         self.prompt(ctx);
     }
 }

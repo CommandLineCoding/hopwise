@@ -236,3 +236,115 @@ fn kept_lines_replace_what_was_set_before() {
     );
     assert!(config_lines(&mut net, 1).is_empty());
 }
+
+// Traceroute
+
+/// PC0 (1) - R1 (3) g0/0 | g0/1 - g0/0 R2 (4) g0/1 - PC1 (2).
+/// 192.168.1.0/24, 10.0.0.0/30, 192.168.3.0/24. Neither router has a route yet.
+fn two_routers() -> Network {
+    let mut net = Network::new();
+    pc(&mut net, 1, "PC0", "192.168.1.10", "192.168.1.1");
+    pc(&mut net, 2, "PC1", "192.168.3.10", "192.168.3.1");
+    add(&mut net, 3, "router", "R1");
+    add(&mut net, 4, "router", "R2");
+    wire(&mut net, 1, (1, "eth0"), (3, "g0/0"));
+    wire(&mut net, 2, (3, "g0/1"), (4, "g0/0"));
+    wire(&mut net, 3, (4, "g0/1"), (2, "eth0"));
+    lines(
+        &mut net,
+        3,
+        &[
+            "en",
+            "conf t",
+            "int g0/0",
+            "ip add 192.168.1.1 255.255.255.0",
+            "int g0/1",
+            "ip add 10.0.0.1 255.255.255.252",
+            "end",
+        ],
+    );
+    lines(
+        &mut net,
+        4,
+        &[
+            "en",
+            "conf t",
+            "int g0/0",
+            "ip add 10.0.0.2 255.255.255.252",
+            "int g0/1",
+            "ip add 192.168.3.1 255.255.255.0",
+            "end",
+        ],
+    );
+    net
+}
+
+#[test]
+fn traceroute_from_a_router_names_each_hop() {
+    let mut net = two_routers();
+    lines(
+        &mut net,
+        3,
+        &[
+            "conf t",
+            "ip route 192.168.3.0 255.255.255.0 10.0.0.2",
+            "end",
+        ],
+    );
+    let out = cli(&mut net, 3, "traceroute 192.168.3.10");
+    assert!(out.contains("Tracing the route to 192.168.3.10"), "{out}");
+    assert!(out.contains("  1 10.0.0.2 "), "{out}");
+    assert!(out.contains("  2 192.168.3.10 "), "{out}");
+    assert_eq!(out.matches("msec").count(), 6, "three probes a hop: {out}");
+    assert!(out.ends_with("R1# "), "the prompt comes back: {out}");
+}
+
+#[test]
+fn traceroute_shows_where_the_route_ends() {
+    let mut net = two_routers();
+    // R1 sends the probes on, and R2 has no route to the network.
+    lines(
+        &mut net,
+        3,
+        &["conf t", "ip route 172.16.0.0 255.255.0.0 10.0.0.2", "end"],
+    );
+    let out = cli(&mut net, 3, "traceroute 172.16.0.5");
+    // The TTL runs out at R2 first, so R2 is hop 1. With a TTL of 2 it gets as far as the lookup.
+    assert!(out.contains("  1 10.0.0.2 "), "{out}");
+    assert!(out.contains("  2 10.0.0.2 !N !N !N"), "{out}");
+    assert!(out.ends_with("R1# "), "{out}");
+}
+
+#[test]
+fn traceroute_with_no_route_says_so_at_once() {
+    let mut net = two_routers();
+    let out = cli(&mut net, 3, "traceroute 172.16.0.5");
+    assert!(out.contains("no route to 172.16.0.5"), "{out}");
+}
+
+#[test]
+fn traceroute_to_a_silent_address_prints_stars_and_ctrl_c_stops_it() {
+    let mut net = two_routers();
+    lines(
+        &mut net,
+        3,
+        &["conf t", "ip route 0.0.0.0 0.0.0.0 10.0.0.2", "end"],
+    );
+    // R2 answers hop 1. Hop 2 goes to 192.168.3.99, which nobody has, so R2 says the host is unreachable after ARP.
+    let out = cli(&mut net, 3, "traceroute 192.168.3.99");
+    assert!(out.contains("  1 10.0.0.2 "), "{out}");
+    assert!(out.contains("!H"), "{out}");
+    // A trace that is still running stops on Ctrl+C.
+    lines(&mut net, 4, &["conf t", "int g0/0", "shutdown", "end"]);
+    cmd(
+        &mut net,
+        json!({"cmd": "terminal", "device": 3, "line": "traceroute 192.168.3.10"}),
+    );
+    net.run_for(5_000_000);
+    cmd(&mut net, json!({"cmd": "interrupt", "device": 3}));
+    let after = cli(&mut net, 3, "show version");
+    assert!(
+        after.contains("Hopwise router"),
+        "the prompt takes commands again: {after}"
+    );
+}
