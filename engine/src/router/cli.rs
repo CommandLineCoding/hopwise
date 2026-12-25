@@ -26,6 +26,8 @@ pub(super) enum Mode {
     Acl(bool),
     /// Inside `line console 0` or `line vty 0 4`.
     Line,
+    /// Inside `ip dhcp pool`, for the pool with this index.
+    DhcpPool(usize),
 }
 
 #[derive(Clone)]
@@ -140,6 +142,16 @@ enum Cmd {
     NoDefaultOriginate,
     OspfCost,
     NoOspfCost,
+    DhcpPool,
+    NoDhcpPool,
+    Excluded,
+    NoExcluded,
+    PoolNetwork,
+    DefaultRouter,
+    NoDefaultRouter,
+    DnsServer,
+    NoDnsServer,
+    ShowDhcpBinding,
 }
 
 type Pattern = crate::cli::Pattern<Cmd>;
@@ -158,6 +170,7 @@ const SHOWS: &[Pattern] = &[
     (Cmd::Ping, &["ping", "<address>"]),
     (Cmd::Traceroute, &["traceroute", "<address>"]),
     (Cmd::ShowVersion, &["show", "version"]),
+    (Cmd::ShowDhcpBinding, &["show", "ip", "dhcp", "binding"]),
     (Cmd::ShowInterfaces, &["show", "interfaces"]),
     (Cmd::ShowInterfaces, &["show", "interfaces", "<interface>"]),
 ];
@@ -208,6 +221,31 @@ fn patterns(mode: Mode) -> Vec<Pattern> {
             p.push((Cmd::NoEffect, &["service", "password-encryption"]));
             p.push((Cmd::LineMode, &["line", "<kind>", "<number>"]));
             p.push((Cmd::LineMode, &["line", "<kind>", "<number>", "<number>"]));
+            p.push((Cmd::DhcpPool, &["ip", "dhcp", "pool", "<name>"]));
+            p.push((Cmd::NoDhcpPool, &["no", "ip", "dhcp", "pool", "<name>"]));
+            p.push((
+                Cmd::Excluded,
+                &["ip", "dhcp", "excluded-address", "<address>"],
+            ));
+            p.push((
+                Cmd::Excluded,
+                &["ip", "dhcp", "excluded-address", "<address>", "<address>"],
+            ));
+            p.push((
+                Cmd::NoExcluded,
+                &["no", "ip", "dhcp", "excluded-address", "<address>"],
+            ));
+            p.push((
+                Cmd::NoExcluded,
+                &[
+                    "no",
+                    "ip",
+                    "dhcp",
+                    "excluded-address",
+                    "<address>",
+                    "<address>",
+                ],
+            ));
             p.push((Cmd::RouterRip, &["router", "rip"]));
             p.push((Cmd::NoRouterRip, &["no", "router", "rip"]));
             p.push((Cmd::RouterOspf, &["router", "ospf", "<number>"]));
@@ -241,6 +279,15 @@ fn patterns(mode: Mode) -> Vec<Pattern> {
             p.push((Cmd::End, &["end"]));
         }
         Mode::Acl(_) => {
+            p.push((Cmd::Exit, &["exit"]));
+            p.push((Cmd::End, &["end"]));
+        }
+        Mode::DhcpPool(_) => {
+            p.push((Cmd::PoolNetwork, &["network", "<network>", "<mask>"]));
+            p.push((Cmd::DefaultRouter, &["default-router", "<address>"]));
+            p.push((Cmd::NoDefaultRouter, &["no", "default-router"]));
+            p.push((Cmd::DnsServer, &["dns-server", "<address>"]));
+            p.push((Cmd::NoDnsServer, &["no", "dns-server"]));
             p.push((Cmd::Exit, &["exit"]));
             p.push((Cmd::End, &["end"]));
         }
@@ -324,6 +371,7 @@ impl Router {
             Mode::Acl(true) => "(config-ext-nacl)#",
             Mode::Acl(false) => "(config-std-nacl)#",
             Mode::Line => "(config-line)#",
+            Mode::DhcpPool(_) => "(dhcp-config)#",
         };
         format!("{}{suffix} ", self.name)
     }
@@ -518,7 +566,12 @@ impl Router {
             Cmd::Disable => self.cli.mode = Mode::User,
             Cmd::Exit => {
                 self.cli.mode = match self.cli.mode {
-                    Mode::Interface(_) | Mode::RouterRip | Mode::RouterOspf | Mode::Acl(_) | Mode::Line => {
+                    Mode::Interface(_)
+                    | Mode::RouterRip
+                    | Mode::RouterOspf
+                    | Mode::Acl(_)
+                    | Mode::Line
+                    | Mode::DhcpPool(_) => {
                         Mode::Config
                     }
                     Mode::Config => Mode::Privileged,
@@ -586,6 +639,70 @@ impl Router {
                     };
                     self.ifaces[p].ospf_cost = cost;
                     self.ospf_after_options(ctx);
+                    self.changed(ctx);
+                }
+            }
+            Cmd::ShowDhcpBinding => ctx.terminal(self.show_dhcp_bindings()),
+            Cmd::DhcpPool => {
+                if args[0].len() > 32 {
+                    ctx.terminal("% A pool name can have up to 32 characters.\r\n");
+                    return false;
+                }
+                let index = self.dhcp_pool(&args[0]);
+                self.cli.mode = Mode::DhcpPool(index);
+                self.changed(ctx);
+            }
+            Cmd::NoDhcpPool => {
+                if self.dhcp_remove_pool(&args[0]) {
+                    self.changed(ctx);
+                } else {
+                    ctx.terminal("% There is no pool with that name.\r\n");
+                }
+            }
+            Cmd::Excluded | Cmd::NoExcluded => {
+                let parsed: Vec<Option<Ipv4Addr>> = args.iter().map(|a| a.parse().ok()).collect();
+                if let Some(bad) = parsed.iter().position(Option::is_none) {
+                    let before = if cmd == Cmd::Excluded { 3 } else { 4 };
+                    self.invalid_at(ctx, before + bad);
+                    return false;
+                }
+                let first = parsed[0].expect("parsed");
+                let last = parsed.get(1).copied().flatten().unwrap_or(first);
+                match self.dhcp_exclude(first, last, cmd == Cmd::Excluded) {
+                    Ok(()) => self.changed(ctx),
+                    Err(e) => ctx.terminal(format!("% {e}.\r\n")),
+                }
+            }
+            Cmd::PoolNetwork => {
+                if let Mode::DhcpPool(index) = self.cli.mode {
+                    let (Ok(ip), Ok(mask)) =
+                        (args[0].parse::<Ipv4Addr>(), args[1].parse::<Ipv4Addr>())
+                    else {
+                        let word = if args[0].parse::<Ipv4Addr>().is_err() { 1 } else { 2 };
+                        self.invalid_at(ctx, word);
+                        return false;
+                    };
+                    match self.dhcp_set_network(index, ip, mask) {
+                        Ok(()) => self.changed(ctx),
+                        Err(e) => ctx.terminal(format!("% {e}.\r\n")),
+                    }
+                }
+            }
+            Cmd::DefaultRouter | Cmd::NoDefaultRouter | Cmd::DnsServer | Cmd::NoDnsServer => {
+                if let Mode::DhcpPool(index) = self.cli.mode {
+                    let value = match args.first().map(|a| a.parse::<Ipv4Addr>()) {
+                        None => None,
+                        Some(Ok(ip)) => Some(ip),
+                        Some(Err(_)) => {
+                            self.invalid_at(ctx, 1);
+                            return false;
+                        }
+                    };
+                    if matches!(cmd, Cmd::DefaultRouter | Cmd::NoDefaultRouter) {
+                        self.dhcp_set_router(index, value);
+                    } else {
+                        self.dhcp_set_dns(index, value);
+                    }
                     self.changed(ctx);
                 }
             }
@@ -1244,6 +1361,10 @@ impl Router {
                 out.push_str(&format!(" network {n}\r\n"));
             }
             out.push_str("!\r\n");
+        }
+        let pools = self.dhcp_lines(false);
+        for line in &pools {
+            out.push_str(&format!("{line}\r\n"));
         }
         out.push_str(&self.acl_running_lines());
         for s in &self.statics {

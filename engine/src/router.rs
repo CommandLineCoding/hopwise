@@ -21,6 +21,7 @@ use crate::frame::{
 pub mod acl;
 mod cli;
 mod config;
+mod dhcp_pool;
 mod home;
 pub mod ospf;
 mod trace;
@@ -209,6 +210,8 @@ pub struct Router {
     traffic: TrafficLog,
     /// The `traceroute` that is running at the prompt.
     trace: Option<trace::TraceJob>,
+    /// DHCP pools set with `ip dhcp pool`.
+    dhcp: dhcp_pool::DhcpPools,
 }
 
 #[derive(Serialize)]
@@ -291,6 +294,7 @@ impl Router {
             home: None,
             traffic: TrafficLog::default(),
             trace: None,
+            dhcp: dhcp_pool::DhcpPools::default(),
         }
     }
 
@@ -732,6 +736,10 @@ impl Router {
         let ingress = self.ifaces[in_port].addr.map(|a| a.0);
         if let IpBody::Dhcp(d) = &packet.body {
             let d = d.clone();
+            if self.home.is_none() && self.dhcp_serving() {
+                self.dhcp_on_message(ctx, in_port, d);
+                return;
+            }
             self.home_on_dhcp(ctx, in_port, d);
             return;
         }
