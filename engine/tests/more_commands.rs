@@ -841,3 +841,157 @@ fn router_pools_are_kept_with_the_lab_and_leases_survive_a_reload() {
     assert_eq!(printed, "");
     assert_eq!(config_lines(&mut copy, 1), saved);
 }
+
+// NAT on a router
+
+/// R1 is the edge: g0/0 inside with PC0, g0/1 outside towards R2, which has no route back to 192.168.1.0.
+fn nat_lab() -> Network {
+    let mut net = two_routers();
+    lines(
+        &mut net,
+        3,
+        &[
+            "conf t",
+            "ip route 0.0.0.0 0.0.0.0 10.0.0.2",
+            "int g0/0",
+            "ip nat inside",
+            "int g0/1",
+            "ip nat outside",
+            "end",
+        ],
+    );
+    net
+}
+
+#[test]
+fn without_nat_the_far_side_cannot_answer_a_private_address() {
+    let mut net = two_routers();
+    lines(
+        &mut net,
+        3,
+        &["conf t", "ip route 0.0.0.0 0.0.0.0 10.0.0.2", "end"],
+    );
+    let out = cli_long(&mut net, 1, "ping -c 1 192.168.3.10");
+    assert!(out.contains("0 received"), "{out}");
+}
+
+#[test]
+fn overload_shares_the_outside_address() {
+    let mut net = nat_lab();
+    lines(
+        &mut net,
+        3,
+        &[
+            "conf t",
+            "access-list 1 permit 192.168.1.0 0.0.0.255",
+            "ip nat inside source list 1 interface g0/1 overload",
+            "end",
+        ],
+    );
+    let out = cli_long(&mut net, 1, "ping -c 2 192.168.3.10");
+    assert!(out.contains("2 received"), "{out}");
+    let table = cli(&mut net, 3, "show ip nat translations");
+    assert!(table.contains("icmp 10.0.0.1:"), "{table}");
+    assert!(table.contains("192.168.1.10:"), "{table}");
+    let run = cli(&mut net, 3, "show running-config");
+    assert!(run.contains(" ip nat inside\r\n"), "{run}");
+    assert!(
+        run.contains("ip nat inside source list 1 interface GigabitEthernet0/1 overload")
+            || run.contains("ip nat inside source list 1 interface g0/1 overload"),
+        "{run}"
+    );
+    cli(&mut net, 3, "clear ip nat translation *");
+    let table = cli(&mut net, 3, "show ip nat translations");
+    assert!(!table.contains("icmp"), "{table}");
+}
+
+#[test]
+fn a_host_the_list_does_not_permit_keeps_its_address() {
+    let mut net = nat_lab();
+    lines(
+        &mut net,
+        3,
+        &[
+            "conf t",
+            "access-list 1 permit 192.168.1.200 0.0.0.0",
+            "ip nat inside source list 1 interface g0/1 overload",
+            "end",
+        ],
+    );
+    let out = cli_long(&mut net, 1, "ping -c 1 192.168.3.10");
+    assert!(out.contains("0 received"), "{out}");
+}
+
+#[test]
+fn static_nat_gives_an_inside_host_a_public_address_both_ways() {
+    let mut net = nat_lab();
+    // A /29 between the routers leaves room for a public address of PC0 on the outside cable.
+    lines(
+        &mut net,
+        3,
+        &[
+            "conf t",
+            "int g0/1",
+            "ip add 10.0.0.1 255.255.255.248",
+            "exit",
+            "ip nat inside source static 192.168.1.10 10.0.0.5",
+            "end",
+        ],
+    );
+    lines(
+        &mut net,
+        4,
+        &[
+            "conf t",
+            "int g0/0",
+            "ip add 10.0.0.2 255.255.255.248",
+            "end",
+        ],
+    );
+    // From outside, the public address reaches PC0: R1 answers ARP for it.
+    let out = cli_long(&mut net, 2, "ping -c 2 10.0.0.5");
+    assert!(out.contains("2 received"), "{out}");
+    // From inside, PC0 leaves as 10.0.0.5.
+    let out = cli_long(&mut net, 1, "ping -c 1 192.168.3.10");
+    assert!(out.contains("1 received"), "{out}");
+    let table = cli(&mut net, 3, "show ip nat translations");
+    assert!(table.contains("10.0.0.5"), "{table}");
+}
+
+#[test]
+fn nat_settings_are_kept_with_the_lab() {
+    let mut net = nat_lab();
+    lines(
+        &mut net,
+        3,
+        &[
+            "conf t",
+            "access-list 1 permit 192.168.1.0 0.0.0.255",
+            "ip nat inside source list 1 interface g0/1 overload",
+            "ip nat inside source static 192.168.1.20 10.0.0.6",
+            "end",
+        ],
+    );
+    let saved = config_lines(&mut net, 3);
+    assert_eq!(
+        saved,
+        vec![
+            "interface g0/0",
+            " ip nat inside",
+            "exit",
+            "interface g0/1",
+            " ip nat outside",
+            "exit",
+            "ip nat inside source static 192.168.1.20 10.0.0.6",
+            "ip nat inside source list 1 interface g0/1 overload",
+        ]
+    );
+    cmd(
+        &mut net,
+        json!({"cmd": "set_config_lines", "device": 3, "lines": saved}),
+    );
+    assert_eq!(config_lines(&mut net, 3), saved);
+    // The access list is saved with the other lists, so it is not among the lines.
+    let out = cli_long(&mut net, 1, "ping -c 1 192.168.3.10");
+    assert!(out.contains("1 received"), "{out}");
+}

@@ -27,6 +27,7 @@ impl Router {
         }
         out.extend(self.port_route_lines(false));
         out.extend(self.dhcp_lines(true));
+        out.extend(self.nat_lines());
         let options = self.ospf_option_lines();
         if self.ospf_row_enabled() && !options.is_empty() {
             out.push(format!("router ospf {}", self.ospf_settings().0));
@@ -45,6 +46,11 @@ impl Router {
         if let Some(cost) = i.ospf_cost {
             out.push(format!("ip ospf cost {cost}"));
         }
+        match i.nat {
+            super::nat::NatSide::Inside => out.push("ip nat inside".to_string()),
+            super::nat::NatSide::Outside => out.push("ip nat outside".to_string()),
+            super::nat::NatSide::None => {}
+        }
         out
     }
 
@@ -56,6 +62,7 @@ impl Router {
         self.port_routes.clear();
         self.ospf_clear_options();
         self.dhcp_clear();
+        self.nat_clear_settings();
     }
 
     /// Types configuration lines back in, without printing anything. A line that would leave
