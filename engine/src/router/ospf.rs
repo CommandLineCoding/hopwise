@@ -61,6 +61,12 @@ pub(super) struct OspfState {
     seq: u32,
     routes: Vec<SpfRoute>,
     next_hello: Time,
+    /// What `router-id` set. Without it the ID is the highest address of the router.
+    configured_id: Option<Ipv4Addr>,
+    /// Interfaces named by `passive-interface`: their network is announced, and no hello goes out of them.
+    passive: Vec<String>,
+    /// `default-information originate`: announce a default route when this router has one.
+    originate_default: bool,
 }
 
 /// What the Config and Tables tabs show about OSPF.
@@ -171,6 +177,14 @@ impl Router {
             .collect()
     }
 
+    /// The OSPF ports that say hello and form adjacencies: all but the passive ones.
+    fn ospf_hello_ports(&self) -> Vec<usize> {
+        self.ospf_ports()
+            .into_iter()
+            .filter(|p| !self.ospf.passive.contains(&self.ifaces[*p].name))
+            .collect()
+    }
+
     /// Turns OSPF on or off, and sets the networks it runs on.
     pub fn set_ospf(
         &mut self,
@@ -198,6 +212,9 @@ impl Router {
         if !self.ospf.enabled {
             return;
         }
+        if self.ospf.configured_id.is_some() {
+            self.ospf.router_id = self.ospf.configured_id;
+        }
         if self.ospf.router_id.is_none() {
             // The highest address on the router, as on a router with no loopback.
             self.ospf.router_id = self
@@ -210,7 +227,7 @@ impl Router {
         if self.ospf.router_id.is_none() {
             return;
         }
-        let ports = self.ospf_ports();
+        let ports = self.ospf_hello_ports();
         let before = self.ospf.neighbors.len();
         self.ospf.neighbors.retain(|n| ports.contains(&n.port));
         self.ensure_ticking(ctx);
@@ -236,7 +253,9 @@ impl Router {
 
     /// The cost of sending out of a port, from the speed of the line it is on.
     fn ospf_cost(&self, port: usize) -> u16 {
-        if crate::device::is_serial(&self.ifaces[port].name) {
+        if let Some(cost) = self.ifaces[port].ospf_cost {
+            cost
+        } else if crate::device::is_serial(&self.ifaces[port].name) {
             SERIAL_COST
         } else {
             GIGABIT_COST
@@ -253,6 +272,14 @@ impl Router {
                     cost: self.ospf_cost(p),
                 });
             }
+        }
+        if self.ospf.originate_default && self.has_own_default() {
+            // Shown to the other routers as a network of their own: 0.0.0.0/0, one hop on.
+            links.push(LsaLink::Stub {
+                network: Ipv4Addr::UNSPECIFIED,
+                mask: Ipv4Addr::UNSPECIFIED,
+                cost: 1,
+            });
         }
         let mut neighbours: Vec<(Ipv4Addr, u16)> = self
             .ospf
@@ -372,6 +399,13 @@ impl Router {
         if !self.ospf.enabled || !self.ospf_ports().contains(&port) {
             ctx.note(format!(
                 "OSPF: OSPF is not running on {}, so the packet is ignored.",
+                self.port_name(port)
+            ));
+            return;
+        }
+        if !self.ospf_hello_ports().contains(&port) {
+            ctx.note(format!(
+                "OSPF: {} is a passive interface, so the router forms no adjacency on it and the packet is ignored.",
                 self.port_name(port)
             ));
             return;
@@ -504,7 +538,9 @@ impl Router {
     pub(super) fn ospf_port_up(&mut self, ctx: &mut Ctx, port: usize) {
         if self.ospf.enabled && self.ospf_ports().contains(&port) {
             self.ospf_originate(ctx, false);
-            self.send_hello(ctx, port);
+            if self.ospf_hello_ports().contains(&port) {
+                self.send_hello(ctx, port);
+            }
             self.ospf_spf(ctx);
         }
     }
@@ -527,7 +563,7 @@ impl Router {
         }
         if now >= self.ospf.next_hello {
             self.ospf.next_hello = now + HELLO_INTERVAL;
-            for p in self.ospf_ports() {
+            for p in self.ospf_hello_ports() {
                 self.send_hello(ctx, p);
             }
         }
@@ -708,6 +744,91 @@ impl Router {
             self.ospf.process,
             self.ospf_ports().len()
         )
+    }
+
+    /// True when the router has a default route of its own, not one OSPF taught it.
+    fn has_own_default(&self) -> bool {
+        let zero = Ipv4Addr::UNSPECIFIED;
+        self.statics
+            .iter()
+            .any(|s| s.network == zero && s.mask == zero)
+            || self
+                .port_routes
+                .iter()
+                .any(|r| r.network == zero && r.mask == zero)
+            || self.home_default_route().is_some()
+    }
+
+    /// The OSPF lines that are not network statements, in the order IOS prints them.
+    pub(super) fn ospf_option_lines(&self) -> Vec<String> {
+        let mut out = Vec::new();
+        if let Some(id) = self.ospf.configured_id {
+            out.push(format!("router-id {id}"));
+        }
+        for p in &self.ospf.passive {
+            out.push(format!("passive-interface {p}"));
+        }
+        if self.ospf.originate_default {
+            out.push("default-information originate".to_string());
+        }
+        out
+    }
+
+    /// `router-id`: a new ID takes the place of the old one at once. A real router waits for
+    /// `clear ip ospf process`, which Hopwise does not have.
+    pub(super) fn ospf_set_router_id(&mut self, ctx: &mut Ctx, id: Option<Ipv4Addr>) {
+        self.ospf.configured_id = id;
+        let next = id.or_else(|| {
+            self.ifaces
+                .iter()
+                .filter(|i| i.up())
+                .filter_map(|i| i.addr.map(|a| a.0))
+                .max()
+        });
+        if next == self.ospf.router_id {
+            return;
+        }
+        self.ospf.router_id = next;
+        self.ospf.neighbors.clear();
+        self.ospf.lsdb.clear();
+        self.ospf.routes.clear();
+        self.ospf_refresh(ctx);
+    }
+
+    pub(super) fn ospf_set_passive(&mut self, ctx: &mut Ctx, port: &str, passive: bool) {
+        self.ospf.passive.retain(|p| p != port);
+        if passive {
+            self.ospf.passive.push(port.to_string());
+            self.ospf.passive.sort();
+            let index = self.ifaces.iter().position(|i| i.name == port);
+            self.ospf.neighbors.retain(|n| Some(n.port) != index);
+        }
+        self.ospf_originate(ctx, false);
+        self.ospf_refresh(ctx);
+    }
+
+    pub(super) fn ospf_set_originate(&mut self, ctx: &mut Ctx, on: bool) {
+        self.ospf.originate_default = on;
+        self.ospf_originate(ctx, false);
+        self.ospf_spf(ctx);
+    }
+
+    /// Puts the options back to their defaults. The router ID in use stays until OSPF starts again.
+    pub(super) fn ospf_clear_options(&mut self) {
+        self.ospf.configured_id = None;
+        self.ospf.passive.clear();
+        self.ospf.originate_default = false;
+        for i in &mut self.ifaces {
+            i.ospf_cost = None;
+        }
+    }
+
+    /// After a change of cost or options: the LSA is written again when it says something new.
+    pub(super) fn ospf_after_options(&mut self, ctx: &mut Ctx) {
+        if self.ospf.enabled {
+            self.ospf_originate(ctx, false);
+            self.ospf_spf(ctx);
+        }
     }
 
     /// The lines of `show running-config` and `show ip protocols` for the networks.

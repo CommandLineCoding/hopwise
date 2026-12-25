@@ -35,13 +35,22 @@ fn wire(net: &mut Network, link: u32, a: (u32, &str), b: (u32, &str)) {
     );
 }
 
-/// Types one line at a device and returns what the terminal printed.
+/// Types one line at a device and returns what the terminal printed in the next three seconds.
 fn cli(net: &mut Network, device: u32, line: &str) -> String {
+    cli_for(net, device, line, 3_000_000)
+}
+
+/// The same, for a command that takes longer, such as a ping or a traceroute.
+fn cli_long(net: &mut Network, device: u32, line: &str) -> String {
+    cli_for(net, device, line, 30_000_000)
+}
+
+fn cli_for(net: &mut Network, device: u32, line: &str, us: u64) -> String {
     cmd(
         net,
         json!({"cmd": "terminal", "device": device, "line": line}),
     );
-    let update = net.run_for(30_000_000);
+    let update = net.run_for(us);
     update
         .terminal
         .iter()
@@ -291,7 +300,7 @@ fn traceroute_from_a_router_names_each_hop() {
             "end",
         ],
     );
-    let out = cli(&mut net, 3, "traceroute 192.168.3.10");
+    let out = cli_long(&mut net, 3, "traceroute 192.168.3.10");
     assert!(out.contains("Tracing the route to 192.168.3.10"), "{out}");
     assert!(out.contains("  1 10.0.0.2 "), "{out}");
     assert!(out.contains("  2 192.168.3.10 "), "{out}");
@@ -308,7 +317,7 @@ fn traceroute_shows_where_the_route_ends() {
         3,
         &["conf t", "ip route 172.16.0.0 255.255.0.0 10.0.0.2", "end"],
     );
-    let out = cli(&mut net, 3, "traceroute 172.16.0.5");
+    let out = cli_long(&mut net, 3, "traceroute 172.16.0.5");
     // The TTL runs out at R2 first, so R2 is hop 1. With a TTL of 2 it gets as far as the lookup.
     assert!(out.contains("  1 10.0.0.2 "), "{out}");
     assert!(out.contains("  2 10.0.0.2 !N !N !N"), "{out}");
@@ -318,7 +327,7 @@ fn traceroute_shows_where_the_route_ends() {
 #[test]
 fn traceroute_with_no_route_says_so_at_once() {
     let mut net = two_routers();
-    let out = cli(&mut net, 3, "traceroute 172.16.0.5");
+    let out = cli_long(&mut net, 3, "traceroute 172.16.0.5");
     assert!(out.contains("no route to 172.16.0.5"), "{out}");
 }
 
@@ -331,7 +340,7 @@ fn traceroute_to_a_silent_address_prints_stars_and_ctrl_c_stops_it() {
         &["conf t", "ip route 0.0.0.0 0.0.0.0 10.0.0.2", "end"],
     );
     // R2 answers hop 1. Hop 2 goes to 192.168.3.99, which nobody has, so R2 says the host is unreachable after ARP.
-    let out = cli(&mut net, 3, "traceroute 192.168.3.99");
+    let out = cli_long(&mut net, 3, "traceroute 192.168.3.99");
     assert!(out.contains("  1 10.0.0.2 "), "{out}");
     assert!(out.contains("!H"), "{out}");
     // A trace that is still running stops on Ctrl+C.
@@ -410,7 +419,7 @@ fn a_static_route_can_name_the_serial_interface_to_leave_by() {
         run.contains("ip route 192.168.3.0 255.255.255.0 Serial0/0"),
         "{run}"
     );
-    let out = cli(&mut net, 1, "ping -c 2 192.168.3.10");
+    let out = cli_long(&mut net, 1, "ping -c 2 192.168.3.10");
     assert!(out.contains("2 received"), "{out}");
 
     // Kept with the lab, and not among the next-hop routes the Config tab edits.
@@ -441,4 +450,160 @@ fn a_static_route_out_of_an_ethernet_port_says_what_it_needs() {
         &["conf t", "ip route 192.168.3.0 255.255.255.0 g0/1"],
     );
     assert!(out.contains("proxy ARP"), "{out}");
+}
+
+// OSPF options
+
+/// The two routers run OSPF on every network.
+fn ospf_pair() -> Network {
+    let mut net = two_routers();
+    for id in [3, 4] {
+        lines(
+            &mut net,
+            id,
+            &[
+                "conf t",
+                "router ospf 1",
+                "network 192.168.0.0 0.0.255.255 area 0",
+                "network 10.0.0.0 0.0.0.3 area 0",
+                "end",
+            ],
+        );
+    }
+    net.run_for(5_000_000);
+    net
+}
+
+#[test]
+fn router_id_names_the_router_to_its_neighbours() {
+    let mut net = ospf_pair();
+    lines(
+        &mut net,
+        3,
+        &["conf t", "router ospf 1", "router-id 1.1.1.1", "end"],
+    );
+    net.run_for(60_000_000);
+    let table = cli(&mut net, 4, "show ip ospf neighbor");
+    assert!(table.contains("1.1.1.1"), "{table}");
+    let route = cli(&mut net, 4, "show ip route");
+    assert!(route.contains("192.168.1.0/24"), "{route}");
+    let run = cli(&mut net, 3, "show running-config");
+    assert!(
+        run.contains("router ospf 1\r\n router-id 1.1.1.1\r\n"),
+        "{run}"
+    );
+}
+
+#[test]
+fn a_passive_interface_announces_its_network_and_makes_no_neighbour() {
+    let mut net = ospf_pair();
+    lines(
+        &mut net,
+        3,
+        &["conf t", "router ospf 1", "passive-interface g0/0", "end"],
+    );
+    net.run_for(60_000_000);
+    // The LAN of R1 is still announced to R2.
+    let route = cli(&mut net, 4, "show ip route");
+    assert!(route.contains("O    192.168.1.0/24"), "{route}");
+    // A passive link to R2 ends the adjacency.
+    lines(
+        &mut net,
+        3,
+        &["conf t", "router ospf 1", "passive-interface g0/1", "end"],
+    );
+    net.run_for(60_000_000);
+    let table = cli(&mut net, 3, "show ip ospf neighbor");
+    assert!(!table.contains("10.0.0.2"), "{table}");
+    let route = cli(&mut net, 4, "show ip route");
+    assert!(!route.contains("192.168.1.0/24"), "{route}");
+}
+
+#[test]
+fn ip_ospf_cost_changes_the_cost_of_a_route() {
+    let mut net = ospf_pair();
+    let before = cli(&mut net, 4, "show ip route");
+    assert!(before.contains("192.168.1.0/24 [110/2]"), "{before}");
+    lines(
+        &mut net,
+        3,
+        &["conf t", "int g0/0", "ip ospf cost 50", "end"],
+    );
+    net.run_for(5_000_000);
+    let after = cli(&mut net, 4, "show ip route");
+    assert!(after.contains("192.168.1.0/24 [110/51]"), "{after}");
+    let run = cli(&mut net, 3, "show running-config");
+    assert!(run.contains(" ip ospf cost 50\r\n"), "{run}");
+}
+
+#[test]
+fn default_information_originate_hands_the_default_route_on() {
+    let mut net = ospf_pair();
+    lines(
+        &mut net,
+        3,
+        &[
+            "conf t",
+            "ip route 0.0.0.0 0.0.0.0 192.168.1.10",
+            "router ospf 1",
+            "default-information originate",
+            "end",
+        ],
+    );
+    net.run_for(5_000_000);
+    let route = cli(&mut net, 4, "show ip route");
+    assert!(route.contains("O*   0.0.0.0/0"), "{route}");
+    assert!(
+        route.contains("Gateway of last resort is 10.0.0.1"),
+        "{route}"
+    );
+    // Without a default route of its own, R1 has nothing to hand on.
+    lines(
+        &mut net,
+        3,
+        &["conf t", "no ip route 0.0.0.0 0.0.0.0 192.168.1.10", "end"],
+    );
+    net.run_for(5_000_000);
+    let route = cli(&mut net, 4, "show ip route");
+    assert!(!route.contains("0.0.0.0/0"), "{route}");
+}
+
+#[test]
+fn ospf_options_are_kept_with_the_lab() {
+    let mut net = ospf_pair();
+    lines(
+        &mut net,
+        3,
+        &[
+            "conf t",
+            "int g0/1",
+            "ip ospf cost 7",
+            "exit",
+            "router ospf 1",
+            "router-id 1.1.1.1",
+            "passive-interface g0/0",
+            "default-information originate",
+            "end",
+        ],
+    );
+    let saved = config_lines(&mut net, 3);
+    assert_eq!(
+        saved,
+        vec![
+            "interface g0/1",
+            " ip ospf cost 7",
+            "exit",
+            "router ospf 1",
+            " router-id 1.1.1.1",
+            " passive-interface g0/0",
+            " default-information originate",
+            "exit",
+        ]
+    );
+    // Typed back in, they give the same lines, and nothing is lost.
+    cmd(
+        &mut net,
+        json!({"cmd": "set_config_lines", "device": 3, "lines": saved}),
+    );
+    assert_eq!(config_lines(&mut net, 3), saved);
 }

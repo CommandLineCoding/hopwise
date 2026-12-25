@@ -26,6 +26,12 @@ impl Router {
             }
         }
         out.extend(self.port_route_lines(false));
+        let options = self.ospf_option_lines();
+        if self.ospf_row_enabled() && !options.is_empty() {
+            out.push(format!("router ospf {}", self.ospf_settings().0));
+            out.extend(options.into_iter().map(|l| format!(" {l}")));
+            out.push("exit".to_string());
+        }
         out
     }
 
@@ -34,6 +40,9 @@ impl Router {
         let mut out = Vec::new();
         if !i.description.is_empty() {
             out.push(format!("description {}", i.description));
+        }
+        if let Some(cost) = i.ospf_cost {
+            out.push(format!("ip ospf cost {cost}"));
         }
         out
     }
@@ -44,6 +53,7 @@ impl Router {
             i.description.clear();
         }
         self.port_routes.clear();
+        self.ospf_clear_options();
     }
 
     /// Types configuration lines back in, without printing anything. A line that would leave
@@ -64,6 +74,7 @@ impl Router {
             }
         }
         self.cli.set_mode(saved);
+        self.ospf_after_options(ctx);
         let mut index = 0;
         ctx.actions.retain(|a| {
             let keep = index < start || !matches!(a, Action::Terminal(_));

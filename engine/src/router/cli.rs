@@ -132,6 +132,14 @@ enum Cmd {
     Description,
     NoDescription,
     Traceroute,
+    RouterId,
+    NoRouterId,
+    Passive,
+    NoPassive,
+    DefaultOriginate,
+    NoDefaultOriginate,
+    OspfCost,
+    NoOspfCost,
 }
 
 type Pattern = crate::cli::Pattern<Cmd>;
@@ -226,6 +234,8 @@ fn patterns(mode: Mode) -> Vec<Pattern> {
             ));
             p.push((Cmd::Description, &["description", "<text>"]));
             p.push((Cmd::NoDescription, &["no", "description"]));
+            p.push((Cmd::OspfCost, &["ip", "ospf", "cost", "<number>"]));
+            p.push((Cmd::NoOspfCost, &["no", "ip", "ospf", "cost"]));
             p.push((Cmd::Interface, &["interface", "<interface>"]));
             p.push((Cmd::Exit, &["exit"]));
             p.push((Cmd::End, &["end"]));
@@ -259,6 +269,15 @@ fn patterns(mode: Mode) -> Vec<Pattern> {
                     "area",
                     "<number>",
                 ],
+            ));
+            p.push((Cmd::RouterId, &["router-id", "<address>"]));
+            p.push((Cmd::NoRouterId, &["no", "router-id"]));
+            p.push((Cmd::Passive, &["passive-interface", "<interface>"]));
+            p.push((Cmd::NoPassive, &["no", "passive-interface", "<interface>"]));
+            p.push((Cmd::DefaultOriginate, &["default-information", "originate"]));
+            p.push((
+                Cmd::NoDefaultOriginate,
+                &["no", "default-information", "originate"],
             ));
             p.push((Cmd::Exit, &["exit"]));
             p.push((Cmd::End, &["end"]));
@@ -528,6 +547,48 @@ impl Router {
             Cmd::ShowVersion => ctx.terminal(self.show_version(ctx.now)),
             Cmd::ShowInterfaces => ctx.terminal(self.show_interfaces(args.first().map(String::as_str))),
             Cmd::NoEffect => ctx.terminal(format!("% Accepted. {}\r\n", self.no_effect_reason())),
+            Cmd::RouterId | Cmd::NoRouterId => {
+                let id = match args.first().map(|a| a.parse::<Ipv4Addr>()) {
+                    None => None,
+                    Some(Ok(ip)) if !ip.is_unspecified() => Some(ip),
+                    Some(_) => {
+                        self.invalid_at(ctx, 1);
+                        return false;
+                    }
+                };
+                self.ospf_set_router_id(ctx, id);
+                if id.is_some() {
+                    ctx.terminal("% The new router ID is used at once. A real router waits for clear ip ospf process.\r\n");
+                }
+                self.changed(ctx);
+            }
+            Cmd::Passive | Cmd::NoPassive => match self.parse_iface(&args[0]) {
+                Some(p) => {
+                    let name = self.ifaces[p].name.clone();
+                    self.ospf_set_passive(ctx, &name, cmd == Cmd::Passive);
+                    self.changed(ctx);
+                }
+                None => ctx.terminal("% Invalid interface. Use a name such as g0/0.\r\n"),
+            },
+            Cmd::DefaultOriginate | Cmd::NoDefaultOriginate => {
+                self.ospf_set_originate(ctx, cmd == Cmd::DefaultOriginate);
+                self.changed(ctx);
+            }
+            Cmd::OspfCost | Cmd::NoOspfCost => {
+                if let Mode::Interface(p) = self.cli.mode {
+                    let cost = match args.first().map(|a| a.parse::<u16>()) {
+                        None => None,
+                        Some(Ok(c)) if c >= 1 => Some(c),
+                        Some(_) => {
+                            ctx.terminal("% The cost is a whole number from 1 to 65535.\r\n");
+                            return false;
+                        }
+                    };
+                    self.ifaces[p].ospf_cost = cost;
+                    self.ospf_after_options(ctx);
+                    self.changed(ctx);
+                }
+            }
             Cmd::Description => self.set_description(ctx, args[0].clone()),
             Cmd::NoDescription => self.set_description(ctx, String::new()),
             Cmd::LineMode => {
@@ -1145,6 +1206,9 @@ impl Router {
             if !i.description.is_empty() {
                 out.push_str(&format!(" description {}\r\n", i.description));
             }
+            if let Some(cost) = i.ospf_cost {
+                out.push_str(&format!(" ip ospf cost {cost}\r\n"));
+            }
             if let Some(v) = i.vlan {
                 out.push_str(&format!(" encapsulation dot1q {v}\r\n"));
             }
@@ -1166,6 +1230,9 @@ impl Router {
         if self.ospf_row_enabled() {
             let (process, _) = self.ospf_settings();
             out.push_str(&format!("router ospf {process}\r\n"));
+            for line in self.ospf_option_lines() {
+                out.push_str(&format!(" {line}\r\n"));
+            }
             for line in self.ospf_network_lines() {
                 out.push_str(&format!(" {line}\r\n"));
             }
