@@ -31,6 +31,7 @@ export const changes: Change[] = [
       'The front page and the library start from a smaller download, because the workspace and the other pages are loaded when you first open them. Only Latin fonts are kept. A new version waits until you choose Reload, so a page that is open does not break in the middle of a lab. The guide pictures are stored for offline use after the app is.',
       'The two tools that were switched off, drawing shapes and the complex packet, are gone from the toolbar. The library shows a Community tab only when there is a community lab. The start page lists labs from the library, and the Wrong subnet lab has a clearer note on its canvas.',
       'The lab report asks for a name, roll number and course, which it does not keep, and prints the configuration of each router and switch.',
+      'Simulation mode lists only the events that happen after you switch to it, and the Event count starts at 0.',
     ],
   },
   {

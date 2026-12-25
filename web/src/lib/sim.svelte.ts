@@ -342,7 +342,17 @@ export class SimStore {
   followLatest = true;
 
   /** The number of events the log held when simulation mode began. */
-  private simStart = 0;
+  simStart = 0;
+
+  /** How many events happened since simulation mode began, which is the count the event list shows. */
+  get sinceStart(): number {
+    return Math.max(0, this.eventCount - this.simStart);
+  }
+
+  /** The most events the list held since simulation mode began, so Event 3 of 8 can show how far back it went. */
+  get peakSinceStart(): number {
+    return Math.max(this.sinceStart, this.peak - this.simStart);
+  }
 
   async select(index: number | null) {
     this.selected = index;
@@ -477,7 +487,8 @@ export class SimStore {
   }
 
   visibleRows(): EventRow[] {
-    return this.eventRows.filter((r) => this.filters[r.proto]);
+    // Events from before simulation mode began stay in the log but are not listed.
+    return this.eventRows.filter((r) => this.filters[r.proto] && (this.mode !== 'simulation' || r.index >= this.simStart));
   }
 
   private caption(device: number, text: string) {
@@ -832,6 +843,7 @@ export class SimStore {
     this.pdus = [];
     this.eventRows = [];
     this.eventCount = 0;
+    this.simStart = 0;
     this.peak = 0;
     this.selected = null;
     this.detail = null;
