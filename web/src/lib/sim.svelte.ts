@@ -3,7 +3,7 @@ import { EngineClient, EngineError } from './engine/client';
 import type { MailMessage, AccessPointSnapshot, CloudSnapshot, WirelessRouterSnapshot, EventRow, FrameEvent, FrameInfo, HubSnapshot, PcSnapshot, RouterSnapshot, PduView, Proto, SimEvent, Snapshot, SwitchSnapshot, Update } from './engine/protocol';
 import { SPEED_FACTOR, settings } from './settings.svelte';
 import { offersWifi } from './types';
-import type { CableKind, IpSettings, LabData, RouterSettings, ServerServices, SwitchSettings, WirelessSettings, HomeSettings, CloudSettings } from './types';
+import type { CableKind, IpSettings, LabData, LabDevice, LabLink, Physical, RouterSettings, ServerServices, SwitchSettings, WirelessSettings, HomeSettings, CloudSettings } from './types';
 
 /** A frame on a cable. Times are simulated microseconds. */
 export interface Transit {
@@ -852,10 +852,16 @@ export class SimStore {
     this.captureLinks = [];
     this.captureOpen = null;
     if (this.mode === 'simulation') await this.call({ cmd: 'record', on: true });
-    for (const d of lab.devices) {
+    await this.addParts(lab.devices, lab.links, lab.physical);
+    await this.setTooLong(tooLong(lab));
+  }
+
+  /** Gives the engine devices and cables it does not have yet, with their settings. A paste uses it as well. */
+  async addParts(devices: LabDevice[], links: LabLink[], physical?: Physical) {
+    for (const d of devices) {
       await this.addDevice(d.id, d.kind, d.name, d.ports, d.serial);
       if (d.wireless) {
-        const at = enginePosition(d, lab.physical);
+        const at = enginePosition(d, physical);
         await this.setPosition(d.id, at.x, at.y).catch(() => undefined);
       }
       if (d.config) await this.setIp(d.id, d.config).catch(() => undefined);
@@ -866,14 +872,13 @@ export class SimStore {
       if (d.cloud) await this.setCloud(d.id, d.cloud).catch(() => undefined);
     }
     // Access points first, so a laptop finds its network when it is told which one to join.
-    for (const d of [...lab.devices.filter((x) => offersWifi(x.kind)), ...lab.devices.filter((x) => x.kind === 'laptop')]) {
+    for (const d of [...devices.filter((x) => offersWifi(x.kind)), ...devices.filter((x) => x.kind === 'laptop')]) {
       if (d.wireless) await this.setWireless(d.id, d.kind, d.wireless).catch(() => undefined);
     }
-    for (const l of lab.links) {
+    for (const l of links) {
       await this.connect(l.id, l.a, l.b, l.cable).catch(() => undefined);
       if (l.loss || l.delay) await this.setLink(l.id, l.loss ?? 0, l.delay ?? 0).catch(() => undefined);
     }
-    await this.setTooLong(tooLong(lab));
   }
 
   /** Drops frames that have finished moving. Called by the canvas each frame. */
