@@ -181,11 +181,18 @@ fn patterns(mode: Mode) -> Vec<Pattern> {
             p.push((Cmd::AclNamed, &["ip", "access-list", "<kind>", "<name>"]));
             p.push((
                 Cmd::IpRoute,
-                &["ip", "route", "<network>", "<mask>", "<next-hop>"],
+                &["ip", "route", "<network>", "<mask>", "<next-hop|interface>"],
             ));
             p.push((
                 Cmd::NoIpRoute,
-                &["no", "ip", "route", "<network>", "<mask>", "<next-hop>"],
+                &[
+                    "no",
+                    "ip",
+                    "route",
+                    "<network>",
+                    "<mask>",
+                    "<next-hop|interface>",
+                ],
             ));
             p.push((Cmd::NoEffect, &["enable", "secret", "<password>"]));
             p.push((Cmd::NoEffect, &["enable", "password", "<password>"]));
@@ -826,6 +833,12 @@ impl Router {
     }
 
     fn cmd_ip_route(&mut self, ctx: &mut Ctx, add: bool, args: &[String]) {
+        if args[2].parse::<Ipv4Addr>().is_err() {
+            if let Some(port) = self.parse_iface(&args[2]) {
+                self.cmd_port_route(ctx, add, args, port);
+                return;
+            }
+        }
         let parsed: Vec<Option<Ipv4Addr>> = args.iter().map(|a| a.parse().ok()).collect();
         let [Some(net), Some(mask), Some(hop)] = parsed.as_slice() else {
             let word = parsed.iter().position(Option::is_none).unwrap_or(0) + 2;
@@ -848,6 +861,59 @@ impl Router {
                 self.changed(ctx);
             }
         }
+    }
+
+    /// `ip route` with an interface where the next hop goes.
+    fn cmd_port_route(&mut self, ctx: &mut Ctx, add: bool, args: &[String], port: usize) {
+        let (Ok(net), Ok(mask)) = (args[0].parse::<Ipv4Addr>(), args[1].parse::<Ipv4Addr>()) else {
+            let word = if args[0].parse::<Ipv4Addr>().is_err() {
+                2
+            } else {
+                3
+            };
+            self.invalid_at(ctx, word);
+            return;
+        };
+        if prefix_len(mask).is_none() {
+            self.invalid_at(ctx, 3);
+            return;
+        }
+        let route = PortRoute {
+            network: network_address(net, mask),
+            mask,
+            port: self.ifaces[port].name.clone(),
+        };
+        if !add {
+            let before = self.port_routes.len();
+            self.port_routes.retain(|r| *r != route);
+            if self.port_routes.len() != before {
+                self.changed(ctx);
+            }
+            return;
+        }
+        if self.port_routes.contains(&route) {
+            ctx.terminal("% That static route is already there.\r\n");
+            return;
+        }
+        if !crate::device::is_serial(&route.port) {
+            ctx.terminal("% Accepted. Out of an Ethernet port the router asks ARP for each destination, and only a device on that cable with the address answers. Hopwise routers do not answer ARP for other networks (proxy ARP), so a next-hop address is the usual choice here.\r\n");
+        }
+        self.port_routes.push(route);
+        self.changed(ctx);
+    }
+
+    /// The `ip route` lines of the routes that leave by an interface.
+    pub(super) fn port_route_lines(&self, long: bool) -> Vec<String> {
+        self.port_routes
+            .iter()
+            .map(|r| {
+                let port = match (long, self.parse_iface(&r.port)) {
+                    (true, Some(p)) => self.long_name(p),
+                    _ => r.port.clone(),
+                };
+                format!("ip route {} {} {port}", r.network, r.mask)
+            })
+            .collect()
     }
 
     // show commands
@@ -880,6 +946,10 @@ impl Router {
             match r.kind {
                 "C" => out.push_str(&format!(
                     "C{star}   {} is directly connected, {port}\r\n",
+                    r.network
+                )),
+                "S" if r.next_hop == "none" => out.push_str(&format!(
+                    "S{star}   {} is directly connected, {port}\r\n",
                     r.network
                 )),
                 "S" => out.push_str(&format!(
@@ -1115,7 +1185,10 @@ impl Router {
                 s.network, s.mask, s.next_hop
             ));
         }
-        if !self.statics.is_empty() {
+        for line in self.port_route_lines(true) {
+            out.push_str(&format!("{line}\r\n"));
+        }
+        if !self.statics.is_empty() || !self.port_routes.is_empty() {
             out.push_str("!\r\n");
         }
         out.push_str("end\r\n");

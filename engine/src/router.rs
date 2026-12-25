@@ -84,6 +84,15 @@ pub struct StaticRoute {
     pub next_hop: Ipv4Addr,
 }
 
+/// A static route that names the interface to leave by instead of a next hop.
+#[derive(Clone, Debug, PartialEq, Eq)]
+struct PortRoute {
+    network: Ipv4Addr,
+    mask: Ipv4Addr,
+    /// The interface name, such as s0/0. A name and not an index, because sub-interfaces come and go.
+    port: String,
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum RouteKind {
     Connected,
@@ -185,6 +194,7 @@ pub struct Router {
     /// How many of the interfaces are physical ports. Sub-interfaces come after them.
     physical: usize,
     statics: Vec<StaticRoute>,
+    port_routes: Vec<PortRoute>,
     arp: HashMap<Ipv4Addr, ArpEntry>,
     resolving: HashMap<Ipv4Addr, u8>,
     waiting: Vec<Waiting>,
@@ -267,6 +277,7 @@ impl Router {
                 .collect(),
             physical: ports + serial,
             statics: Vec::new(),
+            port_routes: Vec::new(),
             arp: HashMap::new(),
             resolving: HashMap::new(),
             waiting: Vec::new(),
@@ -495,6 +506,19 @@ impl Router {
                     mask: s.mask,
                     next_hop: Some(s.next_hop),
                     port: c.port,
+                    metric: 0,
+                });
+            }
+        }
+        for r in &self.port_routes {
+            let port = self.ifaces.iter().position(|i| i.name == r.port);
+            if let Some(port) = port.filter(|p| self.ifaces[*p].up()) {
+                out.push(Route {
+                    kind: RouteKind::Static,
+                    network: r.network,
+                    mask: r.mask,
+                    next_hop: None,
+                    port,
                     metric: 0,
                 });
             }
@@ -834,7 +858,9 @@ impl Router {
                 "a connected network, so the destination is on that cable".to_string()
             }
             (RouteKind::Static, Some(hop)) => format!("a static route, so the next hop is {hop}"),
-            (RouteKind::Static, None) => "a static route".to_string(),
+            (RouteKind::Static, None) => {
+                "a static route out of an interface, with no next hop".to_string()
+            }
             (RouteKind::Rip, Some(hop)) => {
                 format!("a route learned from RIP, so the next hop is {hop}")
             }
@@ -876,6 +902,17 @@ impl Router {
         ingress: Option<Ipv4Addr>,
     ) {
         let next_hop = route.next_hop.unwrap_or(packet.dst);
+        if route.kind == RouteKind::Static
+            && route.next_hop.is_none()
+            && crate::device::is_serial(&self.ifaces[route.port].name)
+        {
+            ctx.note(format!(
+                "Layer 2: a serial line has one router at the other end, so the frame leaves {} with no ARP first.",
+                self.port_name(route.port)
+            ));
+            self.transmit(ctx, route.port, Mac::BROADCAST, packet);
+            return;
+        }
         if let Some(mac) = self.cached(next_hop, route.port, ctx.now) {
             ctx.note(format!(
                 "Layer 2: {next_hop} is in the ARP table at {}. The old frame header is dropped and a new one is made, with the MAC of {} as the source.",

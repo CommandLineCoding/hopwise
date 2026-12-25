@@ -25,6 +25,7 @@ impl Router {
                 out.push("exit".to_string());
             }
         }
+        out.extend(self.port_route_lines(false));
         out
     }
 
@@ -42,6 +43,7 @@ impl Router {
         for i in &mut self.ifaces {
             i.description.clear();
         }
+        self.port_routes.clear();
     }
 
     /// Types configuration lines back in, without printing anything. A line that would leave
