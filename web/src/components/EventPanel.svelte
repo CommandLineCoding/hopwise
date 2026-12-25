@@ -6,7 +6,7 @@
 
   const name = (id: number | null) => (id === null ? 'none' : (ws.lab.device(id)?.name ?? `device ${id}`));
   const rows = $derived(sim.visibleRows());
-  const total = $derived(Math.max(sim.peak, sim.eventCount));
+  const total = $derived(sim.peakSinceStart);
 
   const active: { label: string; proto: Proto }[] = [
     { label: 'ARP', proto: 'arp' },
@@ -32,7 +32,7 @@
 <aside class="panel island" aria-label="Simulation">
   <header>
     <h2>Simulation</h2>
-    <span class="pos">Event {sim.eventCount}{total > sim.eventCount ? ` of ${total}` : ''}</span>
+    <span class="pos">Event {sim.sinceStart}{total > sim.sinceStart ? ` of ${total}` : ''}</span>
     <button class="btn" onclick={() => void sim.reset()}>Reset</button>
   </header>
 
