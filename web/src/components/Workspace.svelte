@@ -104,6 +104,16 @@
     if (mod && event.shiftKey && key === 'c') {
       event.preventDefault();
       void copyCanvasPicture();
+    } else if (mod && !event.shiftKey && key === 'c' && !floor.on && !hasTextSelected()) {
+      // Text that is selected on the page is copied as usual. Otherwise Copy takes the selected devices.
+      const n = ws.copySelection();
+      if (n > 0) {
+        event.preventDefault();
+        ws.toast(n === 1 ? 'Copied 1 device. Press Ctrl V to paste it.' : `Copied ${n} devices. Press Ctrl V to paste them.`);
+      }
+    } else if (mod && !event.shiftKey && key === 'v' && !floor.on && ws.canPaste) {
+      event.preventDefault();
+      void ws.paste();
     } else if (mod && key === 'm') {
       event.preventDefault();
       void sim.setMode(sim.mode === 'simulation' ? 'realtime' : 'simulation');
@@ -149,6 +159,10 @@
     else if (key === 'c') ws.chooseConnection('auto');
     else if (key === 'delete' || key === 'backspace') ws.deleteSelection();
     else if (event.key === '?') ui.open({ kind: 'shortcuts' });
+  }
+
+  function hasTextSelected(): boolean {
+    return (window.getSelection()?.toString() ?? '') !== '';
   }
 
   function onWindowClick(event: MouseEvent) {

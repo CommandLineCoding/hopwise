@@ -51,13 +51,21 @@
       },
       deviceDragStart(id) {
         ws.lab.checkpoint();
-        ws.selected = id;
+        // A device of the group takes the group with it. Any other device is dragged on its own.
+        if (!ws.group.includes(id)) ws.selected = id;
         ws.selectedLink = null;
         ws.selectedNote = null;
       },
       deviceMoved(id, x, y) {
-        ws.lab.moveDevice(id, x, y);
-        ws.deviceMoved(id, x, y);
+        ws.moveSelection(id, x, y);
+      },
+      deviceShift(id) {
+        menu = null;
+        ws.toggleSelected(id);
+      },
+      boxSelect(ids) {
+        menu = null;
+        ws.selectDevices([...ws.selectedDevices, ...ids]);
       },
       linkContext(id, at) {
         menu = null;
@@ -180,6 +188,7 @@
       linkUp: $state.snapshot(sim.linkUp),
       portStates: $state.snapshot(sim.portStates),
       selected: ws.selected,
+      group: [...ws.group],
       selectedLink: ws.selectedLink,
       selectedNote: ws.selectedNote,
       showPortNames: settings.portNames,
@@ -188,6 +197,7 @@
       cableFrom: ws.cableFrom ? { ...ws.cableFrom } : null,
       pduFrom: ws.pduFrom,
       draggable: ws.tool === 'select' && ws.connection === 'none' && !ws.placing && !ws.lab.readOnly,
+      selectable: ws.tool === 'select' && ws.connection === 'none' && !ws.placing,
       marker:
         sim.mode === 'simulation' && sim.detail
           ? { device: sim.detail.at_device, from: sim.detail.last_device, link: sim.detail.link, proto: sim.detail.proto }
@@ -304,7 +314,7 @@
         announcement = `${d.name} deleted`;
         if (next) void tick().then(() => focusDevice(next.id));
       });
-    } else if (event.key === 'c' || event.key === 'C') {
+    } else if ((event.key === 'c' || event.key === 'C') && !event.ctrlKey && !event.metaKey) {
       event.preventDefault();
       ui.open({ kind: 'connect', from: d.id });
     } else if (event.key === 'ContextMenu' || (event.key === 'F10' && event.shiftKey)) {

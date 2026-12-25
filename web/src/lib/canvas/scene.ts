@@ -36,6 +36,8 @@ export interface SceneModel {
   /** Switch ports that spanning tree is not forwarding on, by `device:port`. */
   portStates: Record<string, string>;
   selected: number | null;
+  /** Devices selected together. Empty when one device or none is selected. */
+  group: number[];
   selectedLink: number | null;
   selectedNote: number | null;
   showPortNames: boolean;
@@ -45,6 +47,8 @@ export interface SceneModel {
   pduFrom: number | null;
   /** True when a click on a device should start a drag rather than a cable or a delete. */
   draggable: boolean;
+  /** True when Shift and a click, or Shift and a drag on the empty canvas, select devices. */
+  selectable: boolean;
   /** The event that simulation mode is showing: an envelope near the device it happened at. */
   marker: { device: number; from: number | null; link: number | null; proto: Proto } | null;
   /** Laptops that are joined to an access point, drawn as a dashed line. */
@@ -62,6 +66,10 @@ export interface SceneHandlers {
   device(id: number, action: 'down' | 'context', at: ScreenPoint): void;
   deviceClick(id: number, at: ScreenPoint): void;
   deviceDragStart(id: number): void;
+  /** Shift and a click on a device. */
+  deviceShift(id: number): void;
+  /** Shift and a drag on the empty canvas drew a box around these devices. */
+  boxSelect(ids: number[]): void;
   deviceMoved(id: number, x: number, y: number): void;
   link(id: number, at: ScreenPoint): void;
   linkContext(id: number, at: ScreenPoint): void;
@@ -206,6 +214,15 @@ function svgToCanvas(svg: string, width: number, height: number, scale: number):
   });
 }
 
+/** The devices whose icon is at least partly inside the box between two corners. */
+export function devicesInBox(devices: { id: number; x: number; y: number }[], from: Pt, to: Pt): number[] {
+  const x1 = Math.min(from.x, to.x);
+  const x2 = Math.max(from.x, to.x);
+  const y1 = Math.min(from.y, to.y);
+  const y2 = Math.max(from.y, to.y);
+  return devices.filter((d) => d.x + ICON_W / 2 > x1 && d.x - ICON_W / 2 < x2 && d.y + ICON_H / 2 > y1 && d.y - ICON_H / 2 < y2).map((d) => d.id);
+}
+
 interface DeviceView {
   container: Container;
   sprite: Sprite;
@@ -237,6 +254,8 @@ export class Scene {
   private panning: { start: ScreenPoint; origin: Pt; moved: boolean } | null = null;
   private dragging: { id: number; grab: Pt; started: boolean; start: ScreenPoint; kind: 'device' | 'note' } | null = null;
   private lastClick = { id: -1, at: 0 };
+  /** The box being drawn with Shift and a drag, from corner to corner, in world coordinates. */
+  private boxing: { from: Pt; to: Pt } | null = null;
   private ready = false;
   private drawId = 0;
   getTransits: () => Transit[] = () => [];
@@ -650,8 +669,17 @@ export class Scene {
         g.roundRect(hx - 4, hy - 4, 8, 8, 2).fill(this.colors.surface).stroke({ width: 1.25, color: this.colors.accent });
       }
     };
-    const sel = model.devices.find((d) => d.id === model.selected);
-    if (sel) box(sel);
+    for (const d of model.devices) if (d.id === model.selected || model.group.includes(d.id)) box(d);
+    const b = this.boxing;
+    if (b) {
+      const x = Math.min(b.from.x, b.to.x);
+      const y = Math.min(b.from.y, b.to.y);
+      const w = Math.abs(b.to.x - b.from.x);
+      const h = Math.abs(b.to.y - b.from.y);
+      g.rect(x, y, w, h).fill({ color: this.colors.accent, alpha: 0.08 });
+      dashed(g, [{ x, y }, { x: x + w, y }, { x: x + w, y: y + h }, { x, y: y + h }, { x, y }], 5, 3);
+      g.stroke({ width: 1.25, color: this.colors.accent });
+    }
     const from = model.cableFrom ? model.devices.find((d) => d.id === model.cableFrom?.device) : undefined;
     const pdu = model.pduFrom !== null ? model.devices.find((d) => d.id === model.pduFrom) : undefined;
     const start = from ?? pdu;
@@ -757,6 +785,10 @@ export class Scene {
     e.stopPropagation();
     const d = this.model?.devices.find((x) => x.id === id);
     if (!d) return;
+    if (e.shiftKey && this.model?.selectable) {
+      this.handlers.deviceShift(id);
+      return;
+    }
     const world = this.worldOf({ x: e.global.x, y: e.global.y });
     if (this.model?.draggable) {
       this.dragging = { id, grab: { x: world.x - d.x, y: world.y - d.y }, started: false, start: { x: e.global.x, y: e.global.y }, kind: 'device' };
@@ -795,12 +827,21 @@ export class Scene {
       }
     }
     if (e.button === 2) return;
+    if (e.shiftKey && model?.selectable) {
+      this.boxing = { from: world, to: world };
+      return;
+    }
     this.panning = { start: { x: e.global.x, y: e.global.y }, origin: { x: this.world.x, y: this.world.y }, moved: false };
   }
 
   private onMove(e: FederatedPointerEvent) {
     const world = this.worldOf({ x: e.global.x, y: e.global.y });
     this.pointerWorld = world;
+    if (this.boxing) {
+      this.boxing.to = world;
+      this.drawOverlay();
+      return;
+    }
     const drag = this.dragging;
     if (drag) {
       const dx = e.global.x - drag.start.x;
@@ -830,6 +871,14 @@ export class Scene {
   }
 
   private onUp(e: FederatedPointerEvent) {
+    const box = this.boxing;
+    if (box) {
+      this.boxing = null;
+      this.drawOverlay();
+      // A box too small to see is a Shift and a click on the empty canvas, which leaves the selection as it is.
+      if (Math.hypot(box.to.x - box.from.x, box.to.y - box.from.y) * this.zoom >= DRAG_THRESHOLD) this.handlers.boxSelect(devicesInBox(this.model?.devices ?? [], box.from, box.to));
+      return;
+    }
     const drag = this.dragging;
     this.dragging = null;
     if (drag) {
