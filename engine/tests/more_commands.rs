@@ -348,3 +348,97 @@ fn traceroute_to_a_silent_address_prints_stars_and_ctrl_c_stops_it() {
         "the prompt takes commands again: {after}"
     );
 }
+
+// Static routes out of an interface
+
+/// PC0 (1) - R1 (3) s0/0 = s0/0 R2 (4) - PC1 (2). 192.168.1.0/24, 10.0.0.0/30 on the serial line, 192.168.3.0/24.
+fn serial_pair() -> Network {
+    let mut net = Network::new();
+    pc(&mut net, 1, "PC0", "192.168.1.10", "192.168.1.1");
+    pc(&mut net, 2, "PC1", "192.168.3.10", "192.168.3.1");
+    for (id, name) in [(3, "R1"), (4, "R2")] {
+        cmd(
+            &mut net,
+            json!({"cmd": "add_device", "id": id, "kind": "router", "name": name, "ports": 2, "serial": 1}),
+        );
+    }
+    wire(&mut net, 1, (1, "eth0"), (3, "g0/0"));
+    cmd(
+        &mut net,
+        json!({"cmd": "connect", "link": 2, "cable": "serial", "a": {"device": 3, "port": "s0/0"}, "b": {"device": 4, "port": "s0/0"}}),
+    );
+    wire(&mut net, 3, (4, "g0/0"), (2, "eth0"));
+    for (id, lan, wan) in [
+        (3, "192.168.1.1", "10.0.0.1"),
+        (4, "192.168.3.1", "10.0.0.2"),
+    ] {
+        let lan = format!("ip add {lan} 255.255.255.0");
+        let wan = format!("ip add {wan} 255.255.255.252");
+        lines(
+            &mut net,
+            id,
+            &["en", "conf t", "int g0/0", &lan, "int s0/0", &wan, "end"],
+        );
+    }
+    net
+}
+
+#[test]
+fn a_static_route_can_name_the_serial_interface_to_leave_by() {
+    let mut net = serial_pair();
+    lines(
+        &mut net,
+        3,
+        &["conf t", "ip route 192.168.3.0 255.255.255.0 s0/0", "end"],
+    );
+    lines(
+        &mut net,
+        4,
+        &[
+            "conf t",
+            "ip route 192.168.1.0 255.255.255.0 serial0/0",
+            "end",
+        ],
+    );
+    let table = cli(&mut net, 3, "show ip route");
+    assert!(
+        table.contains("S    192.168.3.0/24 is directly connected, Serial0/0"),
+        "{table}"
+    );
+    let run = cli(&mut net, 3, "show running-config");
+    assert!(
+        run.contains("ip route 192.168.3.0 255.255.255.0 Serial0/0"),
+        "{run}"
+    );
+    let out = cli(&mut net, 1, "ping -c 2 192.168.3.10");
+    assert!(out.contains("2 received"), "{out}");
+
+    // Kept with the lab, and not among the next-hop routes the Config tab edits.
+    assert_eq!(
+        config_lines(&mut net, 3),
+        vec!["ip route 192.168.3.0 255.255.255.0 s0/0"]
+    );
+    assert_eq!(snapshot(&mut net, 3)["static_routes"], json!([]));
+
+    lines(
+        &mut net,
+        3,
+        &[
+            "conf t",
+            "no ip route 192.168.3.0 255.255.255.0 s0/0",
+            "end",
+        ],
+    );
+    assert!(config_lines(&mut net, 3).is_empty());
+}
+
+#[test]
+fn a_static_route_out_of_an_ethernet_port_says_what_it_needs() {
+    let mut net = two_routers();
+    let out = lines(
+        &mut net,
+        3,
+        &["conf t", "ip route 192.168.3.0 255.255.255.0 g0/1"],
+    );
+    assert!(out.contains("proxy ARP"), "{out}");
+}
