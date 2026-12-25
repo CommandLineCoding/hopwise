@@ -295,6 +295,15 @@ impl Acl {
 }
 
 impl Router {
+    /// Whether the named list permits the packet, without counting a hit. A list that does not
+    /// exist permits nothing.
+    pub(super) fn acl_permits(&self, name: &str, packet: &Ipv4Packet) -> bool {
+        self.acls
+            .iter()
+            .find(|a| a.name == name)
+            .is_some_and(|a| a.clone().check(packet).0)
+    }
+
     pub fn acl_views(&self) -> Vec<AclView> {
         self.acls
             .iter()

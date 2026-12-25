@@ -23,6 +23,7 @@ mod cli;
 mod config;
 mod dhcp_pool;
 mod home;
+mod nat;
 pub mod ospf;
 mod trace;
 pub use home::Forward;
@@ -62,6 +63,8 @@ struct Iface {
     description: String,
     /// What `ip ospf cost` set. Without it the cost follows the speed of the line.
     ospf_cost: Option<u16>,
+    /// `ip nat inside` or `ip nat outside`.
+    nat: nat::NatSide,
 }
 
 /// What `show interfaces` counts.
@@ -212,6 +215,8 @@ pub struct Router {
     trace: Option<trace::TraceJob>,
     /// DHCP pools set with `ip dhcp pool`.
     dhcp: dhcp_pool::DhcpPools,
+    /// NAT set with `ip nat`.
+    nat: nat::IosNat,
 }
 
 #[derive(Serialize)]
@@ -279,6 +284,7 @@ impl Router {
                     counters: Counters::default(),
                     description: String::new(),
                     ospf_cost: None,
+                    nat: nat::NatSide::None,
                 })
                 .collect(),
             physical: ports + serial,
@@ -295,6 +301,7 @@ impl Router {
             traffic: TrafficLog::default(),
             trace: None,
             dhcp: dhcp_pool::DhcpPools::default(),
+            nat: nat::IosNat::default(),
         }
     }
 
@@ -350,6 +357,7 @@ impl Router {
                     counters: Counters::default(),
                     description: String::new(),
                     ospf_cost: None,
+                    nat: nat::NatSide::None,
                 });
                 self.ifaces.len() - 1
             }
@@ -651,13 +659,22 @@ impl Router {
             ));
             return;
         };
-        if arp.target_ip != my_ip {
+        let nat_alias = arp.target_ip != my_ip && self.nat_answers_arp(port, arp.target_ip);
+        if arp.target_ip != my_ip && !nat_alias {
             ctx.note(format!(
                 "ARP: the message is about {}, and {name} is {my_ip}, so it is ignored.",
                 arp.target_ip
             ));
             return;
         }
+        if nat_alias {
+            ctx.note(format!(
+                "ARP: {} is the public address of a static NAT entry, so {name} answers for it.",
+                arp.target_ip
+            ));
+        }
+        // The reply names the address that was asked about.
+        let my_ip = arp.target_ip;
         if arp.op == ArpOp::Request {
             ctx.note(format!(
                 "ARP: {} asks who has {my_ip}. That is {name}, so a reply goes back to {}.",
@@ -773,6 +790,7 @@ impl Router {
                 None => return,
             }
         }
+        let mut packet = self.nat_from_outside(ctx, in_port, packet);
         if self.owns(packet.dst) {
             ctx.note(format!(
                 "Layer 3: the destination {} is an address of this router, so the packet is for the router itself.",
@@ -861,6 +879,7 @@ impl Router {
             return;
         }
         let packet = self.home_to_wan(ctx, in_port, route.port, packet);
+        let packet = self.nat_to_outside(ctx, in_port, route.port, packet);
         self.send_via(ctx, route, packet, ingress);
     }
 

@@ -152,6 +152,16 @@ enum Cmd {
     DnsServer,
     NoDnsServer,
     ShowDhcpBinding,
+    NatInside,
+    NatOutside,
+    NoNatInside,
+    NoNatOutside,
+    NatStatic,
+    NoNatStatic,
+    NatOverload,
+    NoNatOverload,
+    ShowNat,
+    ClearNat,
 }
 
 type Pattern = crate::cli::Pattern<Cmd>;
@@ -171,6 +181,7 @@ const SHOWS: &[Pattern] = &[
     (Cmd::Traceroute, &["traceroute", "<address>"]),
     (Cmd::ShowVersion, &["show", "version"]),
     (Cmd::ShowDhcpBinding, &["show", "ip", "dhcp", "binding"]),
+    (Cmd::ShowNat, &["show", "ip", "nat", "translations"]),
     (Cmd::ShowInterfaces, &["show", "interfaces"]),
     (Cmd::ShowInterfaces, &["show", "interfaces", "<interface>"]),
 ];
@@ -193,6 +204,7 @@ fn patterns(mode: Mode) -> Vec<Pattern> {
             p.push((Cmd::Save, &["write"]));
             p.push((Cmd::Save, &["copy", "running-config", "startup-config"]));
             p.push((Cmd::ShowStartup, &["show", "startup-config"]));
+            p.push((Cmd::ClearNat, &["clear", "ip", "nat", "translation", "*"]));
             p.extend_from_slice(SHOWS);
         }
         Mode::Config => {
@@ -221,6 +233,60 @@ fn patterns(mode: Mode) -> Vec<Pattern> {
             p.push((Cmd::NoEffect, &["service", "password-encryption"]));
             p.push((Cmd::LineMode, &["line", "<kind>", "<number>"]));
             p.push((Cmd::LineMode, &["line", "<kind>", "<number>", "<number>"]));
+            p.push((
+                Cmd::NatStatic,
+                &[
+                    "ip",
+                    "nat",
+                    "inside",
+                    "source",
+                    "static",
+                    "<address>",
+                    "<address>",
+                ],
+            ));
+            p.push((
+                Cmd::NoNatStatic,
+                &[
+                    "no",
+                    "ip",
+                    "nat",
+                    "inside",
+                    "source",
+                    "static",
+                    "<address>",
+                    "<address>",
+                ],
+            ));
+            p.push((
+                Cmd::NatOverload,
+                &[
+                    "ip",
+                    "nat",
+                    "inside",
+                    "source",
+                    "list",
+                    "<name>",
+                    "interface",
+                    "<interface>",
+                    "overload",
+                ],
+            ));
+            p.push((
+                Cmd::NoNatOverload,
+                &[
+                    "no",
+                    "ip",
+                    "nat",
+                    "inside",
+                    "source",
+                    "list",
+                    "<name>",
+                    "interface",
+                    "<interface>",
+                    "overload",
+                ],
+            ));
             p.push((Cmd::DhcpPool, &["ip", "dhcp", "pool", "<name>"]));
             p.push((Cmd::NoDhcpPool, &["no", "ip", "dhcp", "pool", "<name>"]));
             p.push((
@@ -273,6 +339,10 @@ fn patterns(mode: Mode) -> Vec<Pattern> {
             p.push((Cmd::Description, &["description", "<text>"]));
             p.push((Cmd::NoDescription, &["no", "description"]));
             p.push((Cmd::OspfCost, &["ip", "ospf", "cost", "<number>"]));
+            p.push((Cmd::NatInside, &["ip", "nat", "inside"]));
+            p.push((Cmd::NatOutside, &["ip", "nat", "outside"]));
+            p.push((Cmd::NoNatInside, &["no", "ip", "nat", "inside"]));
+            p.push((Cmd::NoNatOutside, &["no", "ip", "nat", "outside"]));
             p.push((Cmd::NoOspfCost, &["no", "ip", "ospf", "cost"]));
             p.push((Cmd::Interface, &["interface", "<interface>"]));
             p.push((Cmd::Exit, &["exit"]));
@@ -643,6 +713,47 @@ impl Router {
                 }
             }
             Cmd::ShowDhcpBinding => ctx.terminal(self.show_dhcp_bindings()),
+            Cmd::ShowNat => ctx.terminal(self.show_nat()),
+            Cmd::ClearNat => self.nat_clear_table(),
+            Cmd::NatInside | Cmd::NatOutside | Cmd::NoNatInside | Cmd::NoNatOutside => {
+                if let Mode::Interface(p) = self.cli.mode {
+                    let side = match cmd {
+                        Cmd::NatInside => nat::NatSide::Inside,
+                        Cmd::NatOutside => nat::NatSide::Outside,
+                        _ => nat::NatSide::None,
+                    };
+                    self.nat_set_side(p, side);
+                    self.changed(ctx);
+                }
+            }
+            Cmd::NatStatic | Cmd::NoNatStatic => {
+                let (Ok(local), Ok(global)) = (args[0].parse::<Ipv4Addr>(), args[1].parse::<Ipv4Addr>()) else {
+                    let first = if cmd == Cmd::NatStatic { 5 } else { 6 };
+                    let word = if args[0].parse::<Ipv4Addr>().is_err() { first } else { first + 1 };
+                    self.invalid_at(ctx, word);
+                    return false;
+                };
+                match self.nat_static(local, global, cmd == Cmd::NatStatic) {
+                    Ok(()) => self.changed(ctx),
+                    Err(e) => ctx.terminal(format!("% {e}.\r\n")),
+                }
+            }
+            Cmd::NatOverload | Cmd::NoNatOverload => {
+                let Some(port) = self.parse_iface(&args[1]) else {
+                    ctx.terminal("% Invalid interface. Use a name such as g0/1.\r\n");
+                    return false;
+                };
+                if cmd == Cmd::NatOverload {
+                    if self.acl_extended(&args[0]).is_none() {
+                        ctx.terminal("% That access list does not exist yet. No address is translated until it does.\r\n");
+                    }
+                    let rule = (args[0].clone(), self.ifaces[port].name.clone());
+                    self.nat_overload(Some(rule));
+                } else {
+                    self.nat_overload(None);
+                }
+                self.changed(ctx);
+            }
             Cmd::DhcpPool => {
                 if args[0].len() > 32 {
                     ctx.terminal("% A pool name can have up to 32 characters.\r\n");
@@ -1326,6 +1437,11 @@ impl Router {
             if let Some(cost) = i.ospf_cost {
                 out.push_str(&format!(" ip ospf cost {cost}\r\n"));
             }
+            match i.nat {
+                nat::NatSide::Inside => out.push_str(" ip nat inside\r\n"),
+                nat::NatSide::Outside => out.push_str(" ip nat outside\r\n"),
+                nat::NatSide::None => {}
+            }
             if let Some(v) = i.vlan {
                 out.push_str(&format!(" encapsulation dot1q {v}\r\n"));
             }
@@ -1360,6 +1476,13 @@ impl Router {
             for n in &self.rip.networks {
                 out.push_str(&format!(" network {n}\r\n"));
             }
+            out.push_str("!\r\n");
+        }
+        let nat = self.nat_lines();
+        for line in &nat {
+            out.push_str(&format!("{line}\r\n"));
+        }
+        if !nat.is_empty() {
             out.push_str("!\r\n");
         }
         let pools = self.dhcp_lines(false);
