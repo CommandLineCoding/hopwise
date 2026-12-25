@@ -38,12 +38,12 @@ The lab library:
 
 - Ethernet, a learning switch with aging, VLANs with access ports, trunks and a router on a stick, and spanning tree.
 - ARP, IPv4 forwarding with connected and static routes, RIP version 2, OSPF in one area, and ICMP echo, traceroute and the errors a router sends.
-- DHCP, DNS with A records, TCP with the three-way handshake and the four-segment close, HTTP GET, and SMTP and POP3.
-- NAT with port forwarding, access lists, Wi-Fi with WPA2 and signal by distance, and loss and delay on a cable with TCP sending data again.
+- DHCP from a server or from a pool on a router, DNS with A records, TCP with the three-way handshake and the four-segment close, HTTP GET, and SMTP and POP3.
+- NAT with port forwarding on a home router and static NAT and overload on a router, access lists, Wi-Fi with WPA2 and signal by distance, and loss and delay on a cable with TCP sending data again.
 
 **Working with a lab**
 
-- A Linux-style terminal on PCs, laptops and servers, and a command line in the style of Cisco IOS on routers and switches.
+- A Linux-style terminal on PCs, laptops and servers, and a command line in the style of Cisco IOS on routers and switches, with traceroute, OSPF options, DHCP pools and NAT on routers and an address on VLAN 1 for switches.
 - Realtime mode with frames moving on the cables, and Simulation mode with an event list, stepping forward and back, the layers and headers of each PDU, and a capture on any cable.
 - Tables and a traffic list on each device, simple PDUs, notes on the canvas, undo and redo.
 - A Physical view with rooms, a floor plan, cable lengths with the 100 m copper limit, Wi-Fi range in metres and equipment racks.
