@@ -29,6 +29,14 @@ export const chapter2: Chapter = {
           t: 'p',
           text: 'Each device gets the next free name of its kind: PC0, PC1, Switch0, and so on. To change a name, right-click the device and choose Rename. Names must be different from each other, ignoring capitals. To move a device, drag it. Devices snap to a grid of 24 units, and this can be turned off in Settings.',
         },
+        {
+          t: 'p',
+          text: 'To work on several devices at once, hold Shift and click each one, or hold Shift and drag a box around them on the empty canvas. Shift and a click on a selected device takes it out again. Drag any one of them and the others move with it, and Delete removes them all. Undo brings them back in one step. While several devices are selected, the device panel is closed.',
+        },
+        {
+          t: 'p',
+          text: 'Ctrl C copies the selected devices, with their settings and the cables between them. Ctrl V pastes them on a clear spot nearby, with the next free names, and selects them so you can drag them where you want. A copy keeps the addresses of the original, and the Config tab warns about an address that two devices have, so give the copies their own addresses. A paste also works in another lab that you open in the same tab.',
+        },
       ],
     },
     {

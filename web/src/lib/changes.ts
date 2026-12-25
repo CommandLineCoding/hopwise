@@ -33,6 +33,8 @@ export const changes: Change[] = [
       'The lab report asks for a name, roll number and course, which it does not keep, and prints the configuration of each router and switch.',
       'Simulation mode lists only the events that happen after you switch to it, and the Event count starts at 0.',
       'In a smaller window, where the device picker takes two rows, the guide, the device panel and the zoom buttons stay above it instead of going under it.',
+      'Shift and a click, or Shift and a drag around them, selects several devices. They move and are deleted together, and Ctrl C and Ctrl V copy and paste them with their settings and the cables between them.',
+      'A cable that runs to a device below a switch leaves the switch by its side, so it no longer runs through the name of the switch.',
     ],
   },
   {

@@ -23,6 +23,7 @@ export const features: Feature[] = [
   built('Devices', 'laptops with Wi-Fi'),
   built('Devices', 'straight-through and cross-over cables'),
   built('Devices', 'routers with 2 Gigabit and 2 serial ports, and the serial cable'),
+  built('Devices', 'selecting several devices to move, delete, copy and paste them'),
 
   built('Protocols', 'Ethernet'),
   built('Protocols', 'ARP with retries and a four-minute cache'),
