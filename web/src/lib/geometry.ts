@@ -206,15 +206,35 @@ function tidy(path: Pt[]): Pt[] {
 /** Ways to run a cable between two icons, from the plain route to detours around the icons in the way. */
 function candidates(a: Placed, b: Placed): Pt[][] {
   const base = routeCable(a, b);
-  const out: Pt[][] = [];
   const startH = Math.abs(base[0].y - (base[1]?.y ?? base[0].y)) < 0.5;
   const endH = Math.abs(base[base.length - 1].y - (base[base.length - 2]?.y ?? 0)) < 0.5;
   const sa = startH ? sign(base[1].x - base[0].x) : sign(base[1].y - base[0].y);
   const sb = endH ? sign(base[base.length - 2].x - base[base.length - 1].x) : sign(base[base.length - 2].y - base[base.length - 1].y);
+  const out = routesBy(a, b, startH, endH, sa, sb);
+  // A cable that leaves by the bottom of an icon runs through the name under it, so it may leave by a side instead.
+  const bottomA = !startH && sa > 0;
+  const bottomB = !endH && sb > 0;
+  if (bottomA || bottomB) {
+    const sides = (p: Placed, q: Placed) => (Math.abs(q.x - p.x) > 4 ? [sign(q.x - p.x)] : [1, -1]);
+    // The other end may turn to a side as well, which it must when it is straight above or below.
+    const ways = (bottom: boolean, across: boolean, s: number, p: Placed, q: Placed): [boolean, number][] =>
+      bottom || across ? (bottom ? sides(p, q) : [s]).map((x) => [true, x]) : [[false, s], ...sides(p, q).map((x): [boolean, number] => [true, x])];
+    for (const [ha, xa] of ways(bottomA, startH, sa, a, b)) {
+      for (const [hb, xb] of ways(bottomB, endH, sb, b, a)) out.push(...routesBy(a, b, ha, hb, xa, xb));
+    }
+  }
+  return out.map(tidy);
+}
+
+/**
+ * Routes that leave `a` and enter `b` by the sides given: across when `startH` or `endH` is true, else up or down.
+ * `sa` points out of `a`, and `sb` points out of `b` toward the middle of the route.
+ */
+function routesBy(a: Placed, b: Placed, startH: boolean, endH: boolean, sa: number, sb: number): Pt[][] {
+  const out: Pt[][] = [];
   // The point where a cable leaves an icon, moved along the side it leaves by.
   const exit = (p: Placed, horizontalExit: boolean, s: number, o: number): Pt =>
     horizontalExit ? { x: p.x + s * HALF_W, y: p.y + o } : { x: p.x + o, y: p.y + s * HALF_H };
-  // `sb` points from the end of the route back toward the middle, which is the side of the icon it enters by.
   for (const oa of OFFSETS) {
     for (const ob of OFFSETS) {
       const A = exit(a, startH, sa, oa);
@@ -247,7 +267,7 @@ function candidates(a: Placed, b: Placed): Pt[][] {
       }
     }
   }
-  return out.map(tidy);
+  return out;
 }
 
 /**
@@ -255,8 +275,10 @@ function candidates(a: Placed, b: Placed): Pt[][] {
  * lies on no other cable, crosses as few as it can and is short. Cables that leave one side of an
  * icon fan out along it, so the port names beside them do not collide.
  */
-export function routeAll(devices: RoutedDevice[], links: RoutedLink[]): Map<number, Pt[]> {
+export function routeAll(devices: LabelledDevice[], links: RoutedLink[]): Map<number, Pt[]> {
   const byId = new Map(devices.map((d) => [d.id, d]));
+  // The names and addresses under the icons, which a cable keeps out of when it can.
+  const texts = devices.flatMap(textBoxes);
   const placed: Seg[] = [];
   const result = new Map<number, Pt[]>();
   // Short cables first, so long ones go around them.
@@ -268,37 +290,38 @@ export function routeAll(devices: RoutedDevice[], links: RoutedLink[]): Map<numb
     const others = devices.filter((d) => d.id !== a.id && d.id !== b.id);
     let best: Pt[] | null = null;
     let bestScore = Infinity;
-    for (const path of candidates(a, b)) {
-      const segs = segments(path);
+    // Every part of a score is zero or more, so a route is dropped as soon as it costs more than the best so far.
+    next: for (const path of candidates(a, b)) {
       let score = pathLength(path) * 0.02 + (path.length - 2) * 2;
       score += Math.abs(path[0].y - a.y) * 0.02 + Math.abs(path[0].x - a.x) * 0.02;
       score += Math.abs(path[path.length - 1].y - b.y) * 0.02 + Math.abs(path[path.length - 1].x - b.x) * 0.02;
-      for (const s of segs) {
-        score += hits(s, others) * 1000;
-        // The segment that touches an end icon is meant to; the others must stay out of it.
-        for (const own of [a, b]) {
-          if (s !== segs[0] && s !== segs[segs.length - 1]) score += hits(s, [own]) * 1000;
-        }
-        for (const p of placed) {
-          score += overlap(s, p) * 6;
-          if (crosses(s, p)) score += 3;
-        }
-        // Fanning out: ends on the same spot as another cable's end.
-      }
       // A cable that leaves by the bottom edge would run through the name, so it keeps to the sides.
       for (const [end, own] of [[path[0], a], [path[path.length - 1], b]] as const) {
         if (end.y >= own.y + HALF_H - 1 && Math.abs(end.x - own.x) < 20) score += 30;
       }
+      // Fanning out: an end on the same spot as another cable's end.
       for (const end of [path[0], path[path.length - 1]]) {
         for (const p of placed) {
           const near = (px: number, py: number) => Math.hypot(px - end.x, py - end.y) < 10;
           if (near(p.x1, p.y1) || near(p.x2, p.y2)) score += 40;
         }
       }
-      if (score < bestScore) {
-        bestScore = score;
-        best = path;
+      if (score >= bestScore) continue;
+      const segs = segments(path);
+      for (const s of segs) {
+        score += hits(s, others) * 1000;
+        // The segment that touches an end icon is meant to; the others must stay out of it.
+        if (s !== segs[0] && s !== segs[segs.length - 1]) score += hits(s, [a, b]) * 1000;
+        for (const t of texts) if (hi(s.x1, s.x2) > t.x1 && lo(s.x1, s.x2) < t.x2 && hi(s.y1, s.y2) > t.y1 && lo(s.y1, s.y2) < t.y2) score += 200;
+        if (score >= bestScore) continue next;
+        for (const p of placed) {
+          score += overlap(s, p) * 6;
+          if (crosses(s, p)) score += 3;
+        }
+        if (score >= bestScore) continue next;
       }
+      bestScore = score;
+      best = path;
     }
     const chosen = best ?? routeCable(a, b);
     placed.push(...segments(chosen));

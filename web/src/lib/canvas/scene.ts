@@ -469,11 +469,12 @@ export class Scene {
 
   /** The route of every cable, worked out together and kept until a device moves or a cable changes. */
   private routeFor(model: SceneModel) {
-    const key = JSON.stringify([model.devices.map((d) => [d.id, d.kind, d.x, d.y]), model.links.map((l) => [l.id, l.a.device, l.b.device])]);
+    const key = JSON.stringify([model.devices.map((d) => [d.id, d.kind, d.x, d.y, d.name, d.config?.ip ?? '']), model.links.map((l) => [l.id, l.a.device, l.b.device])]);
     if (key === this.routesKey) return;
     this.routesKey = key;
+    // The names and addresses go too, so a cable keeps out of the text under an icon.
     this.routes = routeAll(
-      model.devices.map((d) => ({ id: d.id, x: d.x, y: d.y, kind: d.kind })),
+      model.devices.map((d) => ({ id: d.id, x: d.x, y: d.y, kind: d.kind, lines: [d.name, d.config?.ip ?? ''] })),
       model.links.map((l) => ({ id: l.id, a: l.a.device, b: l.b.device })),
     );
   }
