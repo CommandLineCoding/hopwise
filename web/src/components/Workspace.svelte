@@ -225,7 +225,9 @@
   /** The space the panels at the bottom take. Folded to bars they take little, and the canvas can use the rest. */
   const pickerOpen = $derived(floor.on || !settings.pickerFolded);
   const dockOpen = $derived(pickerOpen || !settings.pduFolded);
-  const dock = $derived(dockOpen ? 232 : 56);
+  /** The height the bottom bar really has. The picker grows when its icons wrap onto a second row in a narrow window. */
+  let bottomHeight = $state(0);
+  const dock = $derived(Math.max(dockOpen ? 232 : 56, bottomHeight + 16));
   const empty = $derived(ws.lab.devices.length === 0 && ws.lab.notes.length === 0);
 
   function openPanelConfig(device: number) {
@@ -392,7 +394,7 @@
   {/if}
   <LabPanel />
 
-  <div class="bottom">
+  <div class="bottom" bind:clientHeight={bottomHeight}>
     {#if floor.on}
       <PhysicalBar />
     {:else}
@@ -822,7 +824,7 @@
     z-index: 4;
     display: flex;
     gap: 16px;
-    height: var(--dock-h, 216px);
+    min-height: var(--dock-h, 216px);
     align-items: flex-end;
   }
 </style>
