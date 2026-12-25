@@ -59,6 +59,8 @@ struct Iface {
     counters: Counters,
     /// What `description` set, shown by `show interfaces`.
     description: String,
+    /// What `ip ospf cost` set. Without it the cost follows the speed of the line.
+    ospf_cost: Option<u16>,
 }
 
 /// What `show interfaces` counts.
@@ -273,6 +275,7 @@ impl Router {
                     acl: acl::Binding::default(),
                     counters: Counters::default(),
                     description: String::new(),
+                    ospf_cost: None,
                 })
                 .collect(),
             physical: ports + serial,
@@ -342,6 +345,7 @@ impl Router {
                     acl: acl::Binding::default(),
                     counters: Counters::default(),
                     description: String::new(),
+                    ospf_cost: None,
                 });
                 self.ifaces.len() - 1
             }
