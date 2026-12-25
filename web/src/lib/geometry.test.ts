@@ -102,6 +102,57 @@ describe('routeAll', () => {
   it('skips a cable whose device is missing', () => {
     expect(routeAll([{ id: 1, x: 0, y: 0, kind: 'pc' as const }], [{ id: 4, a: 1, b: 2 }]).size).toBe(0);
   });
+
+  /** Every cable that runs through the name or address under a device. */
+  function throughText(devices: { id: number; x: number; y: number; kind: 'pc' | 'server' | 'switch' | 'router'; lines: string[] }[], links: { id: number; a: number; b: number }[]): string[] {
+    const routes = routeAll(devices, links);
+    const found: string[] = [];
+    for (const l of links) {
+      const path = routes.get(l.id)!;
+      for (let i = 1; i < path.length; i++) {
+        const [p, q] = [path[i - 1], path[i]];
+        for (const d of devices) {
+          for (const t of deviceTextBoxes(d)) {
+            if (Math.max(p.x, q.x) > t.x1 && Math.min(p.x, q.x) < t.x2 && Math.max(p.y, q.y) > t.y1 && Math.min(p.y, q.y) < t.y2) found.push(`cable ${l.id} through ${d.lines[0]}`);
+          }
+        }
+      }
+    }
+    return found;
+  }
+
+  it('keeps a cable that leaves the bottom of a switch out of its name', () => {
+    const devices = [
+      { id: 1, x: 96, y: 120, kind: 'pc' as const, lines: ['PC-A1', ''] },
+      { id: 2, x: 96, y: 336, kind: 'server' as const, lines: ['Server0', '192.168.10.2'] },
+      { id: 3, x: 96, y: 552, kind: 'pc' as const, lines: ['PC-A2', '192.168.20.10'] },
+      { id: 4, x: 312, y: 336, kind: 'switch' as const, lines: ['SwitchA', ''] },
+      { id: 5, x: 528, y: 336, kind: 'router' as const, lines: ['R1', ''] },
+      { id: 6, x: 744, y: 336, kind: 'switch' as const, lines: ['SwitchB', ''] },
+      { id: 7, x: 960, y: 240, kind: 'pc' as const, lines: ['PC-B1', '192.168.30.10'] },
+      { id: 8, x: 960, y: 432, kind: 'pc' as const, lines: ['PC-B2', '192.168.30.11'] },
+    ];
+    const links = [
+      { id: 9, a: 1, b: 4 },
+      { id: 10, a: 2, b: 4 },
+      { id: 11, a: 3, b: 4 },
+      { id: 12, a: 4, b: 5 },
+      { id: 13, a: 5, b: 6 },
+      { id: 14, a: 7, b: 6 },
+      { id: 15, a: 8, b: 6 },
+    ];
+    expect(throughText(devices, links)).toEqual([]);
+  });
+
+  it('keeps a cable out of the name of a switch with PCs straight under it and beside it', () => {
+    const devices = [
+      { id: 1, x: 300, y: 100, kind: 'switch' as const, lines: ['Switch0', ''] },
+      { id: 2, x: 300, y: 300, kind: 'pc' as const, lines: ['PC0', '192.168.1.10'] },
+      { id: 3, x: 156, y: 300, kind: 'pc' as const, lines: ['PC1', '192.168.1.11'] },
+      { id: 4, x: 444, y: 300, kind: 'pc' as const, lines: ['PC2', '192.168.1.12'] },
+    ];
+    expect(throughText(devices, [{ id: 5, a: 2, b: 1 }, { id: 6, a: 3, b: 1 }, { id: 7, a: 4, b: 1 }])).toEqual([]);
+  });
 });
 
 describe('port names', () => {
