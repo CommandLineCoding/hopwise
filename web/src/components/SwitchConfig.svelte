@@ -117,7 +117,7 @@
     <p class="facts">A bridge has no address to set. It reads the source MAC of every frame to learn which side each device is on, and passes a frame across only when it has to.</p>
   {:else}
     <p class="facts">24 Fast Ethernet ports (fa0/1 to fa0/24) and 2 Gigabit ports (g0/1, g0/2).</p>
-    <p class="facts">A switch has no address to set. It works out where each device is by reading the source MAC of every frame, and the Tables tab shows what it has learned so far.</p>
+    <p class="facts">A switch needs no address to forward frames. It works out where each device is by reading the source MAC of every frame, and the Tables tab shows what it has learned so far. To ping the switch or ping from it, give interface vlan 1 an address in the CLI.</p>
     <p class="facts">The CLI tab takes commands in the style of Cisco IOS. A port shut down there has no link, as if its cable were out.</p>
     {#if (device?.switch?.shutdown ?? []).length > 0}
       <p class="facts">Shut down: {device?.switch?.shutdown.join(', ')}.</p>
