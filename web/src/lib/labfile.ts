@@ -1,5 +1,5 @@
 import { portNames } from './ports';
-import { switchIsEmpty, emptyCloud, emptyHome, emptyRouter, emptyServices, emptyWireless, hasRadio, isHost, type RouterSettings, type CableKind, type DeviceKind, type IpSettings, type LabData, type LabDevice, type LabLink, type LabNote, type ServerServices, type SwitchSettings, type WirelessSettings, type HomeSettings, type CloudSettings, type MailAccount, type Guide, type GuideCheck, type GuideStep, type SwitchPortSetting, type SubInterfaceSetting, type AclSetting, type AclBinding, type Physical, type Spot, RACK_SIZES } from './types';
+import { switchIsEmpty, emptyCloud, emptyHome, emptyRouter, emptyServices, emptyWireless, hasRadio, isHost, type RouterSettings, type CableKind, type DeviceKind, type IpSettings, type LabData, type LabDevice, type LabLink, type LabNote, type LabShape, type ShapeKind, type ServerServices, type SwitchSettings, type WirelessSettings, type HomeSettings, type CloudSettings, type MailAccount, type Guide, type GuideCheck, type GuideStep, type SwitchPortSetting, type SubInterfaceSetting, type AclSetting, type AclBinding, type Physical, type Spot, RACK_SIZES } from './types';
 
 export const FORMAT = 'hopwise-lab';
 export const VERSION = 1;
@@ -7,8 +7,10 @@ export const EXTENSION = '.clc';
 
 const MAX_DEVICES = 200;
 const MAX_NOTES = 200;
+const MAX_SHAPES = 200;
 const KINDS: DeviceKind[] = ['pc', 'laptop', 'server', 'switch', 'bridge', 'hub', 'router', 'access_point', 'wireless_router', 'cloud'];
 const CABLES: CableKind[] = ['straight', 'cross', 'serial'];
+const SHAPES: ShapeKind[] = ['rect', 'ellipse', 'line'];
 
 export type ParseResult =
   | { ok: true; lab: LabData }
@@ -23,6 +25,8 @@ export function serialize(lab: LabData, options: { notes?: boolean; pretty?: boo
     devices: lab.devices,
     links: lab.links,
     notes: options.notes === false ? [] : lab.notes,
+    // Drawings are annotations, so a link made without the notes leaves them out too.
+    ...(options.notes !== false && lab.shapes?.length ? { shapes: lab.shapes } : {}),
     nextId: lab.nextId,
     ...(lab.guide ? { guide: lab.guide } : {}),
     ...(lab.labNotes ? { labNotes: lab.labNotes } : {}),
@@ -482,10 +486,20 @@ export function parse(text: string): ParseResult {
     }
   }
 
-  const highest = Math.max(0, ...devices.map((d) => d.id), ...links.map((l) => l.id), ...notes.map((n) => n.id));
+  const shapes: LabShape[] = [];
+  if (Array.isArray(raw.shapes)) {
+    for (const s of raw.shapes.slice(0, MAX_SHAPES)) {
+      if (isObject(s) && isInt(s.id) && SHAPES.includes(s.kind as ShapeKind) && isNum(s.x1) && isNum(s.y1) && isNum(s.x2) && isNum(s.y2)) {
+        shapes.push({ id: s.id, kind: s.kind as ShapeKind, x1: s.x1, y1: s.y1, x2: s.x2, y2: s.y2 });
+      }
+    }
+  }
+
+  const highest = Math.max(0, ...devices.map((d) => d.id), ...links.map((l) => l.id), ...notes.map((n) => n.id), ...shapes.map((s) => s.id));
   const nextId = isInt(raw.nextId) && raw.nextId > highest ? raw.nextId : highest + 1;
   const name = typeof raw.name === 'string' && raw.name.trim() ? raw.name.slice(0, 80) : 'untitled';
   const lab: LabData = { name, devices, links, notes, nextId };
+  if (shapes.length > 0) lab.shapes = shapes;
   const guide = readGuide(raw.guide);
   if (guide) lab.guide = guide;
   const physical = readPhysical(raw.physical, new Set(devices.map((d) => d.id)), new Set(links.map((l) => l.id)));

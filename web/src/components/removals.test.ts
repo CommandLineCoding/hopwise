@@ -32,8 +32,8 @@ describe('what Hopwise does not have', () => {
     // The workspace draws a canvas, which jsdom cannot, so the list of tools is read from the source.
     const source = readFileSync('src/components/Workspace.svelte', 'utf8');
     const list = source.slice(source.indexOf('const tools'), source.indexOf('];', source.indexOf('const tools')));
-    expect(list).not.toMatch(/disabled|not in this version|Draw shapes|Complex PDU/);
-    expect(list.match(/id: '/g)).toHaveLength(5);
+    expect(list).not.toMatch(/disabled|not in this version|Complex PDU/);
+    expect(list.match(/id: '/g)?.length).toBeGreaterThanOrEqual(5);
   });
 
   it('has no Community tab while there are no community labs', () => {

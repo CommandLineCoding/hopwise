@@ -59,7 +59,7 @@ export const chapter1: Chapter = {
       blocks: [
         {
           t: 'p',
-          text: 'The workspace consists of five regions, shown in Figure 1.1. The canvas holds the devices and cables. The top bar holds the lab file name and its save state, the Logical and Physical views, and the Save and Share link commands. The Physical view shows the same lab as a floor plan. The tools sit in a column beside the canvas: Select, Inspect, Delete, Add a note and Send a simple PDU.',
+          text: 'The workspace consists of five regions, shown in Figure 1.1. The canvas holds the devices and cables. The top bar holds the lab file name and its save state, the Logical and Physical views, and the Save and Share link commands. The Physical view shows the same lab as a floor plan. The tools sit in a column beside the canvas: Select, Inspect, Delete, Add a note, Send a simple PDU and Draw.',
         },
         {
           t: 'p',
@@ -76,6 +76,10 @@ export const chapter1: Chapter = {
         {
           t: 'p',
           text: 'The device picker and the packet list at the bottom each have a Fold button. Folded, they shrink to a bar and the canvas gets the room, and Hopwise remembers the choice. Click the name of the lab in the top left corner to rename it. Next to it, the state of the lab says Not changed for a lab that has no changes, Kept in this browser once it has edits that are not in a file, and Saved to file after it was saved or when it was opened from a file. The tools on the right show their name and key as soon as the pointer is on them, and Settings can show the names beside them all the time. Undo and redo say what they took back, for example "Undone: moved PC0".',
+        },
+        {
+          t: 'p',
+          text: 'The Draw tool marks out parts of a network, such as the devices in one building. Choose it in the column of tools, pick Rectangle, Ellipse or Line, and drag on the canvas. With the Select tool, drag a drawing to move it, or select it and press Delete to remove it. A drawing has no effect on the simulation.',
         },
         {
           t: 'p',

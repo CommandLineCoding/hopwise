@@ -38,6 +38,10 @@ export function describeChange(older: LabData, newer: LabData): string {
   if (newer.notes.length > older.notes.length) return 'added a note';
   if (newer.notes.length < older.notes.length) return 'deleted a note';
   if (JSON.stringify(older.notes) !== JSON.stringify(newer.notes)) return 'changed a note';
+  const drawn = (newer.shapes?.length ?? 0) - (older.shapes?.length ?? 0);
+  if (drawn > 0) return 'added a drawing';
+  if (drawn < 0) return 'deleted a drawing';
+  if (JSON.stringify(older.shapes) !== JSON.stringify(newer.shapes)) return 'moved a drawing';
   if (JSON.stringify(older.links) !== JSON.stringify(newer.links)) return 'changed a cable';
   if (JSON.stringify(older.physical) !== JSON.stringify(newer.physical)) return 'changed the floor plan';
   if ((older.labNotes ?? '') !== (newer.labNotes ?? '')) return 'changed the lab notes';

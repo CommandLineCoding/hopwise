@@ -53,6 +53,7 @@ export const features: Feature[] = [
   built('Observing', 'Realtime mode with frames moving on the cables'),
   built('Observing', 'notes for learned addresses'),
   built('Observing', 'simple PDUs'),
+  built('Observing', 'rectangles, ellipses and lines drawn on the canvas'),
   built('Observing', 'tables and a traffic list on each device'),
 
   built('Simulation mode', 'an event list and stepping forward and back'),

@@ -8,6 +8,11 @@ export interface Change {
 
 export const changes: Change[] = [
   {
+    date: '2026-12-27',
+    title: 'Drawing on the canvas',
+    items: ['A Draw tool puts rectangles, ellipses and lines on the canvas, to mark out parts of a network. They can be moved and deleted, and are saved with the lab.'],
+  },
+  {
     date: '2026-12-25',
     title: 'Work is kept, and fewer things go wrong',
     items: [
