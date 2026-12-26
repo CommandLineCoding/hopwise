@@ -16,7 +16,7 @@ The engine is a Rust library with no clock of its own. The caller moves time for
 - Devices are in their own modules: `pc.rs`, `router.rs`, `switch.rs`, `hub.rs`, `wifi.rs`, `wireless_router.rs` and `cloud.rs`. `router/` and `switch/` hold the command lines, and `pc/` holds the terminal.
 - `frame.rs` has the Ethernet, ARP, IPv4, ICMP, UDP and TCP types. `dhcp.rs` and `services.rs` have the DHCP, DNS, HTTP and mail messages.
 - `event.rs` has the `SimEvent` values that go to the page: a frame in transit, a MAC address learned, an ARP entry learned, a link going up or down, and so on. Simulation mode is built on a log of these events.
-- `api.rs` defines the `Command` enum that the page uses. See [ENGINE.md](ENGINE.md).
+- `api/command.rs` defines the `Command` enum that the page uses, and `api.rs` handles it. See [ENGINE.md](ENGINE.md).
 
 Time is in microseconds. Between two events with nothing on a cable the clock jumps ahead, so a pause of a second between two pings costs no waiting. While frames are on cables, the clock runs slowly (the `slow` factor) so a student can watch them.
 
@@ -60,7 +60,7 @@ When a lab is opened, `SimStore.syncLab` resets the engine and replays the lab a
 
 ### Labs, the library and guided labs
 
-`labs/prebuilt/*.clc` are loaded at build time (`import.meta.glob`). `lib/library.ts` has the catalog: the title, unit, description and tasks of each lab. A lab with a `guide` shows steps with checks. A check looks at the lab or asks the engine, and `lib/guided.svelte.ts` runs them.
+`labs/prebuilt/*.clc` are loaded at build time (`import.meta.glob`). `lib/library-catalog.ts` has the catalog: the title, unit, description and tasks of each lab. A lab with a `guide` shows steps with checks. A check looks at the lab or asks the engine, and `lib/guided.svelte.ts` runs them.
 
 ### Files and share links
 
@@ -68,7 +68,7 @@ See [LAB_FORMAT.md](LAB_FORMAT.md). A lab is JSON. A share link is the same JSON
 
 ### Pages and routing
 
-`lib/router.svelte.ts` is a small router. `/` is the app. The information pages, the guide and the library are under `/about`, `/guide` and `/library`. Each page is a component in `pages/`. The single feature list in `lib/features.ts` feeds the landing page, the About page, the Changes page and chapter 1 of the guide, so they agree.
+`lib/router.svelte.ts` is a small router. `/` is the app. The information pages, the guide and the library are under `/about`, `/guide` and `/library`. Each page is a component in `pages/`. The feature list and the course topics are in `lib/features.ts`. The project page under `/about` reads the list, and the front page reads the topics.
 
 ### Offline use
 

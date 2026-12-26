@@ -1,7 +1,6 @@
 /**
- * What Hopwise can do, in one place. The landing page, the About page, the change list and the
- * first chapter of the guide all read this list, so they cannot disagree about what is built.
- * Change a line here when a feature is added.
+ * What Hopwise can do, in one place. The project page reads the list of features, and the front
+ * page reads the course topics. Change a line here when a feature is added.
  */
 
 export interface Feature {

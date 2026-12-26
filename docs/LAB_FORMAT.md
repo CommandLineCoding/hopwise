@@ -45,9 +45,9 @@ Other fields appear only where they apply.
 | `config` | PC, laptop, server | `ip`, `mask`, `gateway`, `dns`, and `dhcp` when the address comes from a server. |
 | `ports` | hub, router | The port count. |
 | `serial` | router | The number of serial ports, named `s0/0` and up. |
-| `router` | router | Interface addresses, sub-interfaces, static routes, RIP and OSPF settings, and access lists. |
+| `router` | router | Interface addresses, sub-interfaces, static routes, RIP and OSPF settings, and access lists. `config` holds, as command lines, the settings made at the prompt that have no field of their own, such as descriptions, DHCP pools and NAT. |
 | `services` | server | What the server offers: DNS records, a DHCP pool, a web page and mail accounts. |
-| `switch` | switch | Ports that are shut down, VLANs, port modes and spanning tree. |
+| `switch` | switch | Ports that are shut down, VLANs, port modes and spanning tree. `config` holds descriptions, the Vlan1 address and the default gateway as command lines. |
 | `mail` | PC, laptop, server | The mail account. |
 | `wireless` | access point, laptop | The network name, the passphrase and the security. |
 | `home` | wireless router | The home network. |
