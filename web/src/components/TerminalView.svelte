@@ -4,7 +4,6 @@
   import '@xterm/xterm/css/xterm.css';
   import { onMount } from 'svelte';
   import { settings } from '../lib/settings.svelte';
-  import { ws } from '../lib/app';
   import { sim } from '../lib/sim.svelte';
   import { tabComplete } from '../lib/tabcomplete';
 
@@ -190,9 +189,7 @@
 </script>
 
 <div class="terminal" bind:this={host} aria-label="Terminal"></div>
-{#if cli && ws.lab.device(id)?.kind === 'switch'}
-  <p class="help">Switch commands are a subset of Cisco IOS. Type ? after any word to see what can come next.</p>
-{:else if cli}
+{#if cli}
   <p class="help">Commands in the style of Cisco IOS. Press ? for the commands you can type, and Tab to finish a word.</p>
 {:else}
   <p class="help">Linux-style commands such as ip, ping, traceroute, nslookup, curl and dhclient. Type help for the list.</p>

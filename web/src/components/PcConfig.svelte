@@ -43,7 +43,8 @@
     if (snap?.config.dhcp !== true) return 'Press Apply to ask a DHCP server for an address.';
     if (dhcpState === 'bound') return 'This address came from a DHCP server.';
     if (dhcpState === 'failed') return 'No DHCP server answered. A server has to be on the same network, because a router does not pass DHCP requests on.';
-    return snap.link_up ? 'Waiting for an address.' : 'Connect a cable, and the PC will ask for an address.';
+    if (snap.link_up) return 'Waiting for an address.';
+    return device?.kind === 'laptop' && device.wireless ? 'Join a wireless network, and the laptop will ask for an address.' : 'Connect a cable, and the PC will ask for an address.';
   });
 
   function setField(field: Field, value: string) {

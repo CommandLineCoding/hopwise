@@ -60,7 +60,7 @@
     </div>
     <div class="head">
       <strong>Devices not on the plan</strong>
-      <button class="btn" disabled={!editable || tray.length === 0} onclick={placeAll} title="Put each one where it is in the Logical view, 12 pixels to the metre">Place all from the Logical view</button>
+      <button class="btn" disabled={!editable || tray.length === 0} onclick={placeAll} title="Put each one where it is in the Logical view, 12 pixels to the metre">Place all devices from the Logical view</button>
     </div>
     {#if tray.length === 0}
       <p class="hint">Every device is on the plan.</p>
