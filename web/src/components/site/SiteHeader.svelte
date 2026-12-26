@@ -84,6 +84,7 @@
     color: var(--on-accent);
     font-size: 15px;
     font-weight: 600;
+    white-space: nowrap;
     text-decoration: none;
   }
   .open:hover {
@@ -94,7 +95,17 @@
       display: none;
     }
     .inner {
-      height: 64px;
+      flex-wrap: wrap;
+      height: auto;
+      min-height: 64px;
+      padding: 8px 16px;
+      row-gap: 8px;
+    }
+    nav {
+      flex-wrap: wrap;
+      gap: 12px;
+      min-width: 0;
+      max-width: 100%;
     }
     .open {
       height: 38px;
