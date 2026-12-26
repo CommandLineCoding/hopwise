@@ -1,8 +1,14 @@
 <script lang="ts">
   import { link } from '../../lib/router.svelte';
+  import { ISSUES_URL } from '../../lib/navigation';
 
   type Item = { label: string; href: string; external?: boolean };
-  let { links }: { links: Item[] } = $props();
+  const links: Item[] = [
+    { label: 'Contribute', href: '/about/contribute' },
+    { label: 'Changes', href: '/about/changes' },
+    { label: 'Privacy', href: '/about/privacy' },
+    { label: 'Report a problem', href: ISSUES_URL, external: true },
+  ];
 
   /** For example `Version 0.1.0, build 3f2a9c1`. */
   function buildLabel() {
@@ -47,6 +53,7 @@
   }
   nav {
     display: flex;
+    flex-wrap: wrap;
     gap: 24px;
   }
   .version {

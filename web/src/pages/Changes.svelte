@@ -19,11 +19,7 @@
       </ul>
     {/each}
   </Prose>
-  <SiteFooter links={[
-    { label: 'Contribute', href: '/about/contribute' },
-    { label: 'Changes', href: '/about/changes' },
-    { label: 'Privacy', href: '/about/privacy' },
-  ]} />
+  <SiteFooter />
 </div>
 
 <style>

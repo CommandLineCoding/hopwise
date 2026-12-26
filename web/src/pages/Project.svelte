@@ -33,7 +33,7 @@
     <table>
       <thead><tr><th>Item</th><th>Value</th></tr></thead>
       <tbody>
-        <tr><td>Hopwise</td><td class="mono">0.1</td></tr>
+        <tr><td>Hopwise</td><td class="mono">{__APP_VERSION__}</td></tr>
         <tr><td>Lab file format</td><td class="mono">{LAB_FORMAT_VERSION}</td></tr>
         <tr><td>Network engine</td><td>Rust, compiled to WebAssembly</td></tr>
       </tbody>
@@ -45,11 +45,7 @@
     <h2>License</h2>
     <p>Hopwise is released under the MIT license. To report a problem, <a href={ISSUES_URL} rel="noopener">open an issue on GitHub</a>.</p>
   </Prose>
-  <SiteFooter links={[
-    { label: 'Contribute', href: '/about/contribute' },
-    { label: 'Changes', href: '/about/changes' },
-    { label: 'Privacy', href: '/about/privacy' },
-  ]} />
+  <SiteFooter />
 </div>
 
 <style>

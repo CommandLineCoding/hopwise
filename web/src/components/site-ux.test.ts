@@ -38,9 +38,17 @@ describe('the header', () => {
   });
 
   it('is the one header of the library, the guide, the start page and the information pages', () => {
-    for (const file of ['../pages/Library.svelte', '../pages/Guide.svelte', './Start.svelte', '../pages/Landing.svelte', '../pages/Project.svelte', '../pages/Changes.svelte', '../pages/Privacy.svelte', '../pages/Contribute.svelte']) {
+    for (const file of ['../pages/Library.svelte', '../pages/Guide.svelte', './Start.svelte', '../pages/Landing.svelte', '../pages/Project.svelte', '../pages/Changes.svelte', '../pages/Privacy.svelte', '../pages/Contribute.svelte', '../pages/LabDetails.svelte']) {
       expect(source(file), file).toMatch(/<SiteHeader/);
       expect(source(file), file).not.toMatch(/<header class="bar"|<header class="top"/);
+    }
+  });
+});
+
+describe('the footer', () => {
+  it('has the same links on every page that shows it', () => {
+    for (const file of ['../pages/Landing.svelte', '../pages/Project.svelte', '../pages/Changes.svelte', '../pages/Privacy.svelte', '../pages/Contribute.svelte']) {
+      expect(source(file), file).toContain('<SiteFooter />');
     }
   });
 });

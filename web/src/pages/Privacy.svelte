@@ -24,11 +24,7 @@
     <h2>Cookies and tracking</h2>
     <p>Hopwise sets no cookies and uses no analytics or advertising scripts.</p>
   </Prose>
-  <SiteFooter links={[
-    { label: 'Contribute', href: '/about/contribute' },
-    { label: 'Changes', href: '/about/changes' },
-    { label: 'Privacy', href: '/about/privacy' },
-  ]} />
+  <SiteFooter />
 </div>
 
 <style>
