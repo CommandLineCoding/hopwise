@@ -38,8 +38,8 @@
     { id: 'inspect', icon: 'inspect', label: 'Inspect', key: 'I' },
     { id: 'delete', icon: 'delete', label: 'Delete', key: 'Del' },
     { id: 'note', icon: 'note', label: 'Add a note', key: 'N' },
-    { id: 'draw', icon: 'draw', label: 'Draw shapes', key: 'D' },
     { id: 'pdu', icon: 'simple-pdu', label: 'Send a simple PDU' },
+    { id: 'draw', icon: 'draw', label: 'Draw', key: 'D' },
   ];
 
   const shapeKinds: { id: ShapeKind; label: string }[] = [
