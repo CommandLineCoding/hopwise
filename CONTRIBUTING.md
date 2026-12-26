@@ -39,13 +39,13 @@ The version of `wasm-bindgen-cli` has to match the `wasm-bindgen` crate in `engi
 
 | Path | What is there |
 | --- | --- |
-| `engine/src/` | Devices (`pc.rs`, `router.rs`, `switch.rs` and others), the event queue and the network in `network.rs`, and the JSON command set in `api.rs`. |
+| `engine/src/` | Devices (`pc.rs`, `router.rs`, `switch.rs` and others), the event queue and the network in `network.rs`, and the JSON command set in `api/command.rs`. |
 | `engine/tests/` | One test file for each area, such as `ospf.rs` or `vlan.rs`. They drive the engine with JSON commands. This is the easiest place to start. |
 | `engine-wasm/` | The WebAssembly wrapper. It should stay thin. |
 | `web/src/lib/` | The lab model, file format, share links, guide text, library and the stores that the panels read. |
 | `web/src/components/` | Svelte components for the workspace. |
 | `web/src/pages/` | The information pages, the guide and the library. |
-| `labs/prebuilt/` | Labs that ship with the site. A lab here also needs an entry in `web/src/lib/library.ts`. |
+| `labs/prebuilt/` | Labs that ship with the site. A lab here also needs an entry in `web/src/lib/library-catalog.ts`. |
 | `docs/` | Architecture, the lab file format and the engine commands. |
 
 ## Before you open a pull request

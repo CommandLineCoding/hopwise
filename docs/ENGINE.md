@@ -1,6 +1,6 @@
 # Engine commands
 
-The page controls the engine with JSON commands. Each command is an object with a `cmd` field, and the reply is an object with `"ok": true` and any result fields, or `{"ok": false, "error": "..."}`. The full list is the `Command` enum in `engine/src/api.rs`. The TypeScript side is in `web/src/lib/engine/protocol.ts` and `web/src/lib/sim.svelte.ts`.
+The page controls the engine with JSON commands. Each command is an object with a `cmd` field, and the reply is an object with `"ok": true` and any result fields, or `{"ok": false, "error": "..."}`. The full list is the `Command` enum in `engine/src/api/command.rs`. The TypeScript side is in `web/src/lib/engine/protocol.ts` and `web/src/lib/sim.svelte.ts`.
 
 ```json
 {"cmd": "add_device", "id": 1, "kind": "pc", "name": "PC0"}
@@ -19,6 +19,7 @@ The page controls the engine with JSON commands. Each command is an object with 
 | Routers | `set_interface`, `set_subinterface`, `remove_subinterface`, `add_static_route`, `remove_static_route`, `set_rip`, `set_ospf`, `set_acls`, `set_port_forwards` |
 | Home routers and the cloud | `set_home_router`, `set_home_pool`, `make_home`, `set_cloud` |
 | Cables | `set_link`, `set_cable_length`, `drop_frames` |
+| Saved settings | `set_config_lines` |
 | Terminal | `terminal`, `interrupt`, `prompt`, `probe` |
 | PDUs and tables | `send_pdu`, `clear_pdus`, `clear_arp`, `clear_traffic`, `snapshot` |
 | Simulation mode | `record`, `step`, `back`, `event_log`, `event_detail` |
@@ -60,7 +61,7 @@ Each file covers one area (`ospf.rs`, `vlan.rs`, `dns.rs` and so on). When you a
 
 ## Adding a command
 
-1. Add a variant to `Command` in `engine/src/api.rs` and handle it in `Network::apply`.
+1. Add a variant to `Command` in `engine/src/api/command.rs` and handle it in `Network::apply` in `engine/src/api.rs`.
 2. Add the matching type to `web/src/lib/engine/protocol.ts` if the page reads the reply.
 3. Add a test in `engine/tests/`.
 4. Rebuild the engine with `./scripts/build-wasm.sh`.

@@ -45,7 +45,7 @@ The lab library:
 
 - A Linux-style terminal on PCs, laptops and servers, and a command line in the style of Cisco IOS on routers and switches, with traceroute, OSPF options, DHCP pools and NAT on routers and an address on VLAN 1 for switches.
 - Realtime mode with frames moving on the cables, and Simulation mode with an event list, stepping forward and back, the layers and headers of each PDU, and a capture on any cable.
-- Tables and a traffic list on each device, simple PDUs, notes and drawings on the canvas, undo and redo.
+- Tables and a traffic list on each device, simple PDUs, notes and drawings on the canvas, selecting several devices, copy and paste, undo and redo.
 - A Physical view with rooms, a floor plan, cable lengths with the 100 m copper limit, Wi-Fi range in metres and equipment racks.
 - Guided labs with checks, lab notes, and a printable lab report.
 - Save and open `.clc` files, share links, a picture of the canvas, and a copy kept in the browser in case the tab closes.
@@ -92,7 +92,7 @@ cd web && pnpm check && pnpm test && pnpm build && pnpm size
 | `engine/` | The simulation, in Rust. A queue of timed events, devices, protocols and the command lines. It has no clock of its own. |
 | `engine-wasm/` | The WebAssembly entry point. It takes commands as JSON strings and returns JSON, so no engine types cross into JavaScript. |
 | `web/` | The app: Svelte for the panels and dialogs, PixiJS for the canvas, xterm.js for the terminal. |
-| `labs/prebuilt/` | Labs shipped with the site. Each one has an entry in `web/src/lib/library.ts` with its description and tasks. |
+| `labs/prebuilt/` | Labs shipped with the site. Each one has an entry in `web/src/lib/library-catalog.ts` with its description and tasks. |
 | `labs/community/` | Labs added by pull request. See the README in that folder. |
 | `scripts/` | The build script for the engine. |
 | `docs/` | How the parts fit together, the lab file format and the engine commands. |
