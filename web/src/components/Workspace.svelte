@@ -31,13 +31,21 @@
   import { guided } from '../lib/guided.svelte';
   import { copyPicture } from '../lib/files';
   import type { UiIconName } from '../lib/uiicons';
+  import type { ShapeKind } from '../lib/types';
 
   const tools: { id: Tool; icon: UiIconName; label: string; key?: string }[] = [
     { id: 'select', icon: 'select', label: 'Select', key: 'V' },
     { id: 'inspect', icon: 'inspect', label: 'Inspect', key: 'I' },
     { id: 'delete', icon: 'delete', label: 'Delete', key: 'Del' },
     { id: 'note', icon: 'note', label: 'Add a note', key: 'N' },
+    { id: 'draw', icon: 'draw', label: 'Draw shapes', key: 'D' },
     { id: 'pdu', icon: 'simple-pdu', label: 'Send a simple PDU' },
+  ];
+
+  const shapeKinds: { id: ShapeKind; label: string }[] = [
+    { id: 'rect', label: 'Rectangle' },
+    { id: 'ellipse', label: 'Ellipse' },
+    { id: 'line', label: 'Line' },
   ];
 
   let menu: HTMLDivElement;
@@ -156,6 +164,7 @@
     } else if (key === 'v') ws.setTool('select');
     else if (key === 'i') ws.setTool('inspect');
     else if (key === 'n') ws.setTool('note');
+    else if (key === 'd') ws.setTool('draw');
     else if (key === 'c') ws.chooseConnection('auto');
     else if (key === 'delete' || key === 'backspace') ws.deleteSelection();
     else if (event.key === '?') ui.open({ kind: 'shortcuts' });
@@ -316,6 +325,13 @@
         onclick={() => chooseTool(t.id)}
       ><Icon name={t.icon} />{#if settings.toolLabels}<span class="name">{t.label}</span>{#if t.key}<kbd>{t.key}</kbd>{/if}{/if}</button>
     {/each}
+    {#if ws.tool === 'draw'}
+      <div class="shapes island" role="group" aria-label="Shape to draw">
+        {#each shapeKinds as s (s.id)}
+          <button class={['shape', { on: ws.shapeKind === s.id }]} aria-pressed={ws.shapeKind === s.id} onclick={() => (ws.shapeKind = s.id)}>{s.label}</button>
+        {/each}
+      </div>
+    {/if}
   </div>
   {/if}
 
@@ -635,6 +651,33 @@
   }
   .tools.labelled {
     width: 176px;
+  }
+  .shapes {
+    position: absolute;
+    right: calc(100% + 8px);
+    bottom: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    padding: 5px;
+  }
+  .shape {
+    height: 32px;
+    padding: 0 12px;
+    border: 0;
+    border-radius: 7px;
+    background: transparent;
+    color: var(--text);
+    font-size: 13px;
+    text-align: left;
+    white-space: nowrap;
+  }
+  .shape:hover {
+    background: var(--surface-2);
+  }
+  .shape.on {
+    background: var(--surface-3);
+    color: var(--accent);
   }
   .tool {
     position: relative;
