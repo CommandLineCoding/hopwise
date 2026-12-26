@@ -2,6 +2,7 @@ import menu from '../assets/icons/menu.svg?raw';
 import select from '../assets/icons/select.svg?raw';
 import inspect from '../assets/icons/inspect.svg?raw';
 import del from '../assets/icons/delete.svg?raw';
+import draw from '../assets/icons/draw.svg?raw';
 import note from '../assets/icons/note.svg?raw';
 import simplePdu from '../assets/icons/simple-pdu.svg?raw';
 import close from '../assets/icons/close.svg?raw';
@@ -19,6 +20,7 @@ export const uiIcons = {
   inspect,
   delete: del,
   note,
+  draw,
   'simple-pdu': simplePdu,
   close,
   undo,
