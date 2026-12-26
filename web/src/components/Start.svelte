@@ -47,7 +47,7 @@
       <aside class="guided">
         <div>
           <h2>Your first ping</h2>
-          <p>Start a new lab with the tips on. Place two PCs and a switch, connect them, set the addresses, then ping and watch ARP go out first.</p>
+          <p>Opens the guided lab with the tips on. Place two PCs and a switch, connect them, set the addresses, then ping and watch ARP go out first.</p>
         </div>
         <button class="btn primary" onclick={openFirstPing}>Start</button>
       </aside>
@@ -58,7 +58,7 @@
       {#if recent.length === 0}
         <div class="none">
           <strong>No labs yet</strong>
-          <span>Start a new lab, open an example, or drop a .clc file on this page.</span>
+          <span>Start a new lab, open one of the labs below, or drop a .clc file on this page.</span>
         </div>
       {:else}
         <table>
@@ -115,11 +115,11 @@
 <style>
   .page {
     min-height: 100%;
-    padding: 16px 16px 48px;
+    padding: 0 0 48px;
     background: var(--canvas);
   }
   .card {
-    width: min(1008px, 100%);
+    width: min(1008px, calc(100% - 32px));
     margin: 40px auto 0;
     padding: 28px 32px 28px;
     box-shadow: none;
