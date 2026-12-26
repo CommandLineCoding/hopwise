@@ -208,6 +208,12 @@ table.data {
   font-size: 13px;
 }
 
+/* A space between columns, so a full cell does not run into the next one. */
+table.data th + th,
+table.data td + td {
+  padding-left: 8px;
+}
+
 table.data th {
   padding: 4px 0;
   text-align: left;

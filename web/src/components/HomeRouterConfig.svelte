@@ -122,10 +122,12 @@
 </script>
 
 <form class="home" onsubmit={(e) => { e.preventDefault(); void rename(); }}>
-  <label class="label" for="home-name">Name</label>
-  <div class="inline">
-    <input id="home-name" class="field" style:font-family="var(--font-ui)" bind:value={name} maxlength="24" disabled={locked} />
-    <button type="submit" class="btn" disabled={name.trim() === device?.name || locked}>Rename</button>
+  <div>
+    <label class="label" for="home-name">Name</label>
+    <div class="inline">
+      <input id="home-name" class="field" style:font-family="var(--font-ui)" bind:value={name} maxlength="24" disabled={locked} />
+      <button type="submit" class="btn" disabled={name.trim() === device?.name || locked}>Rename</button>
+    </div>
   </div>
   {#if nameProblem}<p class="problem" role="alert">{nameProblem}</p>{/if}
 </form>
