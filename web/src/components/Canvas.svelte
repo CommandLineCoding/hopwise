@@ -13,7 +13,7 @@
   import { ui } from '../lib/ui.svelte';
   import { sim } from '../lib/sim.svelte';
   import { settings } from '../lib/settings.svelte';
-  import { isHost, type DeviceKind, type LabDevice, type LabLink, type LabNote } from '../lib/types';
+  import { isHost, type DeviceKind, type LabDevice, type LabLink, type LabNote, type LabShape } from '../lib/types';
 
   const GRID_STEP = GRID;
   let announcement = $state('');
@@ -35,6 +35,7 @@
           ws.selected = id;
           ws.selectedLink = null;
           ws.selectedNote = null;
+          ws.selectedShape = null;
           menu = { id, x: at.x, y: at.y };
           return;
         }
@@ -47,6 +48,7 @@
       deviceClick(id) {
         ws.selectedLink = null;
         ws.selectedNote = null;
+        ws.selectedShape = null;
         ws.openPanel(id);
       },
       deviceDragStart(id) {
@@ -55,6 +57,7 @@
         if (!ws.group.includes(id)) ws.selected = id;
         ws.selectedLink = null;
         ws.selectedNote = null;
+        ws.selectedShape = null;
       },
       deviceMoved(id, x, y) {
         ws.moveSelection(id, x, y);
@@ -71,6 +74,7 @@
         menu = null;
         ws.selected = null;
         ws.selectedNote = null;
+        ws.selectedShape = null;
         ws.selectedLink = id;
         linkMenu = { id, x: at.x, y: at.y };
       },
@@ -85,6 +89,7 @@
           ws.selectedLink = id;
           ws.selected = null;
           ws.selectedNote = null;
+          ws.selectedShape = null;
         }
       },
       note(id, action) {
@@ -95,6 +100,7 @@
             return;
           }
           ws.selectedNote = id;
+          ws.selectedShape = null;
           ws.selected = null;
           ws.selectedLink = null;
         } else if (action === 'edit') {
@@ -103,6 +109,20 @@
       },
       noteMoved(id, x, y) {
         ws.moveNote(id, x, y);
+      },
+      shape(id, action) {
+        menu = null;
+        if (action === 'dragStart') ws.beginShapeDrag();
+        else if (ws.tool === 'delete') ws.removeShape(id);
+        else selectShape(id);
+      },
+      shapeMoved(id, dx, dy) {
+        ws.moveShape(id, dx, dy);
+      },
+      shapeDrawn(from, to) {
+        const kind = ws.shapeKind;
+        ws.setTool('select');
+        ws.addShape(kind, from.x, from.y, to.x, to.y);
       },
       empty(world, at) {
         menu = null;
@@ -116,6 +136,7 @@
           ws.setTool('select');
           if (!note) return;
           ws.selectedNote = note.id;
+          ws.selectedShape = null;
           void tick().then(() => startEditNote(note.id, true));
           return;
         }
@@ -123,6 +144,7 @@
         ws.selected = null;
         ws.selectedLink = null;
         ws.selectedNote = null;
+        ws.selectedShape = null;
         void at;
       },
       zoomChanged(zoom) {
@@ -191,6 +213,10 @@
       group: [...ws.group],
       selectedLink: ws.selectedLink,
       selectedNote: ws.selectedNote,
+      shapes: $state.snapshot(ws.lab.shapes) as LabShape[],
+      selectedShape: ws.selectedShape,
+      drawing: ws.tool === 'draw' && ws.connection === 'none' && !ws.placing ? ws.shapeKind : null,
+      shapeTarget: (ws.tool === 'select' || ws.tool === 'delete') && ws.connection === 'none' && !ws.placing,
       showPortNames: settings.portNames,
       grid: settings.grid,
       snap: settings.snap,
@@ -224,7 +250,7 @@
     if (ws.placing) s.setCursor('copy');
     else if (ws.connection !== 'none') s.setCursor('crosshair');
     else if (ws.tool === 'delete') s.setCursor('not-allowed');
-    else if (ws.tool === 'note' || ws.tool === 'pdu') s.setCursor('crosshair');
+    else if (ws.tool === 'note' || ws.tool === 'pdu' || ws.tool === 'draw') s.setCursor('crosshair');
     else s.setCursor('default');
   });
 
@@ -324,6 +350,30 @@
       ws.selected = d.id;
       returnTo = event.currentTarget as HTMLElement;
       menu = { id: d.id, x: at.x, y: at.y };
+    }
+  }
+
+  function selectShape(id: number) {
+    ws.resetSelection();
+    ws.selectedShape = id;
+  }
+
+  const shapeNames = { rect: 'Rectangle', ellipse: 'Ellipse', line: 'Line' };
+
+  function shapeKey(event: KeyboardEvent, shape: LabShape) {
+    const step = event.shiftKey ? GRID_STEP * 4 : GRID_STEP;
+    const moves: Record<string, [number, number]> = { ArrowLeft: [-step, 0], ArrowRight: [step, 0], ArrowUp: [0, -step], ArrowDown: [0, step] };
+    if (moves[event.key]) {
+      event.preventDefault();
+      if (ws.blockedByReadOnly()) return;
+      ws.beginShapeDrag();
+      ws.moveShape(shape.id, ...moves[event.key]);
+      announcement = `${shapeNames[shape.kind]} moved`;
+    } else if (event.key === 'Delete' || event.key === 'Backspace') {
+      event.preventDefault();
+      event.stopPropagation();
+      ws.removeShape(shape.id);
+      announcement = `${shapeNames[shape.kind]} deleted`;
     }
   }
 
@@ -432,6 +482,10 @@
 
   /** Esc closes an open menu and does nothing else, so a selection is not lost with it. */
   function closeMenuOnEscape(event: KeyboardEvent) {
+    if (event.key === 'Escape' && scene?.cancelDraw()) {
+      event.stopPropagation();
+      return;
+    }
     if (event.key !== 'Escape' || (!menu && !linkMenu)) return;
     event.stopPropagation();
     closeMenu();
@@ -479,7 +533,12 @@
   <ul class="sr-only" aria-label="Devices in the lab. Enter opens a device, the arrow keys move it, C connects it, the menu key opens its menu, and Delete removes it.">
     {#each ws.lab.devices as d (d.id)}
       <li>
-        <button data-device={d.id} onfocus={() => { ws.selected = d.id; ws.selectedLink = null; ws.selectedNote = null; }} onclick={() => ws.openPanel(d.id)} onkeydown={(e) => deviceKey(e, d)}>{describeDevice(d, ws.lab.linksOf(d.id), sim.linkUp)}</button>
+        <button data-device={d.id} onfocus={() => { ws.selected = d.id; ws.selectedLink = null; ws.selectedNote = null; ws.selectedShape = null; }} onclick={() => ws.openPanel(d.id)} onkeydown={(e) => deviceKey(e, d)}>{describeDevice(d, ws.lab.linksOf(d.id), sim.linkUp)}</button>
+      </li>
+    {/each}
+    {#each ws.lab.shapes as shape, i (shape.id)}
+      <li>
+        <button onfocus={() => selectShape(shape.id)} onkeydown={(e) => shapeKey(e, shape)}>{shapeNames[shape.kind]} drawing {i + 1}</button>
       </li>
     {/each}
     <li><button onclick={() => ui.open({ kind: 'connect' })} disabled={ws.lab.devices.length < 2 || ws.lab.readOnly}>Connect two devices</button></li>
