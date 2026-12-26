@@ -1,7 +1,7 @@
 import { baseName } from './kinds';
 import { portNames } from './ports';
 import { newLabId } from './storage';
-import { isHost, type Guide, type DeviceKind, type IpSettings, type LabData, type LabDevice, type LabLink, type LabNote, type RouterSettings, type ServerServices, type SwitchSettings, type WirelessSettings, type HomeSettings, type CloudSettings, type MailAccount, type Physical, type Rack, type Room, type Spot } from './types';
+import { isHost, type Guide, type DeviceKind, type IpSettings, type LabData, type LabDevice, type LabLink, type LabNote, type LabShape, type ShapeKind, type RouterSettings, type ServerServices, type SwitchSettings, type WirelessSettings, type HomeSettings, type CloudSettings, type MailAccount, type Physical, type Rack, type Room, type Spot } from './types';
 import { emptyPhysical, switchIsEmpty, emptyCloud, emptyHome, emptyIp, emptyRouter, emptyServices, emptyWireless } from './types';
 
 const HISTORY_LIMIT = 100;
@@ -14,6 +14,7 @@ export class LabStore {
   devices = $state<LabDevice[]>([]);
   links = $state<LabLink[]>([]);
   notes = $state<LabNote[]>([]);
+  shapes = $state<LabShape[]>([]);
   nextId = 1;
   guide = $state<Guide | undefined>(undefined);
   labNotes = $state('');
@@ -36,6 +37,7 @@ export class LabStore {
       devices: this.devices,
       links: this.links,
       notes: this.notes,
+      ...(this.shapes.length > 0 ? { shapes: this.shapes } : {}),
       nextId: this.nextId,
       ...(this.guide ? { guide: this.guide } : {}),
       ...(this.labNotes ? { labNotes: this.labNotes } : {}),
@@ -49,6 +51,7 @@ export class LabStore {
     this.devices = data.devices;
     this.links = data.links;
     this.notes = data.notes;
+    this.shapes = data.shapes ?? [];
     this.nextId = data.nextId;
     this.guide = data.guide;
     this.labNotes = data.labNotes ?? '';
@@ -128,6 +131,7 @@ export class LabStore {
     this.devices = data.devices;
     this.links = data.links;
     this.notes = data.notes;
+    this.shapes = data.shapes ?? [];
     this.nextId = data.nextId;
     this.physical = data.physical;
     this.unsaved = true;
@@ -406,5 +410,27 @@ export class LabStore {
 
   removeNote(id: number) {
     this.notes = this.notes.filter((n) => n.id !== id);
+  }
+
+  // Shapes
+
+  addShape(kind: ShapeKind, x1: number, y1: number, x2: number, y2: number): LabShape {
+    const shape: LabShape = { id: this.nextId++, kind, x1, y1, x2, y2 };
+    this.shapes.push(shape);
+    return shape;
+  }
+
+  moveShape(id: number, dx: number, dy: number) {
+    const s = this.shapes.find((shape) => shape.id === id);
+    if (s) {
+      s.x1 += dx;
+      s.y1 += dy;
+      s.x2 += dx;
+      s.y2 += dy;
+    }
+  }
+
+  removeShape(id: number) {
+    this.shapes = this.shapes.filter((s) => s.id !== id);
   }
 }
