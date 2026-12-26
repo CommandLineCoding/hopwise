@@ -14,7 +14,7 @@ export const chapter3: Chapter = {
       blocks: [
         {
           t: 'p',
-          text: 'Clicking a device opens its panel on the right. A PC has six tabs: Config, Terminal, Browser, Mail, Tables and Traffic. A switch has Config, CLI, Tables and Traffic. A hub has Info and Traffic. A router has Config, CLI, Tables and Traffic. A server has Config, Services, Terminal, Browser, Mail and Traffic. A laptop has the tabs of a PC, with a Wireless tab as well when it has a radio. An access point and a wireless router have Config, Wireless, Tables and Traffic. The Internet cloud has Config and Traffic. A bridge has Config, Tables and Traffic. The Config tab of a switch holds its name, its VLANs, the mode of each port and spanning tree. A switch has no address to set. It learns where devices are from the frames it sees. Close the panel with the cross at its top right.',
+          text: 'Clicking a device opens its panel on the right. A PC has six tabs: Config, Terminal, Browser, Mail, Tables and Traffic. A switch has Config, CLI, Tables and Traffic. A hub has Info and Traffic. A router has Config, CLI, Tables and Traffic. A server has Config, Services, Terminal, Browser, Mail and Traffic. A laptop has the tabs of a PC, with a Wireless tab as well when it has a radio. An access point and a wireless router have Config, Wireless, Tables and Traffic. The Internet cloud has Config and Traffic. A bridge has Config, Tables and Traffic. The Config tab of a switch holds its name, its VLANs, the mode of each port and spanning tree. A switch needs no address to do its work, because it learns where devices are from the frames it sees. An address for the switch itself is set at its command line (section 3.9). Close the panel with the cross at its top right.',
         },
       ],
     },
@@ -95,7 +95,7 @@ export const chapter3: Chapter = {
         },
         {
           t: 'p',
-          text: 'Open the Config tab of a router to set the addresses, switch an interface off, and add static routes. A static route names a network and a next hop. It goes into the routing table only when the next hop is on a network the router is connected to. Choose Apply to send the changes.',
+          text: 'Open the Config tab of a router to set the addresses, switch an interface off, and add static routes. A static route added here names a network and a next hop. It goes into the routing table only when the next hop is on a network the router is connected to. At the command line a route can name an interface instead (section 3.6). Choose Apply to send the changes.',
         },
         {
           t: 'p',
@@ -193,7 +193,7 @@ export const chapter3: Chapter = {
       blocks: [
         {
           t: 'p',
-          text: 'A server has a Services tab. Turn DHCP on, enter the first address of the pool and how many addresses it holds, and the server hands them out. The server needs its own address first, and the pool has to be inside the same network. The server gives each client its own mask and its own default gateway, and never hands out its own address or the gateway.',
+          text: 'A server has a Services tab. Turn DHCP on, enter the first address of the pool and how many addresses it holds, and the server hands them out. The server needs its own address first, and the pool has to be inside the same network. A router can hand out addresses too, from a pool set at its command line (section 3.6). The server gives each client its own mask and its own default gateway, and never hands out its own address or the gateway.',
         },
         {
           t: 'p',
@@ -205,7 +205,7 @@ export const chapter3: Chapter = {
         },
         {
           t: 'p',
-          text: 'A router does not forward a broadcast, and there is no relay in this version. A server has to be on the same network as the clients it serves. A client that gets no answer tries three times, two seconds apart, and then reports that no server answered.',
+          text: 'A router does not forward a broadcast, and there is no relay (`ip helper-address`) in this version. A server, or a router with a pool, has to be on the same network as the clients it serves. A client that gets no answer tries three times, two seconds apart, and then reports that no server answered.',
         },
       ],
     },
@@ -243,7 +243,7 @@ export const chapter3: Chapter = {
           rows: [
             ['show mac address-table', 'Lists the MAC addresses the switch has learned, with the port of each. The Tables tab shows the same list.'],
             ['show interfaces status', 'Lists every port as connected, notconnect or disabled, with its speed.'],
-            ['show running-config', 'Prints the host name and the ports that are shut down.'],
+            ['show running-config', 'Prints the settings as commands: the host name, spanning tree, VLANs, ports and the Vlan1 address.'],
             ['clear mac address-table dynamic', 'Forgets every learned address, so the next frames are flooded again.'],
             ['hostname NAME', 'Renames the switch.'],
             ['write memory, wr, copy running-config startup-config', 'Accepted. They say that Hopwise saves the lab by itself.'],
@@ -268,7 +268,7 @@ export const chapter3: Chapter = {
         },
         {
           t: 'p',
-          text: 'Ports are named like fa0/1 or g0/1, and the long forms such as `FastEthernet0/1` work too. The host name, the ports that are shut down, the VLANs, the port modes and the spanning tree settings are saved with the lab.',
+          text: 'Ports are named like fa0/1 or g0/1, and the long forms such as `FastEthernet0/1` work too. The host name, the ports that are shut down, the VLANs, the port modes, the spanning tree settings, the port descriptions, the Vlan1 address and the default gateway are saved with the lab.',
         },
       ],
     },
@@ -379,7 +379,7 @@ export const chapter3: Chapter = {
         },
         {
           t: 'p',
-          text: 'Left out: there is no designated router, so on a cable with several routers every pair becomes a neighbour. There is no database description exchange, acknowledgement or LSA ageing. They are left out to keep OSPF simple. The router ID is the highest address of the router when OSPF starts, and it cannot be set. Costs cannot be changed, and there is one area.',
+          text: 'Left out: there is no designated router, so on a cable with several routers every pair becomes a neighbour. There is no database description exchange, acknowledgement or LSA ageing. They are left out to keep OSPF simple. The router ID is the highest address of the router when OSPF starts, unless `router-id` sets it. The cost of an interface can be set with `ip ospf cost` (section 3.6). There is only one area.',
         },
       ],
     },
@@ -500,7 +500,7 @@ export const chapter3: Chapter = {
   ],
   summary: [
     'A PC has Config, Terminal, Browser, Mail, Tables and Traffic tabs. A switch has Config, CLI, Tables and Traffic.',
-    'The PC terminal accepts ip, arp, ping, nslookup, curl, dhclient, hostname, clear and help.',
+    'The PC terminal accepts ip, arp, ping, traceroute, nslookup, curl, dhclient, hostname, clear and help.',
     'The ARP cache and the MAC address table fill as traffic moves, and old entries expire.',
     'A router has an address on each port, a routing table, static routes you add yourself, RIP, and a command line in the style of Cisco IOS.',
   ],
