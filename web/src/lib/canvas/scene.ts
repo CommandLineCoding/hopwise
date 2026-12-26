@@ -20,7 +20,8 @@ import {
 import type { Caption, Transit } from '../sim.svelte';
 import { dashed, FONT, makeText, readColors, svgToCanvas, zigzag, type Colors } from './paint';
 import { devicesInBox, type SceneHandlers, type SceneModel, type ScreenPoint } from './model';
-import type { LabDevice, LabLink } from '../types';
+import { bigEnough, shapeAt, shapeCorners, shapeOutline } from './shapes';
+import type { LabDevice, LabLink, ShapeKind } from '../types';
 
 export { GRID, devicesInBox, type SceneHandlers, type SceneModel, type ScreenPoint };
 const MIN_ZOOM = 0.25;
@@ -40,6 +41,7 @@ export class Scene {
   private app = new Application();
   private world = new Container();
   private grid: TilingSprite | null = null;
+  private shapeLayer = new Graphics();
   private cables = new Graphics();
   private overlay = new Graphics();
   private dots = new Graphics();
@@ -57,7 +59,9 @@ export class Scene {
   private host: HTMLElement;
   private pointerWorld: Pt = { x: 0, y: 0 };
   private panning: { start: ScreenPoint; origin: Pt; moved: boolean } | null = null;
-  private dragging: { id: number; grab: Pt; started: boolean; start: ScreenPoint; kind: 'device' | 'note' } | null = null;
+  private dragging: { id: number; grab: Pt; started: boolean; start: ScreenPoint; kind: 'device' | 'note' | 'shape'; at?: Pt } | null = null;
+  /** The shape being drawn, from where the drag began to where the pointer is, in world coordinates. */
+  private sketch: { kind: ShapeKind; from: Pt; to: Pt } | null = null;
   private lastClick = { id: -1, at: 0 };
   /** The box being drawn with Shift and a drag, from corner to corner, in world coordinates. */
   private boxing: { from: Pt; to: Pt } | null = null;
@@ -99,8 +103,8 @@ export class Scene {
     stage.on('pointerupoutside', (e) => this.onUp(e));
 
     // These layers only draw. Left as they are, a Graphics drawn over a device swallows its clicks.
-    for (const layer of [this.cables, this.labelLayer, this.dots, this.overlay, this.captionLayer]) layer.eventMode = 'none';
-    this.world.addChild(this.cables, this.noteLayer, this.labelLayer, this.deviceLayer, this.dots, this.overlay, this.markerLayer, this.captionLayer);
+    for (const layer of [this.shapeLayer, this.cables, this.labelLayer, this.dots, this.overlay, this.captionLayer]) layer.eventMode = 'none';
+    this.world.addChild(this.shapeLayer, this.cables, this.noteLayer, this.labelLayer, this.deviceLayer, this.dots, this.overlay, this.markerLayer, this.captionLayer);
     stage.addChild(this.world);
     await this.buildGrid();
     this.app.ticker.add(() => this.frame());
@@ -198,6 +202,7 @@ export class Scene {
     this.updateGrid();
     this.syncDevices(model, textures);
     this.syncNotes(model);
+    this.drawShapes(model);
     this.drawCables(model);
     this.drawOverlay();
     this.drawMarker(model);
@@ -286,6 +291,30 @@ export class Scene {
       view.hitArea = new Rectangle(0, 0, w, h);
       view.position.set(n.x, n.y);
     }
+  }
+
+  private trace(g: Graphics, path: Pt[]) {
+    g.moveTo(path[0].x, path[0].y);
+    for (const p of path.slice(1)) g.lineTo(p.x, p.y);
+  }
+
+  /** Drawings lie under everything else, in a thin neutral line. */
+  private drawShapes(model: SceneModel) {
+    const g = this.shapeLayer;
+    g.clear();
+    for (const s of model.shapes) {
+      this.trace(g, shapeOutline(s));
+      if (s.kind !== 'line') g.fill({ color: this.colors.text2, alpha: 0.04 });
+      g.stroke({ width: 1.25, color: this.colors.text2 });
+    }
+  }
+
+  /** Drops a shape that is half drawn. True when there was one. */
+  cancelDraw(): boolean {
+    if (!this.sketch) return false;
+    this.sketch = null;
+    this.drawOverlay();
+    return true;
   }
 
   private routes = new Map<number, Pt[]>();
@@ -485,6 +514,19 @@ export class Scene {
       dashed(g, [{ x, y }, { x: x + w, y }, { x: x + w, y: y + h }, { x, y: y + h }, { x, y }], 5, 3);
       g.stroke({ width: 1.25, color: this.colors.accent });
     }
+    const chosen = model.shapes.find((s) => s.id === model.selectedShape);
+    if (chosen) {
+      this.trace(g, shapeOutline(chosen));
+      g.stroke({ width: 2, color: this.colors.accent });
+      const [a, b] = shapeCorners([chosen]);
+      const handles = chosen.kind === 'line' ? [a, b] : [a, b, { x: a.x, y: b.y }, { x: b.x, y: a.y }];
+      for (const h of handles) g.roundRect(h.x - 4, h.y - 4, 8, 8, 2).fill(this.colors.surface).stroke({ width: 1.25, color: this.colors.accent });
+    }
+    const sketch = this.sketch;
+    if (sketch) {
+      dashed(g, shapeOutline({ kind: sketch.kind, x1: sketch.from.x, y1: sketch.from.y, x2: sketch.to.x, y2: sketch.to.y }), 5, 3);
+      g.stroke({ width: 1.25, color: this.colors.accent });
+    }
     const from = model.cableFrom ? model.devices.find((d) => d.id === model.cableFrom?.device) : undefined;
     const pdu = model.pduFrom !== null ? model.devices.find((d) => d.id === model.pduFrom) : undefined;
     const start = from ?? pdu;
@@ -586,7 +628,7 @@ export class Scene {
   // Pointer handling
 
   private onDeviceDown(id: number, e: FederatedPointerEvent) {
-    if (e.button === 2) return;
+    if (e.button === 2 || this.model?.drawing) return;
     e.stopPropagation();
     const d = this.model?.devices.find((x) => x.id === id);
     if (!d) return;
@@ -602,7 +644,7 @@ export class Scene {
   }
 
   private onNoteDown(id: number, e: FederatedPointerEvent) {
-    if (e.button === 2) return;
+    if (e.button === 2 || this.model?.drawing) return;
     e.stopPropagation();
     const n = this.model?.notes.find((x) => x.id === id);
     if (!n) return;
@@ -621,6 +663,12 @@ export class Scene {
   private onStageDown(e: FederatedPointerEvent) {
     const world = this.worldOf({ x: e.global.x, y: e.global.y });
     const model = this.model;
+    if (model?.drawing) {
+      if (e.button === 2) return;
+      const from = this.snap(world);
+      this.sketch = { kind: model.drawing, from, to: from };
+      return;
+    }
     if (model) {
       for (const link of model.links) {
         const path = this.pathFor(link, model);
@@ -636,6 +684,15 @@ export class Scene {
       this.boxing = { from: world, to: world };
       return;
     }
+    const shape = model?.shapeTarget ? shapeAt(model.shapes, world, 6 / this.zoom + 2) : null;
+    if (shape) {
+      this.handlers.shape(shape.id, 'click');
+      if (model?.draggable) {
+        const at = { x: shape.x1, y: shape.y1 };
+        this.dragging = { id: shape.id, grab: { x: world.x - at.x, y: world.y - at.y }, started: false, start: { x: e.global.x, y: e.global.y }, kind: 'shape', at };
+      }
+      return;
+    }
     this.panning = { start: { x: e.global.x, y: e.global.y }, origin: { x: this.world.x, y: this.world.y }, moved: false };
   }
 
@@ -647,6 +704,11 @@ export class Scene {
       this.drawOverlay();
       return;
     }
+    if (this.sketch) {
+      this.sketch.to = this.snap(world);
+      this.drawOverlay();
+      return;
+    }
     const drag = this.dragging;
     if (drag) {
       const dx = e.global.x - drag.start.x;
@@ -655,11 +717,16 @@ export class Scene {
       if (!drag.started) {
         drag.started = true;
         if (drag.kind === 'device') this.handlers.deviceDragStart(drag.id);
-        else this.handlers.note(drag.id, 'dragStart');
+        else if (drag.kind === 'note') this.handlers.note(drag.id, 'dragStart');
+        else this.handlers.shape(drag.id, 'dragStart');
       }
       const target = this.snap({ x: world.x - drag.grab.x, y: world.y - drag.grab.y });
       if (drag.kind === 'device') this.handlers.deviceMoved(drag.id, target.x, target.y);
-      else this.handlers.noteMoved(drag.id, target.x, target.y);
+      else if (drag.kind === 'note') this.handlers.noteMoved(drag.id, target.x, target.y);
+      else if (drag.at) {
+        this.handlers.shapeMoved(drag.id, target.x - drag.at.x, target.y - drag.at.y);
+        drag.at = target;
+      }
       return;
     }
     const pan = this.panning;
@@ -676,6 +743,13 @@ export class Scene {
   }
 
   private onUp(e: FederatedPointerEvent) {
+    const sketch = this.sketch;
+    if (sketch) {
+      this.sketch = null;
+      this.drawOverlay();
+      if (bigEnough(sketch.kind, sketch.from, sketch.to)) this.handlers.shapeDrawn(sketch.from, sketch.to);
+      return;
+    }
     const box = this.boxing;
     if (box) {
       this.boxing = null;
@@ -735,7 +809,8 @@ export class Scene {
     // drawing, the tools are outside it too, so less room is kept on the right.
     const margin = { top: 90, right: this.panelBeside ? 32 : 100, bottom: this.dock + 38, left: 56 };
     const devices = this.model?.devices ?? [];
-    if (devices.length === 0) {
+    const corners = shapeCorners(this.model?.shapes ?? []);
+    if (devices.length === 0 && corners.length === 0) {
       this.zoom = 1;
       this.world.scale.set(1);
       this.world.position.set(0, 0);
@@ -743,12 +818,11 @@ export class Scene {
       this.handlers.zoomChanged(1);
       return;
     }
-    const xs = devices.map((d) => d.x);
-    const ys = devices.map((d) => d.y);
-    const minX = Math.min(...xs) - ICON_W;
-    const maxX = Math.max(...xs) + ICON_W;
-    const minY = Math.min(...ys) - ICON_H;
-    const maxY = Math.max(...ys) + ICON_H + 40;
+    // A device needs room for its icon and the text under it. A shape ends where its corners are.
+    const minX = Math.min(...devices.map((d) => d.x - ICON_W), ...corners.map((p) => p.x));
+    const maxX = Math.max(...devices.map((d) => d.x + ICON_W), ...corners.map((p) => p.x));
+    const minY = Math.min(...devices.map((d) => d.y - ICON_H), ...corners.map((p) => p.y));
+    const maxY = Math.max(...devices.map((d) => d.y + ICON_H + 40), ...corners.map((p) => p.y));
     const availW = this.app.screen.width - margin.left - margin.right;
     const availH = this.app.screen.height - margin.top - margin.bottom;
     const zoom = Math.min(1, Math.max(MIN_ZOOM, Math.min(availW / (maxX - minX), availH / (maxY - minY))));
@@ -771,7 +845,12 @@ export class Scene {
       const halfW = (ICON_W / 2) * this.zoom;
       return x - halfW < 16 || x + halfW > width - (this.panelBeside ? 16 : 72) || y - ICON_H * this.zoom < 16 || y + ICON_H * this.zoom > height - this.dock - 8;
     });
-    if (hidden) this.fit();
+    const cut = shapeCorners(this.model?.shapes ?? []).some((p) => {
+      const x = this.world.x + p.x * this.zoom;
+      const y = this.world.y + p.y * this.zoom;
+      return x < 0 || x > width || y < 0 || y > height - this.dock;
+    });
+    if (hidden || cut) this.fit();
     else this.updateGrid();
   }
 
@@ -787,13 +866,14 @@ export class Scene {
   /** A PNG of the whole lab on the canvas colour. */
   async exportPng(): Promise<Blob | null> {
     const model = this.model;
-    if (!model || model.devices.length === 0) return null;
+    if (!model || (model.devices.length === 0 && model.shapes.length === 0)) return null;
+    const corners = shapeCorners(model.shapes);
     const pad = 40;
     // Room under a device for its name and address, and for the width of a note.
-    const x = Math.min(...model.devices.map((d) => d.x - ICON_W / 2), ...model.notes.map((n) => n.x)) - pad;
-    const y = Math.min(...model.devices.map((d) => d.y - ICON_H / 2 - 24), ...model.notes.map((n) => n.y)) - pad;
-    const right = Math.max(...model.devices.map((d) => d.x + ICON_W / 2 + 20), ...model.notes.map((n) => n.x + 180)) + pad;
-    const bottom = Math.max(...model.devices.map((d) => d.y + ICON_H / 2 + 56), ...model.notes.map((n) => n.y + 40)) + pad;
+    const x = Math.min(...model.devices.map((d) => d.x - ICON_W / 2), ...model.notes.map((n) => n.x), ...corners.map((p) => p.x)) - pad;
+    const y = Math.min(...model.devices.map((d) => d.y - ICON_H / 2 - 24), ...model.notes.map((n) => n.y), ...corners.map((p) => p.y)) - pad;
+    const right = Math.max(...model.devices.map((d) => d.x + ICON_W / 2 + 20), ...model.notes.map((n) => n.x + 180), ...corners.map((p) => p.x)) + pad;
+    const bottom = Math.max(...model.devices.map((d) => d.y + ICON_H / 2 + 56), ...model.notes.map((n) => n.y + 40), ...corners.map((p) => p.y)) + pad;
     const w = right - x;
     const h = bottom - y;
     const saved = { x: this.world.x, y: this.world.y, s: this.zoom };

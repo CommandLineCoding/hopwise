@@ -2,12 +2,18 @@
 import { ICON_H, ICON_W, type Pt } from '../geometry';
 import type { Proto } from '../engine/protocol';
 import type { Grid } from '../settings.svelte';
-import type { LabDevice, LabLink, LabNote } from '../types';
+import type { LabDevice, LabLink, LabNote, LabShape, ShapeKind } from '../types';
 
 export interface SceneModel {
   devices: LabDevice[];
   links: LabLink[];
   notes: LabNote[];
+  shapes: LabShape[];
+  selectedShape: number | null;
+  /** The kind of shape a drag draws while the draw tool is chosen, otherwise null. */
+  drawing: ShapeKind | null;
+  /** True when a click on the outline of a shape is for that shape, to select, drag or delete it. */
+  shapeTarget: boolean;
   linkUp: Record<number, boolean>;
   /** Switch ports that spanning tree is not forwarding on, by `device:port`. */
   portStates: Record<string, string>;
@@ -52,6 +58,9 @@ export interface SceneHandlers {
   marker(): void;
   note(id: number, action: 'click' | 'edit' | 'dragStart'): void;
   noteMoved(id: number, x: number, y: number): void;
+  shape(id: number, action: 'click' | 'dragStart'): void;
+  shapeMoved(id: number, dx: number, dy: number): void;
+  shapeDrawn(from: Pt, to: Pt): void;
   empty(world: Pt, at: ScreenPoint): void;
   zoomChanged(zoom: number): void;
 }
