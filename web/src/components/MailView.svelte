@@ -112,7 +112,7 @@
     gap: 10px;
   }
   h3 {
-    margin-top: 14px;
+    margin: 14px 0 8px;
     font-size: 14px;
   }
   .text {
@@ -130,7 +130,7 @@
     justify-content: space-between;
   }
   .inbox-head h3 {
-    margin-top: 14px;
+    margin-bottom: 0;
   }
   .note {
     margin-top: 8px;

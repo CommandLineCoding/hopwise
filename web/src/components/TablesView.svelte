@@ -125,7 +125,7 @@
     <tbody>
       {#each ports as row (row.port)}
         <tr>
-          <td>{row.port}{#if row.mode === 'trunk'} (trunk){:else if row.vlan !== 1} (VLAN {row.vlan}){/if}</td>
+          <td>{row.port}{#if row.mode === 'trunk'}{' (trunk)'}{:else if row.vlan !== 1}{` (VLAN ${row.vlan})`}{/if}</td>
           <td>{row.connected_to ?? 'none'}</td>
           <td class={[{ muted: row.connected_to === null }]}>{row.connected_to === null ? 'Not connected' : row.up ? 'Up' : 'Down'}</td>
         </tr>
@@ -200,7 +200,7 @@
         {/each}
       </tbody>
     </table>
-    <p class="help">C is directly connected. S is a static route. R was learned from RIP, and its cost is the number of hops. O was learned from OSPF, and its cost is the sum of the link costs, 1 for each link.</p>
+    <p class="help">C is directly connected. S is a static route. R was learned from RIP, and its cost is the number of hops. O was learned from OSPF, and its cost follows link speed: 1 for each Ethernet cable and 64 for a serial line, added up along the way.</p>
   {/if}
 
   {#if router.acls.length > 0}
@@ -259,7 +259,7 @@
     </table>
   {/if}
   <div class="row">
-    <button class="btn plain" onclick={() => void sim.clearArp(id)} disabled={router.arp.length === 0}>Clear ARP</button>
+    <button class="btn plain" onclick={() => void sim.clearArp(id)} disabled={router.arp.length === 0}>Clear ARP table</button>
     <button class="btn plain" onclick={() => void copyTables()}>{copied ? 'Copied' : 'Copy'}</button>
   </div>
 {:else}
