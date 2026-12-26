@@ -38,9 +38,9 @@ export function newLabId(): string {
   }
 }
 
-/** A lab is worth keeping once it has a device, a note on the canvas or text in the lab notes. */
+/** A lab is worth keeping once it has a device, a note or drawing on the canvas, or text in the lab notes. */
 export function hasContent(lab: LabData): boolean {
-  return lab.devices.length > 0 || lab.notes.length > 0 || (lab.labNotes ?? '') !== '';
+  return lab.devices.length > 0 || lab.notes.length > 0 || (lab.shapes?.length ?? 0) > 0 || (lab.labNotes ?? '') !== '';
 }
 
 function readJson<T>(key: string): T | null {

@@ -26,6 +26,7 @@ The format version is 1. Old files and old share links must keep opening, so new
 | `devices` | The devices. At most 200. |
 | `links` | The cables. |
 | `notes` | Text notes on the canvas. At most 200. |
+| `shapes` | Optional. Drawings on the canvas, each with an `id`, a `kind` (`rect`, `ellipse` or `line`) and the corners or ends `x1`, `y1`, `x2`, `y2`. At most 200. |
 | `nextId` | The next free id. Device ids are unique among devices and cable ids among cables. |
 | `guide` | Optional. Steps with checks, for a guided lab. At most 30 steps with 10 checks each. |
 | `labNotes` | Optional. What the student wrote in the notes panel, up to 5000 characters. |

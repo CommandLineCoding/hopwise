@@ -45,7 +45,7 @@ The lab library:
 
 - A Linux-style terminal on PCs, laptops and servers, and a command line in the style of Cisco IOS on routers and switches, with traceroute, OSPF options, DHCP pools and NAT on routers and an address on VLAN 1 for switches.
 - Realtime mode with frames moving on the cables, and Simulation mode with an event list, stepping forward and back, the layers and headers of each PDU, and a capture on any cable.
-- Tables and a traffic list on each device, simple PDUs, notes on the canvas, undo and redo.
+- Tables and a traffic list on each device, simple PDUs, notes and drawings on the canvas, undo and redo.
 - A Physical view with rooms, a floor plan, cable lengths with the 100 m copper limit, Wi-Fi range in metres and equipment racks.
 - Guided labs with checks, lab notes, and a printable lab report.
 - Save and open `.clc` files, share links, a picture of the canvas, and a copy kept in the browser in case the tab closes.
@@ -105,7 +105,7 @@ More in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 
 ## Lab files
 
-A `.clc` file is JSON. It starts with `"format": "hopwise-lab"` and a version number, followed by the devices, the cables and the notes. Opening a file checks that ids are unique, that each cable joins two devices that exist and that no port has two cables. A share link carries the same JSON, deflated and encoded as base64url. The prefix `#v1:` marks it, and `#v1r:` marks a link that opens read-only. The full description is in [docs/LAB_FORMAT.md](docs/LAB_FORMAT.md).
+A `.clc` file is JSON. It starts with `"format": "hopwise-lab"` and a version number, followed by the devices, the cables, the notes and the drawings. Opening a file checks that ids are unique, that each cable joins two devices that exist and that no port has two cables. A share link carries the same JSON, deflated and encoded as base64url. The prefix `#v1:` marks it, and `#v1r:` marks a link that opens read-only. The full description is in [docs/LAB_FORMAT.md](docs/LAB_FORMAT.md).
 
 ## Contributing
 
