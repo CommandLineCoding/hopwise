@@ -98,7 +98,7 @@ export const chapter4: Chapter = {
         },
         {
           t: 'p',
-          text: 'Previous (the left arrow) goes back one event. Reset goes back to the moment simulation mode began. Play runs the events at the chosen speed and stops by itself when nothing else is waiting. The Show chips hide ARP or ICMP rows from the list. When a ping works, a card says how many events it took and offers Replay and Back to realtime.',
+          text: 'Previous (the left arrow) goes back one event. Reset goes back to the moment simulation mode began. Play runs the events at the chosen speed and stops by itself when nothing else is waiting. The Show chips hide the rows of a protocol, such as ARP or ICMP, from the list. When a ping works, a card says how many events it took and offers Replay and Back to realtime.',
         },
         {
           t: 'p',

@@ -119,7 +119,7 @@
     "title": "Spanning tree",
     "steps": [
       {
-        "text": "Look at the loop. The three switches are joined in a triangle, and spanning tree is off. A broadcast would circle until the hop limit ends it",
+        "text": "Look at the loop. The three switches are joined in a triangle, and spanning tree is off. A broadcast would circle until Hopwise stops it, because an Ethernet frame has no hop limit",
         "checks": []
       },
       {

@@ -71,7 +71,7 @@ export const chapter2: Chapter = {
         },
         {
           t: 'p',
-          text: 'If the cable is the wrong kind, Hopwise draws the link as a red dashed line with red lights and tells you which cable to use. The link stays down and no frames cross it. To remove a cable, choose the Delete tool and click the cable. Cables are drawn with right angles, and a host leaves sideways while a switch is entered from above or below.',
+          text: 'If the cable is the wrong kind, Hopwise draws the link as a red dashed line with red lights and tells you which cable to use. The link stays down and no frames cross it. To remove a cable, choose the Delete tool and click the cable. Cables are drawn with right angles, and a host leaves sideways while a switch is entered from above, below or the side, whichever route is clearer.',
         },
       ],
     },

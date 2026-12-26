@@ -183,7 +183,7 @@
         ]
       },
       {
-        "text": "Switch to Simulation mode and ping PC1 from PC2. The ARP request is flooded because PC1 is not in the table for PC2 yet, but PC1 is already known, so later frames go to one port only",
+        "text": "Switch to Simulation mode and ping PC1 from PC2. The ARP request is flooded because it is a broadcast. The switch already knows where PC1 and PC2 are, so the frames after it go to one port only",
         "checks": [
           {
             "kind": "mode",
