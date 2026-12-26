@@ -37,7 +37,7 @@
   ];
 </script>
 
-<Dialog title="Keyboard shortcuts" description="Press ? to open this list." onclose={() => ui.close()} width={560}>
+<Dialog title="Keyboard shortcuts" description="Press ? to open this list." onclose={() => ui.close()} width={760}>
   <div class="cols">
     {#each [['Canvas', canvas], ['Simulation', simulation], ['Terminal', terminal]] as [title, rows] (title)}
       <section>
@@ -60,7 +60,13 @@
   .cols {
     display: grid;
     grid-template-columns: 1fr 1fr;
+    grid-template-rows: auto 1fr;
+    align-items: start;
     gap: 24px;
+  }
+  /* The canvas list is the long one, so the other two stack beside it. */
+  section:first-child {
+    grid-row: span 2;
   }
   h3 {
     margin-bottom: 8px;
@@ -80,9 +86,12 @@
   dt {
     white-space: nowrap;
   }
-  @media (max-width: 560px) {
+  @media (max-width: 720px) {
     .cols {
       grid-template-columns: 1fr;
+    }
+    section:first-child {
+      grid-row: auto;
     }
   }
 </style>
