@@ -342,7 +342,7 @@ export class SimStore {
   followLatest = true;
 
   /** The number of events the log held when simulation mode began. */
-  simStart = 0;
+  simStart = $state(0);
 
   /** How many events happened since simulation mode began, which is the count the event list shows. */
   get sinceStart(): number {
