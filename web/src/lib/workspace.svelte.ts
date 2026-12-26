@@ -12,9 +12,9 @@ import { clearAutosave, hasContent, rememberLab, writeAutosave, type Progress } 
 import { portNames } from './ports';
 import { settingsFromEngine } from './addressing';
 import { GRID, ICON_H, ICON_W } from './geometry';
-import { emptyPhysical, hasRadio, isHost, offersWifi, type LabNote, type HomeSettings, type CloudSettings, type WirelessSettings, type ServerServices, type RouterSettings, type CableKind, type DeviceKind, type IpSettings, type LabData, type SwitchSettings, type SwitchPortSetting, type LabDevice, type LabLink } from './types';
+import { emptyPhysical, hasRadio, isHost, offersWifi, type LabNote, type ShapeKind, type HomeSettings, type CloudSettings, type WirelessSettings, type ServerServices, type RouterSettings, type CableKind, type DeviceKind, type IpSettings, type LabData, type SwitchSettings, type SwitchPortSetting, type LabDevice, type LabLink } from './types';
 
-export type Tool = 'select' | 'inspect' | 'delete' | 'note' | 'pdu';
+export type Tool = 'select' | 'inspect' | 'delete' | 'note' | 'pdu' | 'draw';
 export type PanelTab = 'config' | 'wireless' | 'cli' | 'services' | 'terminal' | 'browser' | 'mail' | 'tables' | 'traffic' | 'info';
 
 /** The tabs a device's panel has, in order. */
@@ -78,6 +78,9 @@ export class Workspace {
   /** Devices selected together, with Shift and a click or a box. Empty when one device or none is selected. */
   group = $state<number[]>([]);
   selectedNote = $state<number | null>(null);
+  selectedShape = $state<number | null>(null);
+  /** What the draw tool draws. */
+  shapeKind = $state<ShapeKind>('rect');
   selectedLink = $state<number | null>(null);
   panelDevice = $state<number | null>(null);
   panelTab = $state<PanelTab>('config');
@@ -222,6 +225,7 @@ export class Workspace {
     this.selected = null;
     this.group = [];
     this.selectedNote = null;
+    this.selectedShape = null;
     this.selectedLink = null;
     this.cableFrom = null;
     this.portPrompt = null;
@@ -260,6 +264,7 @@ export class Workspace {
     const unique = [...new Set(ids)].filter((id) => this.lab.device(id));
     this.selectedLink = null;
     this.selectedNote = null;
+    this.selectedShape = null;
     if (unique.length <= 1) {
       this.selected = unique[0] ?? null;
       return;
@@ -322,6 +327,7 @@ export class Workspace {
     this.selected = d.id;
     this.selectedLink = null;
     this.selectedNote = null;
+    this.selectedShape = null;
   }
 
   /** Places the device that was chosen in the picker, with the port counts it was chosen with. */
@@ -478,6 +484,35 @@ export class Workspace {
     if (this.selectedNote === id) this.selectedNote = null;
   }
 
+  // Shapes
+
+  /** Adds a drawing as one undo step, and selects it. Returns null in a read-only lab. */
+  addShape(kind: ShapeKind, x1: number, y1: number, x2: number, y2: number) {
+    if (this.blockedByReadOnly()) return null;
+    this.lab.checkpoint();
+    const shape = this.lab.addShape(kind, x1, y1, x2, y2);
+    this.resetSelection();
+    this.selectedShape = shape.id;
+    return shape;
+  }
+
+  /** The start of a drag on a shape, which one undo takes back. */
+  beginShapeDrag() {
+    if (!this.lab.readOnly) this.lab.checkpoint();
+  }
+
+  moveShape(id: number, dx: number, dy: number) {
+    if (this.blockedByReadOnly()) return;
+    this.lab.moveShape(id, dx, dy);
+  }
+
+  removeShape(id: number) {
+    if (this.blockedByReadOnly()) return;
+    this.lab.checkpoint();
+    this.lab.removeShape(id);
+    if (this.selectedShape === id) this.selectedShape = null;
+  }
+
   /** The start of a drag on a note, which one undo takes back. */
   beginNoteDrag() {
     if (!this.lab.readOnly) this.lab.checkpoint();
@@ -493,6 +528,7 @@ export class Workspace {
     else if (this.selected !== null) void this.deleteDevice(this.selected);
     else if (this.selectedLink !== null) void this.deleteLink(this.selectedLink);
     else if (this.selectedNote !== null) this.removeNote(this.selectedNote);
+    else if (this.selectedShape !== null) this.removeShape(this.selectedShape);
   }
 
   /** Returns an error message when the name cannot be used. */

@@ -273,6 +273,22 @@ export interface LabNote {
   text: string;
 }
 
+export type ShapeKind = 'rect' | 'ellipse' | 'line';
+
+/**
+ * A drawing on the canvas, such as a box around one building. It is for the reader only and the engine never
+ * sees it. x1, y1 and x2, y2 are two opposite corners of a rectangle or ellipse, or the two ends of a line,
+ * in canvas coordinates.
+ */
+export interface LabShape {
+  id: number;
+  kind: ShapeKind;
+  x1: number;
+  y1: number;
+  x2: number;
+  y2: number;
+}
+
 /** One thing a guided lab looks at. The label is what the student reads. The hint says what to look at when it fails. */
 export type GuideCheck = { label: string; hint?: string } & (
   | { kind: 'devices'; deviceKind: DeviceKind; min: number }
@@ -358,6 +374,8 @@ export interface LabData {
   devices: LabDevice[];
   links: LabLink[];
   notes: LabNote[];
+  /** Left out when the lab has no drawings. */
+  shapes?: LabShape[];
   nextId: number;
   /** Steps with checks, for a lab that guides the student. */
   guide?: Guide;
