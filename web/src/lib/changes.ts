@@ -16,6 +16,7 @@ export const changes: Change[] = [
     date: '2026-12-25',
     title: 'Work is kept, and fewer things go wrong',
     items: [
+      'The pages around the app share one header and footer, fit a phone screen, and line up on the front page.',
       'Routers take more commands from lab sheets: traceroute, description, a static route out of an interface, the OSPF options router-id, passive-interface, ip ospf cost and default-information originate, DHCP pools with excluded addresses, and NAT with static entries and overload. Switches take description, and interface vlan 1 with ip default-gateway gives a switch an address it can be pinged on and ping from. All of these are saved with the lab.',
       'Each lab you work on is kept in the Recent list under its own name, even when two labs have the same name, and the copy follows your edits. A lab with nothing in it is not listed.',
       'Each open tab keeps its own copy for restoring. A guided lab keeps the steps you ticked and the pings that passed.',

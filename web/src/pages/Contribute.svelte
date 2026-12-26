@@ -30,11 +30,7 @@ pnpm install
 pnpm dev</pre>
     <p>The README in the repository lists the checks that a pull request has to pass.</p>
   </Prose>
-  <SiteFooter links={[
-    { label: 'Contribute', href: '/about/contribute' },
-    { label: 'Changes', href: '/about/changes' },
-    { label: 'Privacy', href: '/about/privacy' },
-  ]} />
+  <SiteFooter />
 </div>
 
 <style>

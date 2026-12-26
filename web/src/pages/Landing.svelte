@@ -5,7 +5,7 @@
   import SiteFooter from '../components/site/SiteFooter.svelte';
   import SiteHeader from '../components/site/SiteHeader.svelte';
   import { openFirstPing } from '../lib/labactions';
-  import { REPO_URL, ISSUES_URL } from '../lib/navigation';
+  import { REPO_URL } from '../lib/navigation';
   import { router } from '../lib/router.svelte';
   import { topics } from '../lib/features';
 
@@ -42,7 +42,7 @@
 
   const steps = [
     'Open hopwise.commandlinecoding.in in a recent browser.',
-    'Choose New lab for an empty canvas, or open an example lab.',
+    'Choose New lab for an empty canvas, or open a lab from the lab library.',
     'Drag two PCs and a switch onto the canvas and connect them.',
     'Give each PC an address, open its terminal and ping the other PC.',
     'Watch the ping. ARP goes out first, and the switch learns both addresses.',
@@ -125,12 +125,7 @@
 
   </main>
 
-  <SiteFooter links={[
-    { label: 'Contribute', href: '/about/contribute' },
-    { label: 'Changes', href: '/about/changes' },
-    { label: 'Privacy', href: '/about/privacy' },
-    { label: 'Report a problem', href: ISSUES_URL, external: true },
-  ]} />
+  <SiteFooter />
 </div>
 
 <style>
@@ -305,7 +300,9 @@
   }
   /* The text starts where the heading above it starts. The heading sits in a column 992 px wide, centred. */
   .block > .intro,
-  .block > .note {
+  .block > .note,
+  .block > .steps,
+  .block > .repo {
     margin-left: max(0px, calc((100% - 992px) / 2));
     margin-right: auto;
   }
@@ -345,6 +342,8 @@
     color: var(--text-2);
   }
   .repo {
+    display: block;
+    width: fit-content;
     font-family: var(--font-mono);
     font-size: 15px;
   }

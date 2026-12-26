@@ -1,8 +1,9 @@
 <script lang="ts">
   import LabPreview from '../components/site/LabPreview.svelte';
+  import SiteHeader from '../components/site/SiteHeader.svelte';
   import { copyLibraryLink, openLibraryLab, saveLibraryLab } from '../lib/labactions';
   import { deviceCount, deviceRows, findLab, labFor, tasksOfEntry, unitLabel } from '../lib/library';
-  import { link, router } from '../lib/router.svelte';
+  import { link } from '../lib/router.svelte';
 
   let { id }: { id: string } = $props();
 
@@ -21,16 +22,7 @@
 </script>
 
 <div class="page">
-  <header class="bar">
-    <div class="brand">
-      <a href="/about" {@attach link} class="name">Hopwise</a>
-      <span class="slash" aria-hidden="true">/</span>
-      <a href="/library" {@attach link} class="crumb">Lab library</a>
-    </div>
-    <div class="right">
-      <a href="/" class="mine" onclick={(e) => { e.preventDefault(); router.go('/'); }}>My labs</a>
-    </div>
-  </header>
+  <SiteHeader crumb="Lab library" />
 
   {#if !entry}
     <main class="main">
@@ -90,37 +82,6 @@
   .page {
     min-height: 100%;
     background: var(--canvas);
-  }
-  .bar {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    height: 64px;
-    padding: 0 32px;
-    border-bottom: 1px solid var(--border);
-    background: var(--surface);
-  }
-  .brand {
-    display: flex;
-    align-items: baseline;
-    gap: 10px;
-  }
-  .name {
-    color: var(--text);
-    font-size: 17px;
-    font-weight: 700;
-    text-decoration: none;
-  }
-  .slash,
-  .crumb {
-    color: var(--text-2);
-    font-size: 15px;
-    text-decoration: none;
-  }
-  .mine {
-    color: var(--text-2);
-    font-size: 15px;
-    text-decoration: none;
   }
   .main {
     max-width: 1000px;
@@ -236,9 +197,6 @@
   @media (max-width: 800px) {
     .layout {
       grid-template-columns: 1fr;
-    }
-    .bar {
-      padding: 0 16px;
     }
     .main {
       padding: 28px 16px 64px;
